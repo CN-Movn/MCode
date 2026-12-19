@@ -87,6 +87,60 @@ class TurnArtifactsTimelineTest {
     }
 
     @Test
+    fun `cards stay after their own turn when assistant messages have no completion time`() {
+        val messages =
+            listOf(
+                user("u1", 10L),
+                assistant("a1", 20L, completedAt = null),
+                user("u2", 40L),
+                assistant("a2", 50L, completedAt = null),
+            )
+        val first = record("turn-1", groupMessageId = "a1", completedAt = 30L, userTurnIndex = 1)
+        val second = record("turn-2", groupMessageId = "a2", completedAt = 60L, userTurnIndex = 2)
+
+        val timeline = groupConversationTimeline(messages, listOf(first, second))
+
+        assertEquals(
+            listOf(
+                "user:u1",
+                "body:a1-body",
+                "artifacts:turn-1",
+                "user:u2",
+                "body:a2-body",
+                "artifacts:turn-2",
+            ),
+            timeline.map { it.id },
+        )
+    }
+
+    @Test
+    fun `card anchored to an earlier assistant message in the same turn stays in that turn`() {
+        val messages =
+            listOf(
+                user("u1", 10L),
+                assistant("a-step-1", 20L, completedAt = null),
+                assistant("a-step-2", 25L, completedAt = null),
+                user("u2", 40L),
+                assistant("a-next", 50L, completedAt = null),
+            )
+        val record = record("turn-1", groupMessageId = "a-step-1", completedAt = 30L, userTurnIndex = 1)
+
+        val timeline = groupConversationTimeline(messages, listOf(record))
+
+        assertEquals(
+            listOf(
+                "user:u1",
+                "body:a-step-1-body",
+                "body:a-step-2-body",
+                "artifacts:turn-1",
+                "user:u2",
+                "body:a-next-body",
+            ),
+            timeline.map { it.id },
+        )
+    }
+
+    @Test
     fun `reloaded transcript with new message ids anchors cards by user turn index`() {
         // ACP replay mints `replay-…` ids after reload while the live record still holds the
         // streamed assistant message id.

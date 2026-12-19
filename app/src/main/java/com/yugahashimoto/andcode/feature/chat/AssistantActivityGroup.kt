@@ -138,6 +138,7 @@ fun groupConversationTimeline(
     var turnStartAt: Long? = null
     var turnCompletedAt: Long? = null
     var turnLastId: String? = null
+    val turnAssistantIds = linkedSetOf<String>()
     var userTurnCount = 0
     // Claude Code reuses tool_use call ids (toolu_…) across retries, so two distinct runs can both
     // begin with a part of the same id. Tag each group with how many runs have already started with
@@ -160,17 +161,25 @@ fun groupConversationTimeline(
     }
 
     fun flushTurnFooter() {
-        val completed = turnCompletedAt ?: return
-        val lastId = turnLastId ?: return
-        val start = lastUserAt ?: turnStartAt ?: completed
-        entries +=
-            TimelineEntry.Footer(
-                id = "footer:$lastId",
-                completedAt = completed,
-                durationMs = (completed - start).coerceAtLeast(0L),
-            )
+        val completed = turnCompletedAt
+        val lastId = turnLastId
+        if (completed != null && lastId != null) {
+            val start = lastUserAt ?: turnStartAt ?: completed
+            entries +=
+                TimelineEntry.Footer(
+                    id = "footer:$lastId",
+                    completedAt = completed,
+                    durationMs = (completed - start).coerceAtLeast(0L),
+                )
+        }
+        // Artifacts belong to the turn, not to the end of the transcript. Runtimes whose assistant
+        // messages have no completedAt (Codex live items, for example) still need the cards emitted
+        // at their own turn boundary instead of falling through to the end-of-list fallback and
+        // drifting down the chat as later messages arrive.
         val attached = mutableListOf<TurnArtifactsRecord>()
-        artifactsByMessageId[lastId]?.let(attached::addAll)
+        turnAssistantIds.forEach { assistantId ->
+            artifactsByMessageId[assistantId]?.let(attached::addAll)
+        }
         artifactsByTurnIndex[userTurnCount]
             ?.filter { it.turnKey !in emittedArtefactTurns }
             ?.let(attached::addAll)
@@ -182,6 +191,7 @@ fun groupConversationTimeline(
         turnStartAt = null
         turnCompletedAt = null
         turnLastId = null
+        turnAssistantIds.clear()
     }
 
     messages.forEach { message ->
@@ -195,6 +205,7 @@ fun groupConversationTimeline(
         }
         if (turnStartAt == null) turnStartAt = message.timestamp
         turnLastId = message.id
+        turnAssistantIds += message.id
         message.completedAt?.let { completed ->
             turnCompletedAt = maxOf(turnCompletedAt ?: 0L, completed)
         }
