@@ -1,0 +1,140 @@
+# 05 · 功能迁移矩阵与不退化保障
+
+> 基线：MCode `v0.1.6`（`fea57f8`）。目标：MCode `v1.0.0`。  
+> 迁移方式图例：**保留**＝现有实现基本复用（可能换入口/封装）；**适配**＝包一层端口/新 UI 或新数据映射，核心逻辑保留；**重做 UI**＝功能逻辑保留、界面按 UI 2.0 重建；**新开发**＝基线没有的能力；**替换**＝按新架构替换实现且旧能力/数据须迁移验证。  
+> 状态：`[x]` 本轮设计已覆盖；`[ ]` 待开发/待验证；`[~]` 依赖路线确认或 R1。
+
+## 1. 本地 Runtime 与 Agent 管理
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RT-01 | 内嵌 PRoot 启动与进程清理 | `EmbeddedCommandSuite`、`GuestProotCommand`、`ProcessTree`、`--kill-on-exit` | `:runtime:local` | 保留/适配 | 不改 rootfs 路径 | 仪器测试启动/退出/孤儿进程；R0 已验证同源 PRoot 可运行 Orca | [x] 设计 |
+| RT-02 | Alpine 主环境安装/修复/删除、空间/ABI 校验 | `LocalRuntimeInstaller`、`LocalRuntimeManager`、`DebianRootfsInstaller`、`VerifiedRuntimeDownloader`、`RuntimeArchive` | `:runtime:local` + 环境页 | 保留 + 重做 UI | 保留 `files/runtime` 布局与 metadata/回滚 journal | 安装失败/断网/SHA 不符/空间不足/回滚/删除残留测试 | [ ] |
+| RT-03 | OpenCode 本地（ACP stdio） | `LocalOpenCodeAcpRuntime`、`LocalRuntimeProcessLauncher`、`LocalOpenCodeBackend` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `opencode-acp-messages.json` 与 auth.json 同步 | 安装/登录/流式/工具/取消/重连/安装更新 E2E | [ ] |
+| RT-04 | Codex 本地（app-server JSON-RPC） | `CodexRuntime`、`CodexTarget`、`CodexJsonRpcClient`、`CodexItemParser`、`CodexSandboxLauncher` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `codex-messages.json`、`codex-usage/`、`/root/.codex` | 安装/登录（OAuth 后台网络）/线程/事件/审批/恢复 | [ ] |
+| RT-05 | Antigravity 本地（Debian PTY + CLI） | `AntigravityRuntime`、`AntigravitySandboxLauncher`、`AntigravityAuthCoordinator`、`AntigravityMcp` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `antigravity-rootfs`、guest `/.gemini` 与消息存储 | 安装/登录/回合/问题/权限/恢复/额度 | [ ] |
+| RT-06 | 远程 OpenCode 连接（局域网/Tailscale/反代） | `RemoteOpenCodeBackend`、`RemoteRuntimeTarget`、`OpenCodeV2*`、`OpenCodeUrl` | 原生适配器 + 连接管理 | 保留/适配 + 重做 UI | 加密偏好中连接配置继续可读 | V1/V2 协议探测、REST/SSE、握手、对话中途切换本地/远程 | [ ] |
+| RT-07 | 运行时更新/回滚/诊断日志/指标 | `LocalRuntimeUpdateEngine`、`LocalRuntimeUpdater`、`LocalRuntimeDiagnostics`、`LocalRuntimeService` | 环境页 + RuntimeSupervisorPort | 保留 + 重做 UI | 保留 journal/metadata.rollback | 中断恢复、回滚、日志脱敏、进程 RSS/PID 诊断 | [ ] |
+| RT-08 | ADB 无线调试/配对持久化/自动重连 | `AdbConnectionManager`、`AdbConnectionStore`、`AdbSettingsScreen` | 环境页/Android 控制设置 | 保留 + 重做 UI | 端口加密偏好与 `/root/.android` 保留 | 配对/连接/断线自动重连/30s 健康检查 | [ ] |
+| RT-09 | 设备存储全文件绑定/SAF 导入/FUSE 约束提示 | `DeviceStorage`、`SafWorkspaceImporter`、`WorkspaceFolders` | 环境页/项目选择 | 保留 | 授权状态与路径不变 | 权限前后重启 runtime、`/sdcard` 与 `/workspace` 路径行为 | [ ] |
+| RT-10 | Orca Headless Server 集成（条件性） | 基线无；R0 已服务端级实测；见文档 02 | `:runtime:orca`，R1 通过后为默认主后端 | 新开发 | 独立 profile 目录 + `backendInstanceId`；不覆盖原生数据 | R1 全部门槛：Kotlin RPC/真实 Agent/ARM64/生命周期/内存/功耗 | [~] 待路线确认 + R1 |
+| RT-11 | 运行引擎选择与原生回退 | 基线无（单注册表） | 设置/Agent 页 + RuntimeGateway | 新开发 | 会话绑定后端，旧原生会话继续可打开 | Orca 不可用/失败时新会话走原生；不静默重放运行中会话 | [~] |
+
+## 2. 主页会话与消息
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CH-01 | 流式对话、Markdown/代码块/复制/数学公式 | `ChatHomeScreen`、`MarkdownLite`、`DisplayMath`、`MessageActions` | `feature:chat` | 重做 UI | 领域事件翻译；历史消息模型映射 | 流式渲染/代码复制/长会话滚动/公式/链接 | [ ] |
+| CH-02 | 工具调用时间线与折叠详情 | `AssistantActivityGroup`、`AssistantActivityRow`、`ToolOutputBound` | `feature:chat` | 重做 UI + 适配事件 | 领域事件保留 raw 详情 | 工具开始/更新/完成/失败/大输出截断 | [ ] |
+| CH-03 | 权限审批卡片 + 通知动作 | `QuestionCard`、`PermissionActionReceiver`、`RuntimeNotificationHelper` | `feature:chat` + 通知 | 重做 UI + 保留通知桥 | 审批状态以权威后端为准 | 允许/拒绝/取消/通知栏操作/重复提交防护/过期 | [ ] |
+| CH-04 | 异步提问/回答问题 | `AsyncQuestionCard`、`QuestionRequest`、`QuestionCard` | `feature:chat` | 重做 UI | 同 CH-03 | 多问题/选项/自由输入/拒绝/取消 | [ ] |
+| CH-05 | 子 Agent 归属与后台任务持久化 | `SubagentCard`、`SubagentsTrack`、`SubagentPartState`、`AssistantActivityGroup` | `feature:chat` | 适配 + 重做 UI | 事件归属键 `(conversation, parentTurn, subagentId)` | 父子事件归属、并行子任务、重启后状态、点击进入/返回 | [ ] |
+| CH-06 | 排队/Steer/打断与发送行为 | `SendBehavior`、能力位 `supportsSteering/forcesQueue/abortsBeforeInterrupt`、队列卡片 | `feature:chat` + 领域层 | 适配 + 重做 UI | 队列持久化映射到新模型 | 各后端能力分支、队列重排/编辑/删除/全部发送、Steer 失败不重发 | [ ] |
+| CH-07 | 中断恢复与“继续” | `InterruptedRun`、`InterruptedRunDialog`、`InterruptedRunTracker`、`ProcessExitReasons` | `feature:chat` | 适配 + 重做 UI | 旧中断记录兼容 | 进程死亡/服务重启/应用被杀后恢复提示与幂等 | [ ] |
+| CH-08 | 会话 fork / 编辑消息 / 回退 | `RuntimeCapabilities.forkSessions/editMessages`、`ChatForkPrompt`、`ChatViewModel` | `feature:chat` | 适配 | 能力后端不同保持声明 | 支持/不支持入口正确；fork 历史与工作树行为 | [ ] |
+| CH-09 | 附件：图片/文件/视频/相机/粘贴 | `AttachmentSupport`、`AttachmentImporter`、`VideoAttachmentHelper`、`ClipboardImagePaste`、`ChatAttachmentPreviewIndex` | `feature:chat` + 领域附件端口 | 保留核心 + 重做 UI | 附件投影/旧消息兼容 | 类型/大小限制、多附件、图片-only 发送、失败重试、旋转保留 | [ ] |
+| CH-10 | 语音输入/TTS/连续对话/唤醒词 | `feature/assistant`、`feature/wakeword`、`TtsPreview`、`VoiceSettingsScreen` | `feature:device`/设置 | 保留 + 重做 UI 入口 | 偏好键保持不变并迁移 | 录音波形/权限拒绝/取消、TTS 选择与播放、唤醒词服务 | [ ] |
+| CH-11 | 斜杠命令/Skills 建议 | `SlashCommandRegistry`、`SlashHelpDialog`、OpenCode 命令 | `feature:chat` | 适配 + 重做 UI | 命令来自真实后端目录 | `/` 过滤、插入、不可用说明、键盘操作 | [ ] |
+| CH-12 | PR 状态卡片/链接/会话发现 | `PullRequestLinkBar`、`PullRequestLinks`、`PullRequestStatusRepository`、`SessionPullRequestDiscovery` | `feature:chat` | 保留核心 + 重做 UI | 旧 PR 映射可重建 | 无 PR/加载/状态/失败、后台发现、GitHub 认证 | [ ] |
+| CH-13 | 限流提示、tokens/用量指示、使用报告 | `RateLimitIndicator`、`SessionUsage`、`UsageRepository`、`UsageScreen` | 订阅页 + 会话内次级入口 | 重做 UI + 扩展数据模型 | 旧用量记录可保留 | 真实额度展示、阈值 warning、tokens 折叠、空/错态 | [ ] |
+| CH-14 | 会话级模型/推理/Fast 记忆（v0.1.6） | `SessionEffortRepository`、`ChatViewModel`、`SessionTitleStore` | 领域 `SessionOptions` | 保留逻辑 + 重做 UI | 旧偏好/会话级模型 effort 键迁移 | 切换会话恢复模型/effort/fast、新会话默认与能力约束 | [ ] |
+| CH-15 | 草稿/旋转保存/深链/快捷输入小组件 | `DraftRepository`、`SessionContinuityRepository`、`ChatDeepLink`、`QuickInput*`、`ChatRotationDraftInstrumentedTest` | 领域草稿 + Deep Link 路由 | 保留核心 + 改路由 | 旧草稿键通过 ID 映射保留 | 旋转不丢、进程重建恢复、深链直达会话、Widget 发送 | [ ] |
+| CH-16 | 长会话/滚动/流式性能 | `ChatScrollState`、`ChatSelectionReset`、baseline profile | `feature:chat` + 性能测试 | 重建并保留经验 | 不涉及 | ≥500 条对话、长代码/工具、流式帧率与内存基准 | [ ] |
+| CH-17 | 离线队列/错误诊断/重连 | 离线队列、`ConnectionQualityMonitor`、`StallMessages`、`ChatErrorPresentation`、`SessionStallDiagnosis` | 领域错误模型 + UI | 适配 + 重做 UI | 旧错误文案 key 迁移 | 断网发送未送达、重试不重复、卡顿/权限/过期/解析错误分类 | [ ] |
+
+## 3. 侧边栏、项目与会话管理
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DR-01 | 项目筛选/取消筛选/筛选后新建归属 | `DrawerModel.filterSessionsByProject`、`AppDrawerContent`、`DrawerModelTest` | `feature:shell` `MSidebar` | 重做 UI + 保留逻辑 | 会话→项目映射经新索引 | 选中/再点取消/全部项目/新建归属/空项目 | [ ] |
+| DR-02 | 隐藏裸 `/workspace` 等系统/虚拟项目 | `isSystemWorkspacePath`、`NON_PROJECT_PATHS`、`usableProjectPath` | 领域项目规则 | 保留 | 旧项目路径识别一致 | 系统路径不出现；真实 dotfiles 项目不误伤（区分本地/远程） | [ ] |
+| DR-03 | 置顶会话区（不受上限约束） | `pinnedSessionIds`、`drawerRecentSessions`、`MAX_UNPINNED_SESSIONS` | 覆盖层 Repository | 保留语义 + 迁移 | 旧 `sessionId` → 新 `conversationId` 映射 | 置顶/取消/多选置顶/上限外仍显示/持久化 | [ ] |
+| DR-04 | 最近活跃/手动排序切换与持久化 | `DrawerSortMode`、`drawerManualOrder`、`sortDrawerSessions`、`drawerInitialManualOrder` | 覆盖层 Repository | 保留语义 + 迁移 | 旧 `drawerSortMode`/`drawerManualOrder` 一次性导入 | 切换模式、无顺序首次手动、未排序新会话置顶逻辑、重启保留 | [ ] |
+| DR-05 | 手动拖拽排序（行跟随/让位/落位、长按菜单上移下移） | `AppDrawerRows`、`DrawerGestures`、`DrawerGestureInstrumentedTest` | `MSidebar` 新组件 | 重做 UI + 保留算法 | 新顺序写回同一 overlay 语义 | 拖拽/边缘滚动/取消/TalkBack 上移下移/多项目分组不串 | [ ] |
+| DR-06 | 聊天搜索、消息内搜索、取消/空态 | `DrawerModel.filterDrawerSessions`、`MessageSearchRepository`、`MessageSearchScreen` | 统一搜索 + 抽屉搜索 | 保留核心 + 重做 UI | 搜索索引可重建 | 多关键词/目录/项目匹配、消息搜索、结果跳转定位 | [ ] |
+| DR-07 | 多选批量删除/归档、删除失败回显、归档页 | `DrawerRemovals`、`SelectionActionBar`、`ArchiveScreen`、`PendingRemoval` | `feature:shell` + 归档 | 重做 UI | 旧归档记录按会话映射 | 多选、删除中/失败回显不丢行、归档/恢复、并发刷新防护 | [ ] |
+| DR-08 | 自动归档（陈旧/最大数量） | `SessionAutoArchiver`、相关偏好 | 领域任务 | 保留 | 偏好键迁移 | 阈值/上限/恢复后不被再次自动归档/开关 | [ ] |
+| DR-09 | 侧边栏边缘手势/旋转/系统返回 | `DrawerGestures`、`DrawerGestureInstrumentedTest` | `MSidebar` 手势层 | 重做 UI + 回归 | — | 打开/关闭阈值、遮罩点击、返回键、预测式返回冲突、RTL | [ ] |
+| DR-10 | 抽屉底部新建/搜索/设置 + 置顶/拖拽提示 | 基线底部 New/Search/Settings 概念散落；新设计见 04 | `MSidebar` 底部操作区 | 重做 UI | 新建项目归属规则保留 | 新建/筛选上下文/搜索/设置跳转/TalkBack | [ ] |
+
+## 4. 工作区、文件、终端、浏览器
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| WS-01 | 工作区文件浏览/搜索/新建/重命名/删除/复制/分享/定位 | `WorkspaceExplorerScreen`、`WorkspaceExplorerViewModel`、`DeviceWorkspaceFileActions`、`WorkspaceFileExport` | `feature:workspace` + 文件卡 | 保留核心 + 重做 UI | 访问路径/权限不变 | 本地 guest 路径与设备路径、删除确认、符号链接安全、搜索 | [ ] |
+| WS-02 | 代码查看器/编辑/语法高亮/保存冲突 | `CodeViewerScreen/ViewModel`、`CodeViewerEditingInstrumentedTest`、语法主题 | `feature:workspace` | 保留核心 + 重做 UI | 文件路径不变 | 只读/可编辑能力位、保存失败/大文件/旋转/主题 | [ ] |
+| WS-03 | 内嵌 Linux Terminal（ANSI/特殊键/开发端口/进程清理） | `TerminalScreen`、`TerminalViewModel`、`AnsiTerminalEmulator`、`DevServer*`、`ProcessTree` | 终端卡 + `feature:workspace` | 保留核心 + 重做 UI | 终端工作目录/偏好保留 | PTY 输入输出/Ctrl+C/缩放/滚动/端口 chip/退出清理 | [ ] |
+| WS-04 | 访客浏览器/本地预览/可选 Agent 控制 | `GuestBrowserScreen`、`PreviewUrl*`、`WorkspaceChangeWatcher`、`StaticAssetInterceptor` | 工作区/文件预览 | 保留 + 重做 UI 入口 | 开关偏好迁移（默认仍关闭） | URL 白名单/本地端口/预览刷新/权限开关/无控制权 | [ ] |
+| WS-05 | Git 只读状态/diff/numstat（现有） | `WorkspaceGit`、`SessionPullRequestDiscovery`、工作区工具栏 | 迁移到 `WorktreePort` + Git 中心 | 适配/保留解析 | 无独立数据 | 解析夹具、renames、多仓库、无仓库空态 | [ ] |
+| WS-06 | 项目动作（.and-code/actions.json 全局/项目级） | `ProjectActions*`、`ProjectActionRunner`、`ProjectActionRunnerTest` | 项目详情 + 设置 | 保留核心 + 重做 UI | 动作文件/偏好格式保持兼容 | 命令注入一次性保护、确认/信任、超时/停止/输出 | [ ] |
+
+## 5. 交付成果与 Turn Artifacts
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AR-01 | 每轮文件变更追踪（新增/修改/删除/行数/patch） | `TurnArtifactEventInterpreter`、`TurnArtifactsRepository`、v0.1.5 `completedAt` 修复 | 领域 `ArtifactPort` + 会话摘要 | 适配 + 重做 UI | 旧 TurnArtifacts 记录导入新索引，快照文件保留 | 事件归属具体 turn、无 completedAt、无变更不显示、跨后端 | [ ] |
+| AR-02 | 成果交付卡片与不可变文件快照 | `PresentBridge`、`ArtifactSnapshotStore`、`TurnArtifactsCards`、v0.1.6 `FileTypeIcon` | `MDeliveryCard` + 文件/交付库 | 保留核心 + 重做 UI | 快照目录/snapshotId/sha256 原样可读 | `present` 工具→快照→卡片→预览、路径安全、超限、部分失败回滚快照 | [ ] |
+| AR-03 | 文件预览/保存/分享/定位 | `ChatFilePreviewDialog`、`CodeViewerScreen`、`WorkspaceFileExport`、`ChatImageViewer` | 全屏预览 + 交付库 | 保留核心 + 重做 UI | 快照、MIME、原路径映射 | 图片/PDF/文本/代码/视频、分享 Intent、保存到设备、文件已删除提示 | [ ] |
+| AR-04 | 跨会话/跨 Bot 的交付库聚合 | 基线仅聊天内卡片 | 文件卡“交付成果”页 | 新开发 | 以既有快照与 TurnArtifacts 为数据源，不复制文件 | 列表/搜索/筛选/预览/分享/定位/空态/重建索引幂等 | [ ] |
+
+## 6. 权限/通知/调度/设备能力
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SC-01 | 定时任务（一次性/cron/启停/立即运行/重试/看门狗/防陈旧） | `feature/schedule`、`ScheduleRepository`、`ScheduleRetryPolicy`、`ScheduleRunWatchdog` | 统一 Schedule v2（会话/Bot 目标）+ 已安排页 | 适配 + 重做 UI | 旧 JSON 导入 Room，保留 ID/运行记录；旧调度停用防双触发 | 时区/DST/cron 边界、精确闹钟不可用降级、失败/跳过记录 | [ ] |
+| SC-02 | 定时任务后台执行（Alarm + FGS + 重启重排） | `ScheduleAlarmReceiver`、`ScheduleExecutionService`、`ScheduleManager`、`BOOT_COMPLETED` | 统一调度服务（支持 Bot/会话） | 适配 | 现有闹钟请求码/记录迁移 | 漏触发/重复触发防护、开机重排、Doze/OEM、前台服务通知 | [ ] |
+| SC-03 | 内置 MCP 桥（日程/设置/present） | `ScheduleBridge`、`AgentSettingsBridge`、`PresentBridge`、`AgentSettingsCatalog` | 文件桥保留 + 适配 Orca 启动环境 | 适配 | guest 内桥目录/配置路径保持或无损迁移 | 前台/租约门控轮询、90s 过期、写入校验、只读自扩权项、Orca 会话可用性 | [ ] |
+| SC-04 | MCP 注册/修复/认证/移除（OpenCode/Antigravity/Codex） | `McpScreen/ViewModel`、`AgentMcpConfig`、`CodexMcp`、`AntigravityMcp` | MCP/技能页 + Agent 详情 | 保留核心 + 重做 UI | 现有 JSON/TOML 配置兼容 | 各 Agent 添加/移除/保留已有、Codex reload、OAuth、内置不可删、错误 | [ ] |
+| SC-05 | 通知（完成/错误/权限/提问/卡顿）与通知动作 | `RuntimeNotificationHelper`、`PermissionActionReceiver` | 统一通知中心 + Bot 通知 | 适配 + 重做 UI | 渠道 ID 迁移策略、Deep Link 新路由 | 各类型通知、权限拒绝、动作回传、点击直达、取消/去重 | [ ] |
+| SC-06 | Inbox（待处理事项聚合） | `feature/inbox` | 可并入通知/主页待处理入口或保留二级页 | 保留或重做 UI | 由真实事件重建 | 权限/提问/完成/错误分类、已读/清除、Deep Link | [ ] |
+| SC-07 | Android 设备控制 MCP（ADB/无障碍/通知/截图/UI 树） | `feature/androidcontrol`、`AndroidControlBridge`、脚本工具 | `feature:device` + 环境页开关 | 保留核心 | 开关默认关闭；ADB 偏好保留 | 默认关闭/显式授权、工具调用审计、权限缺失提示、Play flavor 限制 | [ ] |
+| SC-08 | Agent Display 辅助 APK/后台显示 | `:agentdisplay`、`feature/androidcontrol/agentdisplay` | `feature:device` | 保留核心 | helper.apk 打包逻辑 | 生成/安装/权限/截图流程（保持现有测试） | [ ] |
+| SC-09 | 语音助手/唤醒词/TTS/连续对话/语音交互服务 | `feature/assistant`、`feature/wakeword`、TTS 设置页 | `feature:device` + 语音设置 | 保留核心 + 重做 UI | 偏好/唤醒词模型目录保留 | 服务绑定、权限、TTS 引擎、唤醒词模型下载校验/误触发策略 | [ ] |
+| SC-10 | 快捷输入小组件/桌面快捷入口 | `feature/widget/QuickInput*` | 新路由兼容 | 保留核心 | PendingIntent/Deep Link 兼容 | 添加 Widget、点击输入、发送/打开会话 | [ ] |
+| SC-11 | 悬浮 Todo Overlay | `feature/todooverlay` | 设置/权限引导 | 保留核心 + 重做 UI 入口 | 偏好键迁移 | 权限 rationale、显示/隐藏、任务状态同步、退出清理 | [ ] |
+
+## 7. 账号、订阅与用量
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-01 | OpenCode Provider 动态认证/API Key/OAuth/断开/模型刷新 | `ProviderAuthDialog`、`ProviderAuthUiModels`、`LocalProviderCredentialStore`、`OpenCodeApi`、`RemoteOpenCodeBackend` | 订阅账号管理 + Agent 详情 | 保留流程 + 重做 UI + 归一化 | 现有加密凭据与 `auth.json` 同步兼容 | 动态字段/OAuth auto/code/取消/失败/断开/刷新模型；远程凭据不落地 | [ ] |
+| AC-02 | Codex 登录（ChatGPT OAuth 回调、设备码、API Key）与后台联网 | `CodexAuthCoordinator`/`CodexSignInViewModel`、`CodexKeepAliveService`、`ProviderAuthDialog` | 订阅账号管理 + Agent 详情 | 保留流程 + 重做 UI | `/root/.codex` 与 Keystore 账号配置兼容 | OAuth 浏览器回调、取消释放端口、后台网络、API Key、登出 | [ ] |
+| AC-03 | Antigravity OAuth（PTY URL 解析/回填 code/脱敏） | `AntigravityAuthCoordinator`、`AntigravityAuthParser`、`AntigravityGuestSettings` | 订阅账号管理 + Agent 详情 | 保留流程 + 重做 UI | `/.gemini` token 与设置修复保持 | 登录成功/取消/超时/code 不泄漏/登出校验 | [ ] |
+| AC-04 | 统一订阅中心（真实源归一化展示） | 基线无；设计见 03/04 与 ADR-0004 | `feature:accounts` | 新开发 | 账号与额度快照可重建缓存；不存 secret | 三平台真实接口契约测试、未提供/过期/错误/未登录态无假数据 | [ ] |
+| AC-05 | Codex 多账号（隔离 home、额度、切换影响提示） | 基线无（单账号）；Orca `codex-accounts` 可参考/复用 | AccountCenterPort（Orca 或原生实现） | 新开发/适配 | 新账号元数据 Room；token 留在后端 home | 添加/切换/重命名/移除/额度按账号/运行中会话影响/API Key 账号无订阅窗口 | [~] 依赖路线 |
+| AC-06 | Antigravity 账号保存/共享登录切换与影响提示 | 基线无（单账号）；Orca 有保存/选择语义 | AccountCenterPort | 新开发/适配 | 账号配置与 token 文件由适配器管理 | 保存当前/切换/移除/新会话生效提示/不宣称并行/额度对应激活账号 | [~] 依赖路线 |
+| AC-07 | OpenCode Go 额度与多 Provider 凭据管理 | `OpenCodeGoUsage`、`OpenCodeGoAuth`、`LocalRuntimeTarget.refreshRateLimits` | AccountCenterPort | 适配 + 扩展 | 现有 OpenCode Go key 读取兼容 | 真实 usage 接口解析 rolling/weekly/monthly、401/格式变更→错误、其他 Provider 显示不支持 | [ ] |
+| AC-08 | 额度重置倒计时/过期刷新/手动刷新与可见时刷新 | `RateLimitTimestamps`、`RateLimitIndicator` | `feature:accounts` | 重做 + 新逻辑 | 快照 `fetchedAt`/`resetsAt` | 有/无重置时间、倒计时更新、过期不自动清零、刷新失败保留旧值标注 | [ ] |
+| AC-09 | 运行时状态独立展示与异常引导 | `RuntimeState`/诊断界面 | 订阅页运行状态横幅 + 环境页 | 新开发 | 由 RuntimeHealth 实时驱动 | 未安装/启动中/损坏/守护异常/网络异常提示与动作 | [~] |
+| AC-10 | Codex reset credits / 自动切换账号（如后端真实支持） | 基线无；Orca 有 reset credit 与自动切换 | 账号管理增强 | 视 R1 后端能力，不承诺 | — | 若实现需幂等/真实结果；否则 UI 不展示入口 | [ ] 可选 |
+
+## 8. 产品外壳、新能力与设置
+
+| ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-01 | 三 Tab App Shell（主页/Bots/更多）+ 各 Tab 独立返回栈 + 预测式返回 | 基线单聊天页/设置/日程 | `feature:shell` + `:app` | 新开发（UI 2.0） | 旧路由 Deep Link 映射兼容 | Tab 切换状态保留、返回栈、深链、平板/折叠屏布局 | [ ] |
+| UI-02 | 设计体系/Tokens/浅深色/组件库/预览 | 基线 Mist Glass 多主题 | `:core:designsystem` | 新开发 | 旧主题偏好映射（见 03 迁移） | 对比度/浅深色逐页/大字号/RTL/TalkBack/组件截图 | [ ] |
+| UI-03 | 主页空态/对话态/模型与项目选择/胶囊输入框/附件/语音/任务控制 | 基线旧聊天页/模型选择 sheet | `feature:chat` | 重做 UI | 草稿/会话选项/模型选择偏好迁移 | 空态→发送→流式→工具→审批→交付→停止→重启全流程 | [ ] |
+| UI-04 | 更多页 2 列卡片/长按置顶/拖拽排序/底部搜索与语音 | 基线无 | `feature:more` | 新开发 | 卡片顺序/置顶 Room/DataStore | 各入口可达、置顶/排序持久化、统一搜索分组/空态/语音权限 | [ ] |
+| UI-05 | 统一搜索（会话/Bot/项目/文件/交付/工具） | 基线仅有抽屉聊天搜索/消息搜索 | `feature:shell` 搜索用例 | 新开发并复用旧索引 | 旧会话搜索能力不降级 | 多类型查询、结果直达、输入法搜索键、语音输入 | [ ] |
+| BT-01 | Bots 领域模型/CRUD/置顶/排序/头像/校验 | 基线无 Bot 实现 | 领域 + `:core:database` + `feature:bots` | 新开发 | 新表；不影响旧数据 | 创建/编辑/删除/置顶/拖拽/头像回退/重名/校验/运行中保护 | [ ] |
+| BT-02 | Bot 独立会话/上下文组装与切换 | 基线无 | BotExecution + AgentRuntimePort | 新开发 | ConversationRef 映射 | 多 Bot 同 Agent 不同配置、会话隔离、配置变更生效提示、历史列表 | [ ] |
+| BT-03 | Bot 持久化记忆（MEMORY.md/版本历史/恢复/注入上下文） | 基线无 | Bot 目录文件桥 + Room revisions | 新开发 | 文件+版本表；备份/迁移 | 编辑保存、版本恢复、Agent 写入、新会话注入、隔离/路径安全 | [ ] |
+| BT-04 | Bot 定时任务/后台运行/主动通知 | 基线仅会话级 Schedule | 统一 Schedule v2 + 通知 + Deep Link | 新开发（复用调度核心） | 旧 Schedule 迁移后兼容 | 到点执行/后台 FGS/审批等待/失败通知/点击直达/Doze/权限拒绝 | [ ] |
+| ST-01 | 应用设置/外观/聊天行为/语言/通知/隐私开关 | `SettingsScreenV2`、`AppPreferencesRepository` | 设置页（新分组） | 重做 UI + 迁移 | 旧偏好键全部可读，主题映射 | 每个旧设置项仍可到达并生效；外观/字号/语言/隐私开关 | [ ] |
+| ST-02 | Agent 指令/系统提示预设/模型可见性/自定义 Provider/GitHub 设置 | `SystemPromptScreen`、`AgentSettings*`、`ModelVisibilityScreen`、`GitHubSettingsScreen` | Agent 详情 + 设置子页 | 重做 UI + 保留核心 | 旧 JSON/偏好兼容 | 保存/应用/从 Agent 管理可达/不丢功能 | [ ] |
+| ST-03 | 法务/隐私/开源许可/支持/诊断 | `LegalScreen`、`LegalDocumentScreen`、`DiagnosticsSheet`、`compliance` 测试 | 设置 + 环境页 | 重做 UI + 更新内容 | 文档资产合规测试 | 许可清单与第三方声明覆盖 Orca/Node/新增依赖；隐私文案与真实行为一致 | [ ] |
+| ST-04 | 分发 flavor（github/fdroid/play）与发布合规 | `app/build.gradle.kts`、`src/play`、`src/fdroid/firebase` | 保持 | 保留 | 签名/包名/版本码 | 三 flavor 构建、权限差异、F-Droid 无 GMS、APK 命名/安装升级 | [ ] |
+
+## 9. 明确不做 / 后续版本（避免误期与范围蔓延）
+
+| 项目 | 处理 | 理由 |
+| --- | --- | --- |
+| Orca Mobile RN/Web UI 移植 | 不做 | 与 Compose 目标冲突；仅参考产品语义与协议 |
+| Orca Cloud / Relay / 云连接器（Slack/GitHub/Linear/Discord/Google） | v1.0 不接入 | 本地优先；需单独隐私/账号/后端论证；Bot 连接器不属于本轮需求 |
+| 云端 VM、SSH 主机、WSL、桌面 computer-use/browser sidecar | 不做 | Orca 桌面平台能力，Android 本地 ADE 不需要 |
+| 新增 Claude 等其他本地 Agent 为正式支持 | 不在 v1.0 范围 | 基线仅支持 OpenCode/Codex/Antigravity；避免“菜单有、实未验证” |
+| 未注册的 Claude 残留代码 | 迁移时清理或明确标为内部共享存储工具，不暴露入口 | 减少混淆；清理前确认无现存引用 |
+| 主题商店/动态取色/旧 7 套主题 | v1.0 不保留为产品主题 | 统一为浅/深/跟随系统；旧偏好映射，见 README 待确认项 |
+| “自动记忆整理/主动 Look around 建议”等 Orca Bot 额外智能行为 | 非 v1.0 必需，可后续评估 | 需求只要求持久记忆、定时任务与主动通知；避免额外消耗额度 |
+| 账号额度估算/价格估算/伪造套餐 | 禁止 | 违背真实数据约束 |
