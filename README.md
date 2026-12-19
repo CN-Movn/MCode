@@ -49,7 +49,7 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 
 - **最新版本**：https://github.com/CN-Movn/MCode/releases/latest
 - **当前版本**：`0.1.3`
-- **安装包命名**：`MCode-<架构>-<版本>.apk`，当前发布包为 `MCode-arm64-v8a_x86_64-0.1.3.apk`
+- **安装包命名**：`MCode-universal-<版本>.apk`，当前发布包为 `MCode-universal-0.1.3.apk`（同时包含 `arm64-v8a` 与 `x86_64` 原生库）
 - **支持架构**：`arm64-v8a`、`x86_64`
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`
