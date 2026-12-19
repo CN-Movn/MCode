@@ -84,7 +84,7 @@ internal object AgentDisplayMessages {
     const val CAPTURE_UNSUPPORTED = "Screenshots of the agent display need Android 11."
 
     fun captureFailed(code: Int): String =
-        "Android could not capture the agent display (error $code). Make sure the AndCode accessibility service is " +
+        "Android could not capture the agent display (error $code). Make sure the MCode accessibility service is " +
             "enabled, turn it off and on again if it was just updated, then try again."
 
     const val BLACK_FRAME = "The frame is black. The app may use FLAG_SECURE, or nothing has drawn yet."

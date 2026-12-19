@@ -4,7 +4,7 @@
 # Requires: adb connected (see Settings -> Wireless debugging (ADB))
 set -e
 adb get-state >/dev/null 2>&1 || {
-    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Wireless debugging (ADB)." >&2
+    echo "android: adb has no connected device. Enable wireless debugging and connect via MCode -> Settings -> Wireless debugging (ADB)." >&2
     exit 1
 }
 OUTPUT="${1:-/tmp/screenshot.png}"

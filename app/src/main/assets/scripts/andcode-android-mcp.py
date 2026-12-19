@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AndCode guest Android device control MCP server (stdlib only).
+"""MCode guest Android device control MCP server (stdlib only).
 
 Exposes opt-in Android device control tools to agents running inside the embedded Linux guest:
 - Phase 1: Standard Android APIs & Intents (device info, clipboard, app list/launch, URLs, share, local notifications)
@@ -7,7 +7,7 @@ Exposes opt-in Android device control tools to agents running inside the embedde
   tap, swipe, text input, global navigation, active notification list/reply/dismiss)
 - Phase 3: Wireless ADB dev/QA tools (capabilities status, logcat, screenshot capture, debug APK install)
 
-Every call is routed through `/workspace/.and-code/android-bridge`. The AndCode host app enforces
+Every call is routed through `/workspace/.and-code/android-bridge`. The MCode host app enforces
 the user-only `androidDeviceControlEnabled` master toggle (default OFF) before executing anything.
 """
 
@@ -39,7 +39,7 @@ def _write_atomic(file: Path, payload: dict) -> None:
 
 
 def _call(op: str, args: dict) -> str:
-    """Writes a request for the AndCode app and waits for its reply."""
+    """Writes a request for the MCode app and waits for its reply."""
     PENDING_DIR.mkdir(parents=True, exist_ok=True)
     request_id = uuid.uuid4().hex
     _write_atomic(
@@ -59,7 +59,7 @@ def _call(op: str, args: dict) -> str:
                 return json.dumps(payload.get("data"), ensure_ascii=False, indent=2)
             raise BridgeError(payload.get("error") or "the app rejected the request")
         time.sleep(POLL_INTERVAL_S)
-    raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
+    raise BridgeError(f"no reply from the MCode app within {RESPONSE_TIMEOUT_S} s")
 
 
 def _tool(
@@ -179,7 +179,7 @@ TOOL_TABLE = {
         "postNotification",
         _tool(
             "android_post_notification",
-            "Post a local Android notification from AndCode.",
+            "Post a local Android notification from MCode.",
             {
                 "title": {"type": "string", "description": "Notification title."},
                 "body": {"type": "string", "description": "Notification body text."},
@@ -307,7 +307,7 @@ TOOL_TABLE = {
         "adbLogcat",
         _tool(
             "android_adb_logcat",
-            "Read recent Android logcat lines over AndCode's paired Wireless Debugging ADB connection.",
+            "Read recent Android logcat lines over MCode's paired Wireless Debugging ADB connection.",
             {
                 "lines": {"type": "integer", "description": "Number of recent lines (default 100, max 500)."},
                 "filter": {"type": "string", "description": "Optional logcat filter spec, e.g. MyTag:D."},
@@ -329,7 +329,7 @@ TOOL_TABLE = {
         _tool(
             "android_adb_install_apk",
             "Install a debug APK located under /workspace/ onto this device via Wireless Debugging ADB (adb install -r). "
-            "Requires the user to turn on \"Allow APK install\" in AndCode Settings.",
+            "Requires the user to turn on \"Allow APK install\" in MCode Settings.",
             {
                 "apkPath": {"type": "string", "description": "Path to a .apk file under /workspace/."},
             },

@@ -140,7 +140,7 @@ class ScheduleBridge(
         val createdAtMs = request.optLong("createdAtMs", 0L)
         if (createdAtMs > 0L && now - createdAtMs > REQUEST_EXPIRES_AFTER_MILLIS) {
             file.delete()
-            writeResponse(responsesDir, requestId, errorResponse("Request expired before the AndCode app could handle it"), now)
+            writeResponse(responsesDir, requestId, errorResponse("Request expired before the MCode app could handle it"), now)
             return
         }
         val response =

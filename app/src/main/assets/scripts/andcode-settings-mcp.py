@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AndCode guest settings MCP server (stdlib only).
+"""MCode guest settings MCP server (stdlib only).
 
-Lets an agent inspect and change the AndCode app's own settings, and manage the MCP servers
+Lets an agent inspect and change the MCode app's own settings, and manage the MCP servers
 registered with every agent:
 
 - Agents run inside the app's embedded Linux guest, where the app's settings live in private
@@ -46,7 +46,7 @@ def _write_atomic(file: Path, payload: dict) -> None:
 
 
 def _call(op: str, args: dict) -> str:
-    """Writes a request for the AndCode app and waits for its reply."""
+    """Writes a request for the MCode app and waits for its reply."""
     PENDING_DIR.mkdir(parents=True, exist_ok=True)
     request_id = uuid.uuid4().hex
     _write_atomic(
@@ -66,7 +66,7 @@ def _call(op: str, args: dict) -> str:
                 return json.dumps(payload.get("data"), ensure_ascii=False, indent=2)
             raise BridgeError(payload.get("error") or "the app rejected the request")
         time.sleep(POLL_INTERVAL_S)
-    raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
+    raise BridgeError(f"no reply from the MCode app within {RESPONSE_TIMEOUT_S} s")
 
 
 def _tool(name: str, description: str, properties: dict, required: list = None) -> dict:
@@ -89,7 +89,7 @@ TOOL_TABLE = {
         "list",
         _tool(
             "settings_list",
-            "List the AndCode app settings with type, allowed values, current value and default. "
+            "List the MCode app settings with type, allowed values, current value and default. "
             "Entries with writable=false can only be changed by the user in the app.",
             {"category": {"type": "string", "description": "Optional category filter, e.g. appearance, chat, voice, model."}},
         ),

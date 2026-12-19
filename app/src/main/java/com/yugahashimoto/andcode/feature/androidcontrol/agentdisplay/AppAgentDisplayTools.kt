@@ -124,12 +124,12 @@ class AppAgentDisplayTools(
 
     private fun requireService(): AndCodeAccessibilityService =
         serviceProvider()
-            ?: error("AndCode Accessibility Service is not enabled. Enable it in Android Settings -> Accessibility.")
+            ?: error("MCode Accessibility Service is not enabled. Enable it in Android Settings -> Accessibility.")
 
     private fun connectedTarget(): String {
         val state =
             adbStateProvider() as? AdbConnectionState.Connected
-                ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in AndCode Settings first.")
+                ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in MCode Settings first.")
         return "127.0.0.1:${state.port}"
     }
 

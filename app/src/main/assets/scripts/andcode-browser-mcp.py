@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AndCode guest-browser MCP server (stdlib only).
+"""MCode guest-browser MCP server (stdlib only).
 
-Bridges the agent to the in-app Guest Browser of the AndCode Android app:
+Bridges the agent to the in-app Guest Browser of the MCode Android app:
 
 - ``browser_show`` asks the app (via a command file in the active workspace) to
   open the guest browser so the user can watch and operate the page.
@@ -698,7 +698,7 @@ TOOLS = [
     {
         "name": "browser_show",
         "description": (
-            "Open the AndCode in-app Guest Browser full-screen at the given URL so the user can "
+            "Open the MCode in-app Guest Browser full-screen at the given URL so the user can "
             "watch and operate the page. Use browser_preview instead when the page should stay "
             "pinned inside the chat. Call this before other browser_* tools."
         ),
@@ -711,7 +711,7 @@ TOOLS = [
     {
         "name": "browser_preview",
         "description": (
-            "Show a page as a live, interactive inline card pinned inside the AndCode chat. "
+            "Show a page as a live, interactive inline card pinned inside the MCode chat. "
             "Loopback URLs (localhost / 127.0.0.1) are always allowed; a public https URL is "
             "allowed when the user has enabled 'Let the agent control the Guest Browser' in "
             "Settings. Prefer this over browser_show when operating pages autonomously from chat "

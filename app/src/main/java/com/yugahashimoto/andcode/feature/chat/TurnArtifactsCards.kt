@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -443,6 +444,7 @@ private fun TurnArtifactSurface(content: @Composable ColumnScope.() -> Unit) {
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.9f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }

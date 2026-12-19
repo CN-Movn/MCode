@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AndCode guest present MCP server (stdlib only).
+"""MCode guest present MCP server (stdlib only).
 
 Lets an agent explicitly deliver files to the user at the end of an answer. Every call is routed
 through a request/response file bridge under the workspace (``/workspace/.and-code/present-bridge``);
