@@ -1,6 +1,6 @@
 # ADR-0003：领域端口、数据归属与兼容迁移
 
-- 状态：**提议（Proposed）——随总体架构确认**
+- 状态：**已接受（2026-12-20 随总体架构与门控 Orca 路线确认；实现细节按 M1–M5 验证）**
 - 日期：2026-12-20
 - 相关文档：[01-baseline-and-code-audit.md](../01-baseline-and-code-audit.md)、[03-v1-architecture.md](../03-v1-architecture.md)、[05-feature-migration-matrix.md](../05-feature-migration-matrix.md)、[06-risk-register.md](../06-risk-register.md)
 

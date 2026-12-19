@@ -1,6 +1,6 @@
 # ADR-0002：门控的 Orca 优先混合 Runtime 路线
 
-- 状态：**提议（Proposed）——等待用户确认，并在 R1 通过后转为已接受**
+- 状态：**已接受（路线批准，2026-12-20）——Orca 作为默认主后端仍以 R1 门槛通过为生效条件**
 - 日期：2026-12-20
 - 决策者：MCode 维护者（用户）
 - 相关文档：[02-orca-research-and-r0-feasibility.md](../02-orca-research-and-r0-feasibility.md)、[03-v1-architecture.md](../03-v1-architecture.md)、[06-risk-register.md](../06-risk-register.md)、[07-roadmap-and-task-board.md](../07-roadmap-and-task-board.md)、[08-test-and-verification-report.md](../08-test-and-verification-report.md)
@@ -12,7 +12,7 @@
 3. 本阶段 R0 已实测：Orca 官方 `orca-server-linux-x64` v1.4.315 在 Android API 37 x86_64 模拟器上，以 MCode 同源 Termux PRoot 5.1.107.105 + Debian Bookworm rootfs（glibc 2.36）+ 应用私有目录成功启动；`ws://127.0.0.1:6768` 就绪，终端守护 live，`pty-spawn` 自检健康。由此确认客户端侧静态可行，但发现冷启动约 20–21 秒、空闲 4 进程 RSS 合计约 562 MiB，并存在 Android 生命周期、真实 Agent 兼容、Kotlin RPC 互操作、遥测/合规等未验证项。
 4. 因此，“完整采用 Orca 为唯一 Runtime”证据不足；直接放弃 Orca 又放弃大量可复用能力。需要一个带硬门槛、可回退、不让前端/App Core 被单一后端绑定的方案。
 
-## 决策（提议）
+## 决策（2026-12-20 用户批准）
 
 采用**门控的 Orca 优先混合路线**：
 

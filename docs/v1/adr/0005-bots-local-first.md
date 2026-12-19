@@ -1,6 +1,6 @@
 # ADR-0005：Bots 作为 MCode App Core 的本地优先一等实体
 
-- 状态：**提议（Proposed）——随总体架构确认**
+- 状态：**已接受（2026-12-20 随总体架构与门控 Orca 路线确认；实现按 M2/M4 验证）**
 - 日期：2026-12-20
 - 相关文档：[03-v1-architecture.md](../03-v1-architecture.md) §6、[04-ui-ux-design-system.md](../04-ui-ux-design-system.md) §6、[05-feature-migration-matrix.md](../05-feature-migration-matrix.md)、[06-risk-register.md](../06-risk-register.md)
 

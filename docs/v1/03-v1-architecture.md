@@ -1,6 +1,6 @@
 # 03 · MCode v1.0 总体架构设计
 
-> 状态：设计草案，等待用户确认 Runtime 路线与 ADR 后生效。  
+> 状态：**已确认（2026-12-20）**：门控 Orca 优先路线、更多页 10 个卡片、仅浅色/深色/跟随系统主题；由 M1 起按阶段实现与验证。  
 > 设计目标：在不牺牲 Android 本地运行能力、稳定性与性能的前提下，建立可独立演进的 **Compose 原生前端 / MCode App Core / Runtime Adapter / Android PRoot 运行环境** 四层架构；让 Orca Server 成为可插拔的候选 Agent 后端，而不是前端或全部业务域的前提。
 
 ## 1. 设计原则
@@ -313,7 +313,7 @@ data class BotSchedule(val id: String, val botId: String, val prompt: String, va
    - 解析 `opencode-acp-messages.json`、`codex-messages.json`、Antigravity 会话/标题、`TurnArtifacts` 记录、Schedule JSON 等，生成会话索引与覆盖层；保留原文件名与格式可读，旧原生会话继续通过原生适配器直接读取。
    - 会话稳定 ID：`ConversationKey = backend + backendInstanceId + nativeSessionId`，MCode 生成不可变 `conversationId` 映射并在数据库中持久化；旧置顶/手动排序/草稿键从 `sessionId` 转换为映射后的 ID；对未命中映射的旧键保留待重试，不丢弃。
    - 定时任务：导入为 `Schedule v2`，保留旧 ID、运行记录与 `target = runtime(native)`；旧调度器停止重复触发，由新统一调度器接管。
-   - 主题映射：`auto/dynamic → system`，`light → light`，`dark/zinc/midnight/claude/ghostty → dark`（若保留经典主题则另建主题表，见 README 待确认项）。
+   - 主题映射（已确认仅保留浅色/深色/跟随系统，不提供旧主题可选）：`auto/dynamic → system`，`light → light`，`dark/zinc/midnight/claude/ghostty → dark`。
 3. **Room 与加密边界**：Room 不存放 API Key/OAuth token/密码/设备令牌；敏感值继续加密偏好/Keystore；Room 数据库本身位于应用私有存储，不参与系统备份（`allowBackup=false`），敏感字段做最小化。
 4. **回滚与降级**：升级前写 `migration-backup.json`（仅非敏感元数据/版本号/指针）与导出旧偏好快照到应用私有目录；迁移失败时停留在可重试界面或回滚到旧代码（旧代码仍能读取未删除的旧数据）。发布前做自动化升级/降级仪器测试。
 5. **ID 生命周期**：后端实例重置/重装（例如 Orca 数据目录被清空）会生成新 `backendInstanceId`；旧 `ConversationKey` 不得复用指向新会话。账号/项目/Bot 等 MCode 自有 ID 使用 UUID/ULID。
