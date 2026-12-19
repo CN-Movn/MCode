@@ -50,6 +50,7 @@ import com.yugahashimoto.andcode.core.api.DeliveredFile
 import com.yugahashimoto.andcode.core.api.FileChangeKind
 import com.yugahashimoto.andcode.core.api.TurnFileChange
 import com.yugahashimoto.andcode.data.artifacts.TurnArtifactsRecord
+import com.yugahashimoto.andcode.ui.components.fileTypeVisual
 
 private const val SHOWN_CHANGE_FILES = 3
 private const val SHOWN_DELIVERED_FILES = 4
@@ -349,6 +350,7 @@ private fun DeliveredFileRow(
     onLocate: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val visual = remember(file.name, file.mime) { fileTypeVisual(file.name, file.mime) }
     Row(
         modifier =
             Modifier
@@ -361,14 +363,14 @@ private fun DeliveredFileRow(
     ) {
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+            color = visual.color.copy(alpha = 0.14f),
             modifier = Modifier.size(38.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Default.Description,
+                    imageVector = visual.icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = visual.color,
                     modifier = Modifier.size(20.dp),
                 )
             }

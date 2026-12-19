@@ -140,7 +140,8 @@ class ChatSessionSwitchTest {
             viewModel.selectConfiguration("provider", "model", null)
             viewModel.selectVariant("high")
             viewModel.continueFrom(continuation())
-            assertNull(viewModel.uiState.value.selectedVariant)
+            // The target runtime keeps its remembered model thinking effort on an agent switch.
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
             assertEquals("Feature plan", viewModel.uiState.value.sessionTitle)
             assertEquals("/repo", viewModel.uiState.value.selectedWorkspacePath)
             assertEquals(listOf("Plan the feature", "Here is the plan."), viewModel.uiState.value.messages.map { it.text })

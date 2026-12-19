@@ -45,6 +45,7 @@ import com.yugahashimoto.andcode.data.settings.ContinuityRecord
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.data.settings.SessionContinuityStore
+import com.yugahashimoto.andcode.data.settings.RuntimeSelectionMemory
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoChatSnapshot
@@ -1427,6 +1428,7 @@ class ChatViewModel(
         val keepSelection = providerId != null || codex || runtimeCatalogue() != null
         if (replay && keepSelection) {
             _uiState.update { it.copy(selectedAgentId = agentId) }
+            restoreRememberedFastMode()
             revalidateModelSelection()
             return
         }
@@ -1435,6 +1437,13 @@ class ChatViewModel(
             if (changed && !state.isReadOnly) clearSessionEffort(state.sessionId)
         }
         applyConfiguration(preferred)
+        if (fromPreferences) {
+            val remembered = rememberedRuntimeSelection()
+            restoreRememberedFastMode(remembered)
+            applyRememberedVariantIfEmpty(remembered)
+        } else {
+            persistRuntimeSelection()
+        }
     }
 
     private fun applyConfiguration(configuration: ModelConfiguration) {
@@ -1479,6 +1488,76 @@ class ChatViewModel(
         codexFastMode = enabled
         onCodexFastModeChanged(enabled)
         refreshFastMode()
+        persistRuntimeSelection(fastMode = enabled)
+    }
+
+    private fun isCodexBackend(): Boolean = (backend as? RuntimeTarget)?.agent == LocalAgent.CODEX
+
+    private fun rememberedRuntimeSelection(): RuntimeSelectionMemory? =
+        backend?.id?.let { effortStore.loadRuntime(it) }
+
+    /** Stores the latest user-picked model, thinking effort and fast choice for this runtime. */
+    private fun persistRuntimeSelection(
+        providerId: String? = _uiState.value.selectedProviderId,
+        modelId: String? = _uiState.value.selectedModelId,
+        variant: String? = _uiState.value.selectedVariant,
+        fastMode: Boolean? = codexFastMode,
+    ) {
+        val runtimeId = backend?.id ?: return
+        effortStore.saveRuntime(runtimeId, RuntimeSelectionMemory(providerId, modelId, variant, fastMode))
+    }
+
+    private fun restoreRememberedFastMode(memory: RuntimeSelectionMemory? = rememberedRuntimeSelection()) {
+        if (memory == null || !isCodexBackend()) return
+        if (codexFastMode != memory.fastMode) {
+            codexFastMode = memory.fastMode
+            refreshFastMode()
+        }
+    }
+
+    private fun applyRememberedVariantIfEmpty(memory: RuntimeSelectionMemory?) {
+        val variant = memory?.variant ?: return
+        val providerId = memory.providerId ?: return
+        val modelId = memory.modelId ?: return
+        val state = _uiState.value
+        // Only a fresh/continued chat inherits the runtime memory; opening an existing session
+        // must keep restoring that session's own transcript model and effort.
+        if (state.sessionId != null || state.effort != null) return
+        if (state.selectedProviderId != providerId || state.selectedModelId != modelId) return
+        _uiState.update { current ->
+            if (current.selectedProviderId == providerId && current.selectedModelId == modelId && current.effort == null) {
+                current.copy(effort = SessionEffort(providerId, modelId, variant))
+            } else {
+                current
+            }
+        }
+    }
+
+    /**
+     * Restores the runtime's remembered model, thinking effort and Codex fast mode after a fresh
+     * chat or an in-conversation agent switch. A remembered model wins over a stale global
+     * preference that belonged to another runtime.
+     */
+    private fun restoreRememberedRuntimeSelection() {
+        val memory = rememberedRuntimeSelection() ?: return
+        val codex = isCodexBackend()
+        if (codex) codexFastMode = memory.fastMode
+        val providerId = memory.providerId
+        val modelId = memory.modelId
+        val state = _uiState.value
+        if (providerId != null &&
+            modelId != null &&
+            (providerId != state.selectedProviderId || modelId != state.selectedModelId)
+        ) {
+            val preferred = preferredConfiguration
+            if (preferred != null && preferred.providerId == providerId && preferred.modelId == modelId) {
+                applyConfiguration(preferred.copy(agentId = state.selectedAgentId))
+            } else {
+                applyCatalogueModel(providerId, modelId)
+            }
+        }
+        applyRememberedVariantIfEmpty(memory)
+        if (codex) refreshFastMode()
     }
 
     /**
@@ -1527,6 +1606,7 @@ class ChatViewModel(
         // The composer may be showing a catalogue fallback before a preference has been saved.
         _uiState.update { it.copy(selectedProviderId = providerId, selectedModelId = modelId, effort = effort) }
         state.sessionId?.let { saveEffort(it, effort) }
+        persistRuntimeSelection(providerId, modelId, variant, codexFastMode)
     }
 
     private fun clearSessionEffort(sessionId: String?) {
@@ -1948,6 +2028,14 @@ class ChatViewModel(
         if (validated != null && validated != state.effort) {
             _uiState.update { it.copy(effort = validated) }
             if (!state.isReadOnly) state.sessionId?.let { saveEffort(it, validated) }
+            val remembered = rememberedRuntimeSelection()
+            if (remembered != null &&
+                remembered.providerId == validated.providerId &&
+                remembered.modelId == validated.modelId &&
+                remembered.variant != validated.variant
+            ) {
+                backend?.id?.let { effortStore.saveRuntime(it, remembered.copy(variant = validated.variant)) }
+            }
         }
         val corrected =
             selectionAfterCatalogueValidation(
@@ -1960,6 +2048,18 @@ class ChatViewModel(
         if (!state.isReadOnly) clearSessionEffort(state.sessionId)
         // A fallback belongs to this chat. Keep the global preference unchanged.
         applyCatalogueModel(corrected.providerId, corrected.modelId)
+        val remembered = rememberedRuntimeSelection()
+        if (remembered != null &&
+            remembered.providerId == state.selectedProviderId &&
+            remembered.modelId == state.selectedModelId
+        ) {
+            backend?.id?.let {
+                effortStore.saveRuntime(
+                    it,
+                    remembered.copy(providerId = corrected.providerId, modelId = corrected.modelId, variant = null),
+                )
+            }
+        }
     }
 
     private val inlineSubagentCallId: String? get() = _uiState.value.inlineSubagentCallId
@@ -2142,6 +2242,7 @@ class ChatViewModel(
         }
         // The chat just left may have put its own transcript model in place of the user's pick.
         preferredConfiguration?.let(::applyConfiguration)
+        restoreRememberedRuntimeSelection()
     }
 
     /**
@@ -2245,6 +2346,7 @@ class ChatViewModel(
         }
         // The chat just left may have put its own transcript model in place of the user's pick.
         preferredConfiguration?.let(::applyConfiguration)
+        restoreRememberedRuntimeSelection()
     }
 
     /**

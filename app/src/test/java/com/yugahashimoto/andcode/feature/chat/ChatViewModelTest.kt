@@ -25,6 +25,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.data.security.InMemorySharedPreferences
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
+import com.yugahashimoto.andcode.data.settings.RuntimeSelectionMemory
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.runtime.BackendKind
@@ -3256,7 +3257,8 @@ class ChatViewModelTest {
             assertEquals(listOf("s2" to "low", "s1" to "high"), backend.sentPrompts.map { it.first to it.second.variant })
 
             viewModel.newSession()
-            assertNull(viewModel.uiState.value.selectedVariant)
+            // A fresh chat restores the runtime's most recently picked thinking level.
+            assertEquals("low", viewModel.uiState.value.selectedVariant)
             viewModel.openSession("s2")
             advanceUntilIdle()
             assertEquals("low", viewModel.uiState.value.selectedVariant)
@@ -3809,6 +3811,124 @@ class ChatViewModelTest {
             viewModel.newSession()
             assertEquals("fast", viewModel.uiState.value.selectedModelId)
             assertEquals("Fast", viewModel.uiState.value.fastModeDescription)
+        }
+
+    @Test
+    fun `new chat remembers the last model thinking effort and fast mode for the runtime`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val viewModel = ChatViewModel(backend, effortStore = store, initialCodexFastMode = false)
+            advanceUntilIdle()
+            viewModel.selectConfiguration(
+                "openai",
+                "gpt-6-astra",
+                null,
+                fastServiceTier = "priority",
+                fastDescription = "Fast",
+            )
+            viewModel.selectVariant("high")
+            viewModel.setFastMode(true)
+            assertEquals(
+                RuntimeSelectionMemory("openai", "gpt-6-astra", "high", fastMode = true),
+                store.loadRuntime(backend.id),
+            )
+
+            viewModel.newSession()
+
+            assertEquals("gpt-6-astra", viewModel.uiState.value.selectedModelId)
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
+            assertTrue(viewModel.uiState.value.fastModeEnabled)
+            viewModel.sendMessage("hello")
+            runCurrent()
+            val request = backend.sentPrompts.single().second
+            assertEquals("gpt-6-astra", request.modelId)
+            assertEquals("high", request.variant)
+            assertEquals("priority", request.serviceTier)
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun `a fresh Codex view model restores the remembered model and effort on preference replay`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            store.saveRuntime(
+                backend.id,
+                RuntimeSelectionMemory("openai", "gpt-6-astra", "high", fastMode = true),
+            )
+            val viewModel = ChatViewModel(backend, effortStore = store, initialCodexFastMode = false)
+            advanceUntilIdle()
+
+            viewModel.selectConfiguration(
+                "openai",
+                "gpt-6-astra",
+                null,
+                fastServiceTier = "priority",
+                fastDescription = "Fast",
+                fromPreferences = true,
+            )
+
+            assertEquals("gpt-6-astra", viewModel.uiState.value.selectedModelId)
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
+            assertTrue(viewModel.uiState.value.fastModeEnabled)
+        }
+
+    @Test
+    fun `switching an existing conversation to Codex restores remembered selection and fast choice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            store.saveRuntime(
+                backend.id,
+                RuntimeSelectionMemory("openai", "gpt-6-astra", "high", fastMode = false),
+            )
+            val model =
+                OpenCodeModel(
+                    "gpt-6-astra",
+                    codexFastServiceTier = "priority",
+                    codexFastByDefault = true,
+                    codexFastDescription = "Fast",
+                )
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers = ProviderCatalog(all = listOf(OpenCodeProvider("openai", models = mapOf("gpt-6-astra" to model)))),
+                    isRefreshing = false,
+                )
+            val viewModel =
+                ChatViewModel(
+                    backend = backend,
+                    eventFlow = backend.events,
+                    effortStore = store,
+                    runtimeCatalogue = { catalogue },
+                    initialCodexFastMode = true,
+                )
+            advanceUntilIdle()
+
+            viewModel.continueFrom(
+                ChatContinuation(
+                    messages =
+                        listOf(
+                            ChatMessage(
+                                id = "u1",
+                                isUser = true,
+                                parts = listOf(ChatPart.Text("p1", "Continue")),
+                                timestamp = 1,
+                            ),
+                        ),
+                    sourceLabel = "OpenCode",
+                    title = "Existing chat",
+                    directory = "/workspace",
+                ),
+            )
+
+            assertEquals("openai", viewModel.uiState.value.selectedProviderId)
+            assertEquals("gpt-6-astra", viewModel.uiState.value.selectedModelId)
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
+            assertTrue(viewModel.uiState.value.fastModeAvailable)
+            // Remembered explicit off beats both the legacy preference and the model's default.
+            assertFalse(viewModel.uiState.value.fastModeEnabled)
         }
 
     @Test

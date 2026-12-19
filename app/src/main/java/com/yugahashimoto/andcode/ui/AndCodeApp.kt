@@ -991,6 +991,10 @@ fun AndCodeApp(
         }
     }
 
+    // Remembered selection belongs to the runtime: switching back to Codex should restore the last
+    // Codex model/thinking level instead of inheriting OpenCode's global model preference.
+    val rememberedChatSelection = chatRuntimeId?.let { effortStore.loadRuntime(it) }
+
     fun configureChatModel(
         providerId: String?,
         modelId: String?,
@@ -1027,7 +1031,11 @@ fun AndCodeApp(
         settingsState.agents,
     ) {
         if (runtimeCatalogState.runtime?.id != chatRuntimeId) return@LaunchedEffect
-        configureChatModel(preferences.providerId, preferences.modelId, fromPreferences = true)
+        configureChatModel(
+            rememberedChatSelection?.providerId ?: preferences.providerId,
+            rememberedChatSelection?.modelId ?: preferences.modelId,
+            fromPreferences = true,
+        )
     }
 
     // The transcript's model can be older than the runtime's catalogue (the provider removed it).
@@ -1046,18 +1054,18 @@ fun AndCodeApp(
 
     // What the composer falls back to before the chat has a selection of its own.
     //
-    // The global preference is not usable as-is: it belongs to whichever runtime the user last
-    // picked a model on, so after switching agent it names a model this runtime has never heard of.
-    // selectConfiguration above already drops such a value from the chat state - and the composer
-    // then fell straight back to the same stale preference, which is why the chip still read
-    // Claude's "sonnet" under OpenCode. Validated against the active runtime's own catalogue, with
-    // its default as the last resort.
-    val activeProvider = settingsState.providers.firstOrNull { it.id == preferences.providerId }
+    // Prefer the runtime's own remembered selection; the global preference belongs to whichever
+    // runtime the user last picked a model on, so after switching agent it names a model this
+    // runtime has never heard of. Validate against the active runtime's catalogue, with its default
+    // as the last resort.
+    val preferredProviderId = rememberedChatSelection?.providerId ?: preferences.providerId
+    val preferredModelId = rememberedChatSelection?.modelId ?: preferences.modelId
+    val activeProvider = settingsState.providers.firstOrNull { it.id == preferredProviderId }
     val fallbackProviderId =
-        preferences.providerId?.takeIf { activeProvider != null }
+        preferredProviderId?.takeIf { activeProvider != null }
             ?: settingsState.providers.firstOrNull()?.id
     val fallbackModelId =
-        preferences.modelId?.takeIf { activeProvider?.models?.containsKey(it) == true }
+        preferredModelId?.takeIf { activeProvider?.models?.containsKey(it) == true }
             ?: settingsState.providers.firstOrNull { it.id == fallbackProviderId }?.models?.keys?.firstOrNull()
 
     LaunchedEffect(

@@ -32,4 +32,34 @@ class SessionEffortRepositoryTest {
         preferences.edit().putString(preferences.all.keys.single(), "{").apply()
         assertNull(store.load("local", "s"))
     }
+
+    @Test
+    fun `runtime memory keeps model effort and fast mode independent per runtime`() {
+        val preferences = InMemorySharedPreferences()
+        val store = SessionEffortRepository(preferences)
+        val codex = RuntimeSelectionMemory("openai", "gpt-6", "high", fastMode = true)
+        val openCode = RuntimeSelectionMemory("anthropic", "claude", "low", fastMode = null)
+        store.saveRuntime("codex-local", codex)
+        store.saveRuntime("local-android", openCode)
+
+        val reopened = SessionEffortRepository(preferences)
+        assertEquals(codex, reopened.loadRuntime("codex-local"))
+        assertEquals(openCode, reopened.loadRuntime("local-android"))
+        assertNull(reopened.loadRuntime("unknown"))
+        assertNull(reopened.load("codex-local", "s1"))
+
+        reopened.clearRuntime("codex-local")
+        assertNull(reopened.loadRuntime("codex-local"))
+        assertEquals(openCode, reopened.loadRuntime("local-android"))
+    }
+
+    @Test
+    fun `a runtime memory record can remember an explicit default fast mode`() {
+        val preferences = InMemorySharedPreferences()
+        val store = SessionEffortRepository(preferences)
+        val explicitDefault = RuntimeSelectionMemory("openai", "gpt-6", null, fastMode = null)
+        store.saveRuntime("codex-local", explicitDefault)
+
+        assertEquals(explicitDefault, SessionEffortRepository(preferences).loadRuntime("codex-local"))
+    }
 }
