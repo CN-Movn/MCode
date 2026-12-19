@@ -186,6 +186,84 @@ class ChatViewModelTurnArtifactsTest {
         }
 
     @Test
+    fun `delivery finishing after switching chat persists for that session`() =
+        runTest(dispatcher) {
+            val repository = TurnArtifactsRepository(temp.root)
+            val backend = FakeTarget()
+            val viewModel =
+                ChatViewModel(
+                    backend = backend,
+                    eventFlow = backend.events,
+                    turnArtifactsRepository = repository,
+                )
+            runCurrent()
+            viewModel.selectWorkspace("/workspace/demo")
+            viewModel.sendMessage("write the word report")
+            runCurrent()
+            backend.events.emit(
+                OpenCodeEvent.DeliverablesPresented(
+                    sessionId = "s1",
+                    messageId = "a1",
+                    callId = "present-bg",
+                    files = listOf(delivered("/workspace/demo/report.docx", "report.docx", "最终稿", "snap_bg")),
+                ),
+            )
+            runCurrent()
+            assertTrue(viewModel.uiState.value.turnArtifacts.isEmpty())
+
+            // Starting a new chat must not throw away the first session's in-flight artifacts.
+            viewModel.newSession()
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            drainUntil { repository.load(backend.id, "s1").isNotEmpty() }
+
+            val record = repository.load(backend.id, "s1").single()
+            assertEquals("s1", record.sessionId)
+            assertEquals("a1", record.groupMessageId)
+            assertEquals("snap_bg", record.deliveredFiles.single().snapshotId)
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun `present from a subagent is folded into the visible parent turn`() =
+        runTest(dispatcher) {
+            val repository = TurnArtifactsRepository(temp.root)
+            val backend = FakeTarget()
+            val viewModel =
+                ChatViewModel(
+                    backend = backend,
+                    eventFlow = backend.events,
+                    turnArtifactsRepository = repository,
+                )
+            runCurrent()
+            viewModel.selectWorkspace("/workspace/demo")
+            viewModel.sendMessage("write the word report")
+            runCurrent()
+            backend.events.emit(
+                OpenCodeEvent.SessionCreated(OpenCodeSession(id = "child-1", parentId = "s1")),
+            )
+            backend.events.emit(
+                OpenCodeEvent.DeliverablesPresented(
+                    sessionId = "child-1",
+                    messageId = "a-child",
+                    callId = "present-child",
+                    files = listOf(delivered("/workspace/demo/report.docx", "report.docx", null, "snap_child")),
+                ),
+            )
+            runCurrent()
+            assertTrue(viewModel.uiState.value.turnArtifacts.isEmpty())
+            backend.messages = listOf(userMessage("u1", "write the word report"), assistantMessage("a1", completedAt = 3_000L))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            drainUntil { viewModel.uiState.value.turnArtifacts.isNotEmpty() }
+
+            val file = viewModel.uiState.value.turnArtifacts.single().deliveredFiles.single()
+            assertEquals("report.docx", file.displayPath)
+            assertEquals("snap_child", file.snapshotId)
+            drainUntil { repository.load(backend.id, "s1").isNotEmpty() }
+            advanceUntilIdle()
+        }
+
+    @Test
     fun `two turns produce two records anchored to their own assistant replies`() =
         runTest(dispatcher) {
             val repository = TurnArtifactsRepository(temp.root)

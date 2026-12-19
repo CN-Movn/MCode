@@ -129,6 +129,7 @@ class TurnArtifactEventInterpreter(
     private fun findSnapshotEntries(root: JsonElement?): List<JsonObject> {
         if (root == null || root is JsonNull) return emptyList()
         val found = mutableListOf<JsonObject>()
+        var parsedStrings = 0
         fun visit(element: JsonElement, depth: Int) {
             if (depth > MAX_JSON_DEPTH || found.isNotEmpty()) return
             when (element) {
@@ -154,25 +155,33 @@ class TurnArtifactEventInterpreter(
                     element.values.forEach { visit(it, depth + 1) }
                 }
                 is JsonPrimitive -> {
-                    if (element.isString) {
-                        val text = element.contentOrNull?.trim().orEmpty()
-                        if (text.length >= 2 && (text.startsWith("{") || text.startsWith("["))) {
-                            val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()
-                            if (parsed != null) visit(parsed, depth + 1)
+                    if (!element.isString) return
+                    val text = element.contentOrNull?.trim().orEmpty()
+                    if (text.length < 2) return
+                    // MCP results may be JSON text, or a JSON string literal wrapping JSON text.
+                    // Only re-enter for structured payloads and always consume depth so primitive
+                    // values like "42" or "true" can never recurse forever.
+                    if (!text.startsWith("{") && !text.startsWith("[") && !text.startsWith("\"")) return
+                    if (parsedStrings >= MAX_JSON_STRING_PARSES) return
+                    parsedStrings++
+                    val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return
+                    when (parsed) {
+                        is JsonObject, is JsonArray -> visit(parsed, depth + 1)
+                        is JsonPrimitive -> {
+                            if (!parsed.isString) return
+                            val decoded = parsed.contentOrNull?.trim().orEmpty()
+                            if (decoded.length < 2 || decoded == text) return
+                            if (decoded.startsWith("{") || decoded.startsWith("[") || decoded.startsWith("\"")) {
+                                visit(parsed, depth + 1)
+                            }
                         }
+                        else -> Unit
                     }
                 }
             }
         }
         visit(root, 0)
-        if (found.isNotEmpty()) return found
-        // Also try the common MCP content wrapper when output is a plain string.
-        val raw = (root as? JsonPrimitive)?.contentOrNull?.trim()
-        if (raw != null && raw.length > 1) {
-            val parsed = runCatching { json.parseToJsonElement(raw) }.getOrNull()
-            if (parsed != null && parsed !== root) return findSnapshotEntries(parsed)
-        }
-        return emptyList()
+        return found
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -897,6 +906,7 @@ class TurnArtifactEventInterpreter(
 
     private companion object {
         const val MAX_JSON_DEPTH = 8
+        const val MAX_JSON_STRING_PARSES = 32
         const val MAX_PATCH_CHARS = 32_000
         val COMPLETED_STATUSES = setOf("completed", "complete", "done", "success", "succeeded")
         val PATH_KEYS =

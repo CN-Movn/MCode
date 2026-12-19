@@ -137,7 +137,8 @@ class PresentBridge(
     }
 
     private fun resolveFile(rawPath: String, cwd: String?): File? {
-        val normalized = rawPath.replace('\\', '/')
+        val normalized = rawPath.trim().replace('\\', '/')
+        if (normalized.isEmpty()) return null
         val candidates = mutableListOf<String>()
         if (normalized.startsWith("/")) {
             candidates += normalized
@@ -153,8 +154,26 @@ class PresentBridge(
             if (resolved != null && resolved.isFile) return resolved
         }
         if (!normalized.startsWith("/")) {
-            val direct = File(workspaceDir, normalized).absoluteFile
+            val relative = normalized.removePrefix("./")
+            val direct = File(workspaceDir, relative).absoluteFile
             if (direct.isFile && MCodeFiles.resolveLocalFile(appContext, direct.absolutePath) != null) return direct
+        }
+        // The shared MCP server usually runs with cwd /workspace while the chat's session
+        // directory may be a project subfolder (for example /workspace/Download/Project).
+        // Resolve relative and stale /workspace/... paths against files actually in the mounted
+        // workspace, preferring the most recently modified match.
+        val relativeToWorkspace =
+            when {
+                normalized.startsWith("/workspace/") -> normalized.removePrefix("/workspace/")
+                normalized.startsWith("/") -> null
+                else -> normalized.removePrefix("./")
+            }?.trimStart('/')?.takeIf { it.isNotEmpty() }
+        if (relativeToWorkspace != null && ".." !in relativeToWorkspace.split('/')) {
+            findWorkspaceFileBySuffix(workspaceDir, relativeToWorkspace)?.let { candidate ->
+                if (runCatching { MCodeFiles.resolveLocalFile(appContext, candidate.absolutePath) }.getOrNull() != null) {
+                    return candidate
+                }
+            }
         }
         return null
     }
@@ -203,3 +222,51 @@ class PresentBridge(
         private const val STALE_AFTER_MILLIS = 10 * 60_000L
     }
 }
+
+/**
+ * Finds a file under [workspaceDir] whose workspace-relative path ends with [relativePath].
+ * Used when the agent passes a path relative to its session subdirectory while the shared MCP
+ * process runs from `/workspace`. Bounded and symlink-safe; when several files share the suffix,
+ * the most recently modified one wins (the file just created for delivery).
+ */
+internal fun findWorkspaceFileBySuffix(
+    workspaceDir: File,
+    relativePath: String,
+    maxEntries: Int = 5_000,
+    maxDepth: Int = 10,
+): File? {
+    val target = relativePath.trim().replace('\\', '/').trimStart('/')
+    if (target.isEmpty() || ".." in target.split('/')) return null
+    val targetName = target.substringAfterLast('/')
+    val root = runCatching { workspaceDir.canonicalFile }.getOrNull() ?: return null
+    if (!root.isDirectory) return null
+    val rootPath = root.toPath()
+    val pending = ArrayDeque<Pair<File, Int>>()
+    pending.add(root to 0)
+    var inspected = 0
+    val matches = mutableListOf<File>()
+    while (pending.isNotEmpty() && inspected < maxEntries) {
+        val (dir, depth) = pending.removeFirst()
+        val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+        for (child in children) {
+            if (inspected >= maxEntries) break
+            inspected++
+            val canonical = runCatching { child.canonicalFile }.getOrNull() ?: continue
+            if (!canonical.toPath().startsWith(rootPath)) continue
+            if (canonical.isDirectory) {
+                if (depth < maxDepth && child.name !in SKIPPED_WORKSPACE_DIRS) {
+                    pending.add(canonical to depth + 1)
+                }
+            } else if (canonical.isFile && child.name == targetName) {
+                val rel = canonical.relativeTo(root).path.replace(File.separatorChar, '/')
+                if (rel == target || rel.endsWith("/$target")) matches += canonical
+            }
+        }
+    }
+    return matches.maxWithOrNull(
+        compareBy<File> { it.lastModified() }.thenBy { -it.path.length },
+    )
+}
+
+private val SKIPPED_WORKSPACE_DIRS =
+    setOf(".git", ".and-code", ".gradle", ".idea", "node_modules", "__pycache__", ".venv", "venv", "build", "target")

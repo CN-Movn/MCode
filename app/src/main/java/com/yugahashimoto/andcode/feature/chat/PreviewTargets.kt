@@ -22,6 +22,38 @@ fun loopbackPreviewTargets(messages: List<ChatMessage>): List<PreviewTarget.Url>
         .toList()
 
 /**
+ * Reuses per-message URL scans while a reply streams. Only the message whose object identity
+ * changed is rescanned, so long transcripts do not re-read and regex every older message on each
+ * streamed token.
+ */
+internal class LoopbackPreviewTargetCache {
+    private val byMessage = HashMap<String, Pair<ChatMessage, List<PreviewTarget.Url>>>()
+
+    fun targets(messages: List<ChatMessage>): List<PreviewTarget.Url> {
+        val activeIds = HashSet<String>(messages.size)
+        val targets = ArrayList<PreviewTarget.Url>()
+        val seenUrls = HashSet<String>()
+        for (message in messages.asReversed()) {
+            activeIds += message.id
+            val cached = byMessage[message.id]
+            val messageTargets =
+                if (cached != null && cached.first === message) {
+                    cached.second
+                } else {
+                    loopbackPreviewTargets(listOf(message)).also { scanned ->
+                        byMessage[message.id] = message to scanned
+                    }
+                }
+            for (target in messageTargets) {
+                if (seenUrls.add(target.url)) targets += target
+            }
+        }
+        if (byMessage.size > activeIds.size) byMessage.keys.retainAll(activeIds)
+        return targets
+    }
+}
+
+/**
  * Filters [targets] to loopback dev-server URLs whose port is currently accepting connections.
  *
  * Only loopback URLs belong here: static workspace files have no running server, and non-loopback

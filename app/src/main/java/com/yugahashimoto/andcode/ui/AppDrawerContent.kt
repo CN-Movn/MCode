@@ -436,7 +436,10 @@ private fun DrawerChatList(
     manualOrder: List<String> = emptyList(),
     onChangeManualOrder: (List<String>) -> Unit = {},
 ) {
-    val projectSessions = filterSessionsByProject(recentSessions, projectFilterPath)
+    val projectSessions =
+        remember(recentSessions, projectFilterPath) {
+            filterSessionsByProject(recentSessions, projectFilterPath)
+        }
     if (projectSessions.isEmpty() && !projectFilterPath.isNullOrBlank()) {
         Text(
             text = stringResource(R.string.drawer_search_no_results),
@@ -446,9 +449,12 @@ private fun DrawerChatList(
         )
         return
     }
-    val orderedSessions = sortDrawerSessions(projectSessions, sortMode, manualOrder)
+    val orderedSessions =
+        remember(projectSessions, sortMode, manualOrder) {
+            sortDrawerSessions(projectSessions, sortMode, manualOrder)
+        }
     if (query.isNotBlank()) {
-        val results = searchResults(orderedSessions, query)
+        val results = remember(orderedSessions, query) { searchResults(orderedSessions, query) }
         if (results.totalCount == 0) {
             Text(
                 text = stringResource(R.string.drawer_search_no_results),
@@ -487,10 +493,20 @@ private fun DrawerChatList(
 
     // Older chats are one tap away rather than only reachable through search (#666).
     var browseLimit by rememberSaveable { mutableIntStateOf(MAX_UNPINNED_SESSIONS) }
-    val browsable = browsableSessions(orderedSessions, browseLimit)
-    val pinned = browsable.filter { it.isPinned }
-    val unpinned = browsable.filterNot { it.isPinned }
-    val projectGroups = groupedByProject(unpinned, prioritizeAttention = sortMode == DrawerSortMode.RECENT)
+    val visible =
+        remember(orderedSessions, browseLimit) {
+            val browsable = browsableSessions(orderedSessions, browseLimit)
+            DrawerVisibleSessions(
+                pinned = browsable.filter { it.isPinned },
+                unpinned = browsable.filterNot { it.isPinned },
+            )
+        }
+    val pinned = visible.pinned
+    val unpinned = visible.unpinned
+    val projectGroups =
+        remember(unpinned, sortMode) {
+            groupedByProject(unpinned, prioritizeAttention = sortMode == DrawerSortMode.RECENT)
+        }
     val visibleManualOrder = pinned.map { it.id } + projectGroups.flatMap { (_, sessions) -> sessions.map { it.id } }
     if (pinned.isNotEmpty()) {
         DrawerSectionHeader(
@@ -556,6 +572,11 @@ private fun DrawerChatList(
         }
     }
 }
+
+private data class DrawerVisibleSessions(
+    val pinned: List<DrawerRecentSession>,
+    val unpinned: List<DrawerRecentSession>,
+)
 
 @Composable
 private fun DrawerSessionRows(

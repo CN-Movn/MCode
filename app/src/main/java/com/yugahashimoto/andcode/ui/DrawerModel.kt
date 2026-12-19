@@ -14,6 +14,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Unpinned chats beyond this many are left out of the drawer; pinned chats are always kept. */
 internal const val MAX_UNPINNED_SESSIONS = 25
 
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 /** How long a removal waits for the session catalog to catch up before letting the row reappear. */
 internal const val REMOVAL_REFRESH_WAIT_MILLIS = 5_000L
 
@@ -143,7 +145,7 @@ internal fun filterDrawerSessions(
     sessions: List<DrawerRecentSession>,
     query: String,
 ): List<DrawerRecentSession> {
-    val terms = query.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val terms = query.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
     if (terms.isEmpty()) return sessions
     return sessions.filter { session ->
         val haystack =

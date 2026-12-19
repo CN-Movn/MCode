@@ -98,8 +98,10 @@ import androidx.compose.material.icons.filled.Image as ImageIcon
 
 private val TOOL_CALL_ECHO_REGEX =
     Regex("""Called the [A-Za-z][A-Za-z ]*? tool with the following input: \{(?:[^{}]|\{[^{}]*\})*\}""")
+private val TRAILING_SPACE_BEFORE_NEWLINE_REGEX = Regex("[ \t]+\n")
 
-private fun String.hideToolCallEcho(): String = TOOL_CALL_ECHO_REGEX.replace(this, "").replace(Regex("[ \t]+\n"), "\n").trim()
+private fun String.hideToolCallEcho(): String =
+    TOOL_CALL_ECHO_REGEX.replace(this, "").replace(TRAILING_SPACE_BEFORE_NEWLINE_REGEX, "\n").trim()
 
 @Composable
 fun MessageBubble(

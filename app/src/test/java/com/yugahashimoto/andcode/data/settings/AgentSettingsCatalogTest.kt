@@ -125,7 +125,7 @@ class AgentSettingsCatalogTest {
         val prefs = AppPreferences(theme = "zinc", providerId = "p", modelId = "m", ttsSpeechRate = 0.7f)
         val theme = AgentSettingsCatalog.toJson(AgentSettingsCatalog.find("theme"), prefs)
         assertEquals("zinc", theme.getString("value"))
-        assertEquals("dark", theme.getString("default"))
+        assertEquals("auto", theme.getString("default"))
         assertTrue(theme.getBoolean("writable"))
         assertEquals("p/m", AgentSettingsCatalog.toJson(AgentSettingsCatalog.find("selectedModel"), prefs).getString("value"))
         assertEquals(0.7, AgentSettingsCatalog.toJson(AgentSettingsCatalog.find("ttsSpeechRate"), prefs).getDouble("value"), 0.0)

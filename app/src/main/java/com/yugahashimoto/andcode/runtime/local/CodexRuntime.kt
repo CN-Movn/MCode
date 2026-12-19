@@ -77,6 +77,7 @@ class CodexRuntime(
     internal val usage = CodexUsageStore(File(runtimeDirectory, "codex-usage"))
     private val itemParser = CodexItemParser(messageStore::list)
     private val serverLock = Mutex()
+    private val builtInMcpLock = Mutex()
     private var checkpoint: Job? = null
 
     /**
@@ -419,33 +420,48 @@ class CodexRuntime(
     }
 
     /**
-     * Registers the app's built-in `and-code-present` MCP server with Codex once per process if
-     * Codex is installed. OpenCode and Antigravity get the same server from the seeded configs.
+     * Registers the app's built-in `and-code-present` MCP server with Codex if Codex is installed.
+     * OpenCode and Antigravity get the same server from the seeded configs.
+     *
+     * Only latches [builtInPresentMcpEnsured] after Codex's own `mcp list` confirms an enabled
+     * entry pointing at the bundled script, so a transient PRoot/command failure is retried instead
+     * of leaving Codex without the delivery tool for the rest of the process.
      */
     suspend fun ensureBuiltInPresentMcp() {
         if (builtInPresentMcpEnsured) return
         val runtime = installedRuntimeProvider() ?: return
         if (!CodexInstaller.isInstalledIn(runtime.rootfs)) return
-        withContext(Dispatchers.IO) {
-            val existing = runCatching { mcpServers() }.getOrNull().orEmpty()
-            val registered =
-                existing.any { server ->
-                    server.name == LocalRuntimeInstaller.PRESENT_MCP_NAME &&
-                        server.command?.contains("andcode-present-mcp.py") == true
+        builtInMcpLock.withLock {
+            if (builtInPresentMcpEnsured) return
+            withContext(Dispatchers.IO) {
+                val listed = runCatching { mcpServers() }.getOrNull() ?: return@withContext
+                var registered = CodexMcp.hasBuiltInPresentServer(listed)
+                if (!registered) {
+                    if (listed.any { it.name == LocalRuntimeInstaller.PRESENT_MCP_NAME }) {
+                        // Remove a disabled or stale entry so `mcp add` does not fail with
+                        // "already exists" and leave the old command in place.
+                        runCatching {
+                            runCommand(
+                                CodexMcp.removeScript(LocalRuntimeInstaller.PRESENT_MCP_NAME),
+                                timeoutSeconds = MCP_TIMEOUT_SECONDS,
+                            )
+                        }
+                    }
+                    val script =
+                        CodexMcp.addScript(
+                            LocalRuntimeInstaller.PRESENT_MCP_NAME,
+                            url = null,
+                            command = LocalRuntimeInstaller.PRESENT_MCP_BIN,
+                        ) ?: return@withContext
+                    val added = runCatching { runCommand(script, timeoutSeconds = MCP_TIMEOUT_SECONDS) }.getOrNull()
+                    if (added == null || added.exitCode != 0) return@withContext
+                    val verified = runCatching { mcpServers() }.getOrNull() ?: return@withContext
+                    registered = CodexMcp.hasBuiltInPresentServer(verified)
                 }
-            if (!registered) {
-                val script =
-                    CodexMcp.addScript(
-                        LocalRuntimeInstaller.PRESENT_MCP_NAME,
-                        url = null,
-                        command = LocalRuntimeInstaller.PRESENT_MCP_BIN,
-                    )
-                if (script != null) {
-                    runCatching { runCommand(script, timeoutSeconds = MCP_TIMEOUT_SECONDS) }
-                    runCatching { reloadMcpServers() }
-                }
+                if (!registered) return@withContext
+                runCatching { reloadMcpServers() }
+                builtInPresentMcpEnsured = true
             }
-            builtInPresentMcpEnsured = true
         }
     }
 
@@ -854,6 +870,9 @@ class CodexRuntime(
 
             val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
             require(CodexInstaller.isInstalledIn(runtime.rootfs)) { messages.notInstalled }
+            // The app-server reads MCP servers at startup; make sure the present server is in
+            // place before launching it (best effort, retried on later starts if it failed).
+            runCatching { ensureBuiltInPresentMcp() }
 
             val stderrLog = File(runtimeDirectory, "logs/codex-stderr.log").also { it.parentFile?.mkdirs() }
             val process =

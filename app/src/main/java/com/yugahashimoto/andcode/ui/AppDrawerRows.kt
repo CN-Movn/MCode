@@ -87,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.yugahashimoto.andcode.R
@@ -636,6 +637,12 @@ private fun DrawerChatRowMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
+        offset = DpOffset(x = 16.dp, y = 2.dp),
+        modifier = Modifier.width(196.dp),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
     ) {
         DrawerChatMenuItem(
             icon = Icons.Default.PushPin,
@@ -873,13 +880,25 @@ internal fun DrawerChatRows(
                             .fillMaxWidth()
                             .zIndex(if (session.id == draggedId) 1f else 0f)
                             .graphicsLayer { this.translationY = translationY }
-                            .onGloballyPositioned { coordinates ->
-                                rowBounds[session.id] =
-                                    DrawerRowBounds(
-                                        top = coordinates.positionInParent().y,
-                                        height = coordinates.size.height.toFloat(),
-                                    )
-                            },
+                            .then(
+                                // Bounds are only needed while manual-sort dragging is offered;
+                                // collecting them on every scroll frame for normal mode cost a
+                                // layout callback per row and did nothing with the result.
+                                if (reorderEnabled) {
+                                    Modifier.onGloballyPositioned { coordinates ->
+                                        val bounds =
+                                            DrawerRowBounds(
+                                                top = coordinates.positionInParent().y,
+                                                height = coordinates.size.height.toFloat(),
+                                            )
+                                        if (rowBounds[session.id] != bounds) {
+                                            rowBounds[session.id] = bounds
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                 ) {
                     DrawerChatRow(
                         title = session.title.ifBlank { session.id },

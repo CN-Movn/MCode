@@ -473,6 +473,74 @@ class TurnArtifactEventInterpreterTest {
     }
 
     @Test
+    fun `primitive tool outputs never recurse and still yield events`() {
+        val primitiveOutputs = listOf("42", "true", "null", "\"plain text\"", "{}", "[]", "[1,2,3]")
+        primitiveOutputs.forEachIndexed { index, outputText ->
+            val events =
+                interpret(
+                    toolPart(
+                        tool = "write",
+                        callId = "primitive-$index",
+                        input = json("""{"filePath":"src/A.kt","content":"x"}"""),
+                        output = JsonPrimitive(outputText),
+                    ),
+                )
+            val change = events.single() as OpenCodeEvent.TurnFileChangesRecorded
+            assertEquals("src/A.kt", change.changes.single().path)
+        }
+        val presentEvents =
+            interpret(
+                toolPart(
+                    tool = "present",
+                    callId = "present-primitive",
+                    input = json("""{"files":[{"path":"docs/report.docx"}]}"""),
+                    output = JsonPrimitive("42"),
+                ),
+            )
+        assertTrue(presentEvents.isEmpty())
+    }
+
+    @Test
+    fun `double encoded present output still yields delivered files`() {
+        val snapshotJson =
+            """{"ok":true,"files":[{"path":"docs/report.docx","name":"report.docx","snapshotId":"snap_double","sha256":"feed","sizeBytes":42}]}"""
+        val doubleEncoded = JsonPrimitive(snapshotJson).toString()
+        val events =
+            interpret(
+                toolPart(
+                    tool = "present",
+                    callId = "present-double",
+                    input = json("""{"files":[{"path":"docs/report.docx"}]}"""),
+                    output = JsonPrimitive(doubleEncoded),
+                ),
+            )
+        val presented = events.single() as OpenCodeEvent.DeliverablesPresented
+        val file = presented.files.single()
+        assertEquals("docs/report.docx", file.path)
+        assertEquals("snap_double", file.snapshotId)
+        assertEquals("feed", file.sha256)
+        assertEquals(42L, file.sizeBytes)
+    }
+
+    @Test
+    fun `deeply nested json strings stop at the depth limit`() {
+        var nested: JsonElement = json("""{"files":[{"path":"a.txt","snapshotId":"snap_nested","sha256":"aa"}]}""")
+        repeat(20) {
+            nested = JsonPrimitive(nested.toString())
+        }
+        val events =
+            interpret(
+                toolPart(
+                    tool = "present",
+                    input = json("""{"files":[{"path":"a.txt"}]}"""),
+                    output = nested,
+                ),
+            )
+        // Beyond MAX_JSON_DEPTH the payload is intentionally ignored instead of recursing.
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
     fun `present events carry the part session message and timestamp`() {
         val snapshotJson = """{"ok":true,"files":[{"path":"a.txt","name":"a.txt","snapshotId":"snap_1","sha256":"aa"}]}"""
         val part =

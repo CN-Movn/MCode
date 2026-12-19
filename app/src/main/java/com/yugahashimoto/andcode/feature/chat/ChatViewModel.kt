@@ -1015,10 +1015,16 @@ class ChatViewModel(
         val startedAt: Long = System.currentTimeMillis()
         val changesByCall: LinkedHashMap<String, List<TurnFileChange>> = linkedMapOf()
         val deliveredByCall: LinkedHashMap<String, List<DeliveredFile>> = linkedMapOf()
+        /** Latest assistant message that reported an artifact, used when the turn ends off-screen. */
+        var lastMessageId: String? = null
     }
 
-    /** Aggregation buffer for the turn still in flight; never exposed until the turn ends. */
-    private var liveTurnArtifacts: LiveTurnArtifacts? = null
+    /**
+     * Aggregation buffers for turns still in flight, keyed by session. Chat switches must not drop
+     * a turn that is still running: events for its session keep accumulating here and finalize
+     * when its idle arrives, even if another chat is on screen by then.
+     */
+    private val liveTurnArtifactsBySession = mutableMapOf<String, LiveTurnArtifacts>()
     private var continuationTitle: String? =
         continuation?.title?.takeIf { it.isNotBlank() && continuationMessages.isNotEmpty() }
 
@@ -1717,7 +1723,6 @@ class ChatViewModel(
         val alreadyRunning = switchingSession && isSessionRunning(sessionId)
         if (switchingSession) {
             pendingInterrupts.clear()
-            liveTurnArtifacts = null
         }
         _uiState.update {
             it.copy(
@@ -2135,7 +2140,6 @@ class ChatViewModel(
                 turnArtifacts = emptyList(),
             )
         }
-        liveTurnArtifacts = null
         // The chat just left may have put its own transcript model in place of the user's pick.
         preferredConfiguration?.let(::applyConfiguration)
     }
@@ -2786,7 +2790,10 @@ class ChatViewModel(
         }
         // session.idle is deprecated in favour of session.status; treat idle the same way,
         // and let a busy status pick up a run that was started from another client.
-        if (event.sessionId != activeSession) return
+        if (event.sessionId != activeSession) {
+            if (event.status == "idle") finalizeTurnArtifacts(event.sessionId)
+            return
+        }
         when (event.status) {
             "idle" -> handleSessionIdle(event.sessionId)
             "busy", "retry" -> {
@@ -4401,9 +4408,10 @@ class ChatViewModel(
     }
 
     private fun handleTurnFileChanges(event: OpenCodeEvent.TurnFileChangesRecorded) {
-        if (event.sessionId != _uiState.value.sessionId) return
         if (event.changes.isEmpty()) return
-        val live = liveTurnArtifacts ?: LiveTurnArtifacts().also { liveTurnArtifacts = it }
+        val sessionId = artifactOwnerSession(event.sessionId)
+        val live = liveTurnArtifactsBySession.getOrPut(sessionId) { LiveTurnArtifacts() }
+        event.messageId?.takeIf { it.isNotBlank() }?.let { live.lastMessageId = it }
         val normalized =
             event.changes.map { change ->
                 val (path, display) = resolveArtifactPaths(change.path, change.displayPath)
@@ -4413,9 +4421,10 @@ class ChatViewModel(
     }
 
     private fun handleDeliverablesPresented(event: OpenCodeEvent.DeliverablesPresented) {
-        if (event.sessionId != _uiState.value.sessionId) return
         if (event.files.isEmpty()) return
-        val live = liveTurnArtifacts ?: LiveTurnArtifacts().also { liveTurnArtifacts = it }
+        val sessionId = artifactOwnerSession(event.sessionId)
+        val live = liveTurnArtifactsBySession.getOrPut(sessionId) { LiveTurnArtifacts() }
+        event.messageId?.takeIf { it.isNotBlank() }?.let { live.lastMessageId = it }
         val normalized =
             event.files.map { file ->
                 val (path, display) = resolveArtifactPaths(file.path, file.displayPath)
@@ -4426,6 +4435,25 @@ class ChatViewModel(
                 )
             }
         live.deliveredByCall[event.callId.ifBlank { "present-${normalized.hashCode()}" }] = normalized
+    }
+
+    /**
+     * A subagent writes and presents files under its child session id. When its parent is the chat
+     * on screen, fold those artifacts into the parent's turn so the delivery card is not dropped.
+     * For off-screen turns, attribute to the top-most known ancestor so the parent's persisted
+     * record still receives what its subagent delivered when that parent later idles.
+     */
+    private fun artifactOwnerSession(sessionId: String): String {
+        val active = _uiState.value.sessionId
+        if (active != null && (sessionId == active || isDescendantOf(sessionId, active))) return active
+        val visited = mutableSetOf(sessionId)
+        var current = sessionId
+        while (true) {
+            val parent = sessionParents[current] ?: break
+            if (!visited.add(parent)) break
+            current = parent
+        }
+        return current
     }
 
     private fun resolveArtifactPaths(rawPath: String, rawDisplay: String?): Pair<String, String> {
@@ -4484,46 +4512,48 @@ class ChatViewModel(
         return byPath.values.toList()
     }
 
-    /** Finalizes the in-flight turn's accumulated cards once the assistant reply has finished. */
-    private fun finalizeTurnArtifacts() {
-        val live = liveTurnArtifacts ?: return
-        liveTurnArtifacts = null
-        val state = _uiState.value
-        val sessionId = state.sessionId ?: return
+    /** Finalizes a finished turn; off-screen sessions persist without touching the visible chat. */
+    private fun finalizeTurnArtifacts(sessionId: String? = _uiState.value.sessionId) {
+        if (sessionId.isNullOrBlank()) return
+        val live = liveTurnArtifactsBySession.remove(sessionId) ?: return
         val runtimeId = backend?.id ?: return
+        val state = _uiState.value
+        val isActiveSession = state.sessionId == sessionId
         val changed = aggregateTurnChanges(live)
         val delivered = aggregateTurnDelivered(live)
         if (changed.isEmpty() && delivered.isEmpty()) return
-        val groupMessageId = state.messages.lastOrNull { !it.isUser }?.id ?: state.messages.lastOrNull()?.id
         val record =
             TurnArtifactsRecord(
                 runtimeId = runtimeId,
                 sessionId = sessionId,
                 turnKey = live.turnKey,
-                groupMessageId = groupMessageId,
-                userTurnIndex = state.messages.count { it.isUser },
+                groupMessageId =
+                    if (isActiveSession) {
+                        state.messages.lastOrNull { !it.isUser }?.id ?: state.messages.lastOrNull()?.id
+                    } else {
+                        live.lastMessageId
+                    },
+                userTurnIndex = if (isActiveSession) state.messages.count { it.isUser } else null,
                 startedAt = live.startedAt,
                 completedAt = System.currentTimeMillis(),
                 changedFiles = changed,
                 deliveredFiles = delivered,
             )
-        _uiState.update { current ->
-            if (current.sessionId != sessionId) {
-                current
-            } else {
-                val updated =
-                    (current.turnArtifacts.filterNot { it.turnKey == record.turnKey } + record)
-                        .sortedBy { it.completedAt }
-                current.copy(turnArtifacts = updated)
+        if (isActiveSession) {
+            _uiState.update { current ->
+                if (current.sessionId != sessionId) {
+                    current
+                } else {
+                    val updated =
+                        (current.turnArtifacts.filterNot { it.turnKey == record.turnKey } + record)
+                            .sortedBy { it.completedAt }
+                    current.copy(turnArtifacts = updated)
+                }
             }
         }
         val repository = turnArtifactsRepository ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val records =
-                _uiState.value.turnArtifacts
-                    .filter { it.runtimeId == runtimeId && it.sessionId == sessionId }
-                    .sortedBy { it.completedAt }
-            runCatching { repository.save(runtimeId, sessionId, records) }
+            runCatching { repository.upsert(runtimeId, sessionId, record) }
         }
     }
 
@@ -4670,7 +4700,10 @@ class ChatViewModel(
             runningChats.remove(event.sessionId)
             expireWaitingSteers(event.sessionId)
         }
-        if (event.sessionId != _uiState.value.sessionId) return
+        if (event.sessionId != _uiState.value.sessionId) {
+            finalizeTurnArtifacts(event.sessionId)
+            return
+        }
         val activeInlineCallId = inlineSubagentCallId
         if (activeInlineCallId != null) {
             parentIdledWhileInline = true

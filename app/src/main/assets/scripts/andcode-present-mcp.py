@@ -68,9 +68,11 @@ def _call(op: str, args: dict) -> str:
 PRESENT_TOOL = {
     "name": "present",
     "description": (
-        "Deliver files to the user at the end of your answer. Call this once after the files exist "
-        "to show them in the delivery card. Each item needs an existing file path and may include a "
-        "short description. The app snapshots the files at presentation time."
+        "Use this whenever the user asks you to deliver or hand over a finished file (for example "
+        "Word, PDF, PowerPoint, Excel, image or archive). Call it once after the file exists so the "
+        "app creates a delivery card in the chat; a path written only in your reply does not. Each "
+        "item needs an existing file path and may include a short description. The app snapshots "
+        "the files at presentation time."
     ),
     "inputSchema": {
         "type": "object",
@@ -85,7 +87,7 @@ PRESENT_TOOL = {
                     "properties": {
                         "path": {
                             "type": "string",
-                            "description": "Existing file path, absolute or relative to the workspace.",
+                            "description": "Existing file path, absolute or relative to your working directory. Prefer the absolute guest path under /workspace (for example /workspace/Download/report.docx).",
                         },
                         "description": {
                             "type": "string",

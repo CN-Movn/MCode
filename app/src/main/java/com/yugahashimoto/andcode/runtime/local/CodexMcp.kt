@@ -72,6 +72,14 @@ object CodexMcp {
         }
     }
 
+    /** True only when the built-in present server is enabled and points at our bundled script. */
+    fun hasBuiltInPresentServer(servers: List<McpServer>): Boolean =
+        servers.any { server ->
+            server.name == LocalRuntimeInstaller.PRESENT_MCP_NAME &&
+                server.status != "disabled" &&
+                server.command?.contains("andcode-present-mcp.py") == true
+        }
+
     fun removeScript(name: String): String = "${CodexSandboxLauncher.CODEX_BINARY} mcp remove ${shellQuoteArgument(name)} 2>&1"
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

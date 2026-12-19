@@ -236,7 +236,7 @@ fun SettingsScreenV2(
                 SettingsRow(
                     icon = Icons.Default.Palette,
                     title = stringResource(R.string.theme_row),
-                    value = currentTheme.replaceFirstChar { it.uppercase() },
+                    value = AppTheme.fromKey(currentTheme).displayName,
                     onClick = { showThemeDialog = true },
                 )
                 SettingsDivider()
@@ -608,8 +608,7 @@ fun SettingsScreenV2(
     if (showThemeDialog) {
         // "dynamic" (Material You) is only offered where the system provides a wallpaper scheme.
         val themes =
-            listOf("dark", "light", "zinc", "midnight", "claude", "ghostty", "auto") +
-                if (supportsDynamicColor()) listOf(AppTheme.DYNAMIC.key) else emptyList()
+            AppTheme.entries.filter { it != AppTheme.DYNAMIC || supportsDynamicColor() }
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
             title = { Text(stringResource(R.string.theme_dialog_title)) },
@@ -621,21 +620,21 @@ fun SettingsScreenV2(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        onThemeChange(theme)
+                                        onThemeChange(theme.key)
                                         showThemeDialog = false
                                     }
                                     .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
-                                selected = currentTheme == theme,
+                                selected = currentTheme == theme.key,
                                 onClick = {
-                                    onThemeChange(theme)
+                                    onThemeChange(theme.key)
                                     showThemeDialog = false
                                 },
                             )
                             Text(
-                                text = theme.replaceFirstChar { it.uppercase() },
+                                text = theme.displayName,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
                         }

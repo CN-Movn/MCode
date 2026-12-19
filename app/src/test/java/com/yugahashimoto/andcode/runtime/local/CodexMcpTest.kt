@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,27 @@ class CodexMcpTest {
     @Test
     fun `add needs a URL or a command`() {
         assertNull(CodexMcp.addScript("fs", null, " "))
+    }
+
+    @Test
+    fun `built-in present server must be enabled and point at the bundled script`() {
+        val good =
+            CodexMcp.parseList(
+                """[{"name":"and-code-present","enabled":true,"transport":{"type":"stdio","command":"/usr/local/bin/andcode-present-mcp.py","args":[]}}]""",
+            )
+        val disabled =
+            CodexMcp.parseList(
+                """[{"name":"and-code-present","enabled":false,"transport":{"type":"stdio","command":"/usr/local/bin/andcode-present-mcp.py","args":[]}}]""",
+            )
+        val wrongCommand =
+            CodexMcp.parseList(
+                """[{"name":"and-code-present","enabled":true,"transport":{"type":"stdio","command":"/usr/local/bin/other.py","args":[]}}]""",
+            )
+
+        assertTrue(CodexMcp.hasBuiltInPresentServer(good))
+        assertFalse(CodexMcp.hasBuiltInPresentServer(disabled))
+        assertFalse(CodexMcp.hasBuiltInPresentServer(wrongCommand))
+        assertFalse(CodexMcp.hasBuiltInPresentServer(emptyList()))
     }
 
     @Test

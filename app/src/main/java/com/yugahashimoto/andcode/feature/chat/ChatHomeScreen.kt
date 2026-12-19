@@ -380,6 +380,17 @@ fun ChatHomeScreen(
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var selectedFile by remember { mutableStateOf<ChatFileSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
+    // Stable callbacks: the transcript recomposes on every streamed token, and InlineText keys
+    // its annotated-string cache on these. Fresh lambdas per composition forced every visible
+    // markdown row to re-render its text on each token while the user was scrolling.
+    val openActivityGroup: (String) -> Unit = remember { { id -> activityGroupId = id } }
+    val openImage: (ChatImageSource) -> Unit = remember { { source -> selectedImage = source } }
+    val openFile: (ChatFileSource) -> Unit = remember { { source -> selectedFile = source } }
+    val latestOpenSubagent = rememberUpdatedState(onOpenSubagent)
+    val openSubagent: (SubagentMeta) -> Unit = remember { { meta -> latestOpenSubagent.value(meta) } }
+    val latestPreviewRequested = rememberUpdatedState(onPreviewRequested)
+    val openPreviewUrl: (String) -> Unit =
+        remember { { url -> latestPreviewRequested.value(PreviewTarget.Url(url)) } }
     val timelineEntries =
         remember(state.messages, state.turnArtifacts) {
             groupConversationTimeline(state.messages, state.turnArtifacts)
@@ -832,15 +843,15 @@ fun ChatHomeScreen(
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
                                     ) {
                                         androidx.compose.runtime.CompositionLocalProvider(
-                                            LocalOnFileClick provides { selectedFile = it },
+                                            LocalOnFileClick provides openFile,
                                         ) {
                                             TimelineEntryRow(
                                                 entry,
-                                                onOpenActivity = { activityGroupId = it },
-                                                onOpenSubagent = onOpenSubagent,
-                                                onImageClick = { selectedImage = it },
-                                                onFileClick = { selectedFile = it },
-                                                onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
+                                                onOpenActivity = openActivityGroup,
+                                                onOpenSubagent = openSubagent,
+                                                onImageClick = openImage,
+                                                onFileClick = openFile,
+                                                onPreviewRequested = openPreviewUrl,
                                                 onOpenProviderSettings = onOpenProviderSettings,
                                             )
                                         }
@@ -949,7 +960,10 @@ fun ChatHomeScreen(
 
             SubagentsTrack(subagents = subagents, onSubagentClick = onSubagentClick)
 
-            val latestTodoEntry = timelineEntries.filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+            val latestTodoEntry =
+                remember(timelineEntries) {
+                    timelineEntries.lastOrNull { it is TimelineEntry.Todo } as? TimelineEntry.Todo
+                }
             val activeTodos =
                 latestTodoEntry
                     // A file the agent deletes off its own disk, or a task list it never marks

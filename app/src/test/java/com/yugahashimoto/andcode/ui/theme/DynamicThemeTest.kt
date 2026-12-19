@@ -7,6 +7,16 @@ import org.junit.Test
 
 class DynamicThemeTest {
     @Test
+    fun `default theme is first and labeled Default while keeping the auto key`() {
+        assertEquals(AppTheme.AUTO, AppTheme.entries.first())
+        assertEquals("auto", AppTheme.AUTO.key)
+        assertEquals("Default", AppTheme.AUTO.displayName)
+        assertEquals("Dark", AppTheme.DARK.displayName)
+        assertEquals(AppTheme.AUTO, AppTheme.fromKey("auto"))
+        assertEquals(AppTheme.AUTO, AppTheme.fromKey("unknown"))
+    }
+
+    @Test
     fun `the dynamic key resolves to the dynamic theme`() {
         assertEquals(AppTheme.DYNAMIC, AppTheme.fromKey("dynamic"))
     }

@@ -62,6 +62,25 @@ class TurnArtifactsRepository(
             .sortedBy { it.completedAt }
     }
 
+    /**
+     * Inserts or replaces one finished turn and writes the merged list atomically. Used by turns
+     * that finish while their chat is off screen, where no UI state list is available.
+     */
+    @Synchronized
+    fun upsert(
+        runtimeId: String,
+        sessionId: String,
+        record: TurnArtifactsRecord,
+    ): List<TurnArtifactsRecord> {
+        if (record.runtimeId != runtimeId || record.sessionId != sessionId) return load(runtimeId, sessionId)
+        val merged =
+            (load(runtimeId, sessionId).filterNot { it.turnKey == record.turnKey } + record)
+                .filter { it.hasContent }
+                .sortedBy { it.completedAt }
+        save(runtimeId, sessionId, merged)
+        return merged
+    }
+
     @Synchronized
     fun save(
         runtimeId: String,

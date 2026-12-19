@@ -120,8 +120,8 @@ import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
 import com.yugahashimoto.andcode.feature.chat.SessionToolsUiState
 import com.yugahashimoto.andcode.feature.chat.SubagentInfo
 import com.yugahashimoto.andcode.feature.chat.SupersededSession
+import com.yugahashimoto.andcode.feature.chat.LoopbackPreviewTargetCache
 import com.yugahashimoto.andcode.feature.chat.agentBrowserPreviewTarget
-import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.inbox.InboxScreen
@@ -563,11 +563,12 @@ fun AndCodeApp(
                 deviceStorage = DeviceStorage.mounts(),
             )
         }
+    val previewTargetCache = remember(chatState.sessionId) { LoopbackPreviewTargetCache() }
     val sessionPreviewTargets =
         remember(chatState.sessionId, chatState.messages, lastPreviewTarget) {
             buildList {
                 lastPreviewTarget?.let(::add)
-                addAll(loopbackPreviewTargets(chatState.messages))
+                addAll(previewTargetCache.targets(chatState.messages))
             }.distinctBy { target -> target.key }
         }
     val devServerProbe = remember { LoopbackDevServerProbe() }

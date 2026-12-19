@@ -31,4 +31,27 @@ class PreviewTargetsTest {
 
         assertEquals(1, loopbackPreviewTargets(messages).size)
     }
+
+    @Test
+    fun `incremental cache updates changed and removed messages while keeping order`() {
+        val cache = LoopbackPreviewTargetCache()
+        val first = ChatMessage(isUser = false, id = "m1", parts = listOf(ChatPart.Text("1", "http://127.0.0.1:5173/")))
+        val streaming = ChatMessage(isUser = false, id = "m2", parts = listOf(ChatPart.Text("2", "no link yet")))
+
+        assertEquals(listOf("http://127.0.0.1:5173/"), cache.targets(listOf(first, streaming)).map { it.url })
+
+        val updated = streaming.copy(parts = listOf(ChatPart.Text("2", "now http://localhost:3000")))
+        assertEquals(
+            listOf("http://localhost:3000", "http://127.0.0.1:5173/"),
+            cache.targets(listOf(first, updated)).map { it.url },
+        )
+        assertEquals(
+            listOf("http://localhost:3000"),
+            cache.targets(listOf(updated)).map { it.url },
+        )
+        assertEquals(
+            listOf("http://127.0.0.1:5173/"),
+            cache.targets(listOf(first)).map { it.url },
+        )
+    }
 }

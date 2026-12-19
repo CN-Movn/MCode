@@ -91,9 +91,9 @@ object AgentSettingsCatalog {
             AgentSettingDescriptor(
                 key = "theme",
                 category = "appearance",
-                description = "Color theme. \"dynamic\" (Material You) falls back to \"auto\" before Android 12.",
+                description = "Color theme. \"auto\" (shown as Default in the app) follows the system light/dark mode; \"dynamic\" (Material You) falls back to it before Android 12.",
                 type = AgentSettingType.ENUM,
-                options = listOf("dark", "light", "zinc", "midnight", "claude", "ghostty", "auto", "dynamic"),
+                options = listOf("auto", "dark", "light", "zinc", "midnight", "claude", "ghostty", "dynamic"),
                 read = { it.theme },
             ),
             AgentSettingDescriptor(

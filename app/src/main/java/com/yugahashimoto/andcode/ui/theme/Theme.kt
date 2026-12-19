@@ -15,6 +15,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -25,17 +26,22 @@ import androidx.core.view.WindowCompat
 val LocalThemeColors = staticCompositionLocalOf { DarkTheme }
 
 enum class AppTheme(val key: String) {
+    /** Follows the system light/dark mode; labeled "Default" in the theme picker. */
+    AUTO("auto"),
     DARK("dark"),
     LIGHT("light"),
     ZINC("zinc"),
     MIDNIGHT("midnight"),
     CLAUDE("claude"),
     GHOSTTY("ghostty"),
-    AUTO("auto"),
 
     /** Material You: colors derived from the wallpaper on Android 12+, AUTO elsewhere. */
     DYNAMIC("dynamic"),
     ;
+
+    /** Saved preference keys stay stable; only the picker label changes. */
+    val displayName: String
+        get() = if (this == AUTO) "Default" else key.replaceFirstChar { it.uppercase() }
 
     companion object {
         fun fromKey(key: String?): AppTheme = entries.firstOrNull { it.key == key } ?: AUTO
@@ -202,18 +208,24 @@ fun AndCodeTheme(
     val systemDark = isSystemInDarkTheme()
     val followsSystem = appTheme == AppTheme.AUTO || appTheme == AppTheme.DYNAMIC
     val isDark = appTheme != AppTheme.LIGHT && (!followsSystem || systemDark)
-    // Below Android 12 there is no wallpaper scheme, so DYNAMIC falls back to AUTO's palette.
+    val context = LocalContext.current
+    // The app recomposes on every streamed chat delta; keep the per-theme scheme, dynamic
+    // wallpaper palette and typography cached instead of rebuilding them for every recomposition.
     val dynamicScheme =
-        if (appTheme == AppTheme.DYNAMIC && supportsDynamicColor()) {
-            val context = LocalContext.current
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            null
+        remember(context, appTheme, isDark) {
+            if (appTheme == AppTheme.DYNAMIC && supportsDynamicColor()) {
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            } else {
+                null
+            }
         }
-    val baseColors = themeColorsFor(appTheme, systemDark)
-    val tc = dynamicScheme?.let { themeColorsFromScheme(it, baseColors) } ?: baseColors
-    val colorScheme = buildColorScheme(tc, isDark)
-    val typography = buildTypography(uiFontSize)
+    val baseColors = remember(appTheme, systemDark) { themeColorsFor(appTheme, systemDark) }
+    val tc =
+        remember(dynamicScheme, baseColors) {
+            dynamicScheme?.let { themeColorsFromScheme(it, baseColors) } ?: baseColors
+        }
+    val colorScheme = remember(tc, isDark) { buildColorScheme(tc, isDark) }
+    val typography = remember(uiFontSize) { buildTypography(uiFontSize) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
