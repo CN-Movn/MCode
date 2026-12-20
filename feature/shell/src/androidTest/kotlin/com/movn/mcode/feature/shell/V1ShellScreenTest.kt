@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -15,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -158,7 +156,7 @@ class V1ShellScreenTest {
 
         val menuLabel = string(R.string.v1_menu)
         val chatsHeader = string(R.string.v1_drawer_chats)
-        val moreHint = string(R.string.v1_more_hint)
+        val moreSearch = string(R.string.v1_more_search)
 
         composeRule.onNodeWithContentDescription(menuLabel).performClick()
         composeRule.waitForIdle()
@@ -170,7 +168,7 @@ class V1ShellScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
-        composeRule.onNodeWithText(moreHint).assertDoesNotExist()
+        composeRule.onNodeWithText(moreSearch).assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription(menuLabel).performClick()
         composeRule.waitForIdle()
@@ -179,7 +177,7 @@ class V1ShellScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
-        composeRule.onNodeWithText(moreHint).assertExists()
+        composeRule.onNodeWithText(moreSearch).assertExists()
     }
 
     @Test
@@ -254,19 +252,30 @@ class V1ShellScreenTest {
     }
 
     @Test
-    fun moreTabShowsAllTenCards() {
+    fun moreTabShowsAllTenCardsWithoutScrolling() {
         val actions = RecordingActions()
         setShellContent({ baseState() }, actions.shellActions)
         composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
-        val grid = composeRule.onNode(hasScrollToIndexAction())
+        composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
         assertEquals(10, V1MoreDestination.entries.size)
-        V1MoreDestination.entries.forEachIndexed { index, destination ->
-            grid.performScrollToIndex(index)
-            composeRule.onNodeWithText(string(destination.titleRes)).assertExists()
-        }
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val cardBounds =
+            V1MoreDestination.entries.map { destination ->
+                val bounds = composeRule.onNodeWithText(string(destination.titleRes)).fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "${destination.name} should be fully visible on screen without scrolling",
+                    bounds.top >= rootBounds.top && bounds.bottom <= rootBounds.bottom &&
+                        bounds.left >= rootBounds.left && bounds.right <= rootBounds.right,
+                )
+                bounds
+            }
+        // 2 columns x 5 rows: the five rows are spread across the screen with equal row pitch.
+        val rowTops = cardBounds.map { it.top }.distinct()
+        assertEquals(5, rowTops.size)
+        val rowPitch = rowTops.zipWithNext { a, b -> b - a }
+        assertTrue("Rows should have uniform height", rowPitch.max() - rowPitch.min() < 2f)
     }
 
     @Test
@@ -335,9 +344,7 @@ class V1ShellScreenTest {
         composeRule.waitForIdle()
 
         val pinnedLabel = string(R.string.v1_more_pinned)
-        composeRule.onNodeWithText(pinnedLabel).assertExists()
         composeRule.onNodeWithContentDescription(pinnedLabel).assertExists()
-        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertDoesNotExist()
 
         val settingsBounds =
             composeRule.onNodeWithText(string(V1MoreDestination.SETTINGS.titleRes)).fetchSemanticsNode().boundsInRoot
@@ -372,7 +379,6 @@ class V1ShellScreenTest {
 
         val searchCapsule = string(R.string.v1_more_search)
         val searchHint = string(R.string.v1_search_hint)
-        val moreHint = string(R.string.v1_more_hint)
 
         composeRule.onNodeWithText(searchCapsule).performClick()
         composeRule.waitForIdle()
@@ -390,7 +396,7 @@ class V1ShellScreenTest {
             assertEquals(listOf("chat-1"), actions.openedChats.map { it.id })
         }
         composeRule.onNodeWithText(searchHint).assertDoesNotExist()
-        composeRule.onNodeWithText(moreHint).assertExists()
+        composeRule.onNodeWithText(searchCapsule).assertExists()
 
         // Tool result. Query is a prefix so the search field text does not collide with the result title.
         composeRule.onNodeWithText(searchCapsule).performClick()
@@ -419,7 +425,7 @@ class V1ShellScreenTest {
             assertEquals(listOf("bot-review"), actions.openedBots)
         }
         composeRule.onNodeWithText(searchHint).assertDoesNotExist()
-        composeRule.onNodeWithText(moreHint).assertExists()
+        composeRule.onNodeWithText(searchCapsule).assertExists()
     }
 
     @Test
@@ -441,7 +447,7 @@ class V1ShellScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.v1_search_hint)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.v1_search_no_results)).assertDoesNotExist()
-        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
     }
 
     @Test
@@ -460,7 +466,7 @@ class V1ShellScreenTest {
         composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
         composeRule.onNodeWithText(string(V1MoreDestination.PROJECTS.titleRes)).assertExists()
     }
 

@@ -9,19 +9,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,36 +24,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,16 +62,15 @@ import androidx.compose.ui.zIndex
 import com.movn.mcode.core.designsystem.component.MBottomNav
 import com.movn.mcode.core.designsystem.component.MBottomNavItem
 import com.movn.mcode.core.designsystem.component.MEmptyState
-import com.movn.mcode.core.designsystem.component.MFloatingIconButton
-import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.component.MSearchInput
 import com.movn.mcode.core.designsystem.theme.MCode
+import kotlinx.coroutines.delay
 
-private const val TAB_HOME = 0
-private const val TAB_BOTS = 1
-private const val TAB_MORE = 2
+internal const val TAB_HOME = 0
+internal const val TAB_BOTS = 1
+internal const val TAB_MORE = 2
 
-/** MCode UI 2.0 root shell preview: bottom navigation, global sidebar, search overlay and tabs. */
+/** MCode UI 2.0 root shell: bottom navigation, global sidebar, search overlay and tabs. */
 @Composable
 fun V1ShellScreen(
     state: V1ShellState,
@@ -93,7 +85,15 @@ fun V1ShellScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val bottomInset: Dp = if (imeVisible) 8.dp else 104.dp
+    val bottomInset: Dp = if (imeVisible) 8.dp else V1MoreLayout.BOTTOM_NAV_CLEARANCE
+
+    // Sidebar state survives closing the drawer and tab switches in this process; every change is
+    // also reported through V1ShellActions so the root can persist it. Initial values come from the
+    // root-owned state fields when it wires persistence.
+    var sidebarFilterPath by rememberSaveable { mutableStateOf(state.selectedProjectFilter) }
+    var sidebarSortModeName by rememberSaveable { mutableStateOf(state.sidebarSortMode.key) }
+    var sidebarManualOrder by rememberSaveable { mutableStateOf(ArrayList(state.sidebarManualOrder)) }
+    val sidebarSortMode = V1SidebarSortMode.fromKey(sidebarSortModeName)
 
     val navItems =
         listOf(
@@ -105,7 +105,7 @@ fun V1ShellScreen(
     // External destinations (e.g. Chat's menu button) can ask the shell to reveal the global sidebar
     // once per request; remember the consumed token so returning from another screen does not reopen it.
     var handledDrawerRequest by rememberSaveable { mutableIntStateOf(openDrawerRequest) }
-    androidx.compose.runtime.LaunchedEffect(openDrawerRequest) {
+    LaunchedEffect(openDrawerRequest) {
         if (openDrawerRequest > handledDrawerRequest) {
             handledDrawerRequest = openDrawerRequest
             drawerOpen = true
@@ -202,7 +202,7 @@ fun V1ShellScreen(
                             .fillMaxSize()
                             .background(MCode.colors.scrim)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                 indication = null,
                                 onClickLabel = stringResource(R.string.v1_sheet_close),
                             ) { drawerOpen = false },
@@ -223,6 +223,28 @@ fun V1ShellScreen(
                         actions = actions,
                         onOpenSearch = ::openSearch,
                         onClose = { drawerOpen = false },
+                        selectedProjectFilterPath = sidebarFilterPath,
+                        onSelectProjectFilter = { path ->
+                            sidebarFilterPath = path
+                            actions.onSelectProjectFilter(path)
+                        },
+                        sortMode = sidebarSortMode,
+                        onSelectSortMode = { mode ->
+                            sidebarSortModeName = mode.key
+                            if (mode == V1SidebarSortMode.MANUAL && sidebarManualOrder.isEmpty()) {
+                                val seeded = V1SidebarModel.initialManualOrder(state.recentChats)
+                                if (seeded.isNotEmpty()) {
+                                    sidebarManualOrder = ArrayList(seeded)
+                                    actions.onChangeSidebarManualOrder(seeded)
+                                }
+                            }
+                            actions.onSelectSidebarSortMode(mode)
+                        },
+                        manualOrder = sidebarManualOrder,
+                        onChangeManualOrder = { order ->
+                            sidebarManualOrder = ArrayList(order)
+                            actions.onChangeSidebarManualOrder(order)
+                        },
                     )
                 }
             }
@@ -236,241 +258,6 @@ fun V1ShellScreen(
 }
 
 @Composable
-private fun V1Sidebar(
-    state: V1ShellState,
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
-    actions: V1ShellActions,
-    onOpenSearch: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MCode.colors
-    val interactions = remember { MutableInteractionSource() }
-    Row(
-        modifier = modifier.fillMaxHeight().fillMaxWidth(0.86f).widthIn(max = MCode.sizes.sidebarMaxWidth),
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-                    .background(colors.surfaceRaised.copy(alpha = 0.992f))
-                    .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.v1_app_name),
-                style = MCode.typography.title3,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 14.dp),
-            )
-            SidebarDestination(
-                icon = Icons.Rounded.Home,
-                label = stringResource(R.string.v1_tab_home),
-                selected = selectedTab == TAB_HOME,
-                onClick = { onSelectTab(TAB_HOME) },
-            )
-            SidebarDestination(
-                icon = Icons.Rounded.SmartToy,
-                label = stringResource(R.string.v1_tab_bots),
-                selected = selectedTab == TAB_BOTS,
-                onClick = { onSelectTab(TAB_BOTS) },
-            )
-            SidebarDestination(
-                icon = Icons.Rounded.GridView,
-                label = stringResource(R.string.v1_tab_more),
-                selected = selectedTab == TAB_MORE,
-                onClick = { onSelectTab(TAB_MORE) },
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.v1_drawer_chats),
-                    style = MCode.typography.title2,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.v1_drawer_recent),
-                    style = MCode.typography.caption,
-                    color = colors.textTertiary,
-                )
-            }
-            val orderedChats =
-                remember(state.recentChats) {
-                    state.recentChats.sortedByDescending { it.pinned }
-                }
-            if (orderedChats.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.v1_drawer_no_chats),
-                    style = MCode.typography.callout,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
-                )
-                Spacer(Modifier.weight(1f))
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                ) {
-                    items(orderedChats, key = { "${it.runtimeId.orEmpty()}:${it.id}" }) { chat ->
-                        SidebarChatRow(
-                            chat = chat,
-                            onClick = {
-                                onClose()
-                                actions.onOpenRecentChat(chat)
-                            },
-                        )
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MPrimaryButton(
-                    text = stringResource(R.string.v1_drawer_new),
-                    onClick = {
-                        onClose()
-                        actions.onNewChat()
-                    },
-                    leadingIcon = Icons.Rounded.Edit,
-                    modifier = Modifier.weight(1f),
-                )
-                MFloatingIconButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.v1_drawer_open_search),
-                    onClick = onOpenSearch,
-                    size = 44.dp,
-                )
-                MFloatingIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.v1_drawer_open_settings),
-                    onClick = {
-                        onClose()
-                        actions.onOpenSettings()
-                    },
-                    size = 44.dp,
-                )
-            }
-        }
-        // Casting a subtle shadow edge is intentionally left to the elevation of the rounded panel.
-        Spacer(Modifier.width(1.dp))
-    }
-}
-
-@Composable
-private fun SidebarDestination(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MCode.colors
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (selected) colors.accentSoft else colors.surfaceRaised.copy(alpha = 0f))
-                .clickable(role = Role.Tab, onClick = onClick)
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) colors.accent else colors.textPrimary,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = label,
-            style = MCode.typography.title3,
-            color = if (selected) colors.accent else colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun SidebarChatRow(
-    chat: V1RecentChat,
-    onClick: () -> Unit,
-) {
-    val colors = MCode.colors
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (chat.pinned) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = stringResource(R.string.v1_drawer_pinned),
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-            }
-            Text(
-                text = chat.title,
-                style = MCode.typography.callout,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = chat.timeLabel,
-                style = MCode.typography.caption,
-                color = colors.textTertiary,
-                maxLines = 1,
-            )
-        }
-        if (!chat.subtitle.isNullOrBlank() || chat.statusLabel != null) {
-            Row(modifier = Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!chat.subtitle.isNullOrBlank()) {
-                    Text(
-                        text = chat.subtitle,
-                        style = MCode.typography.caption,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                if (chat.statusLabel != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = chat.statusLabel,
-                        style = MCode.typography.caption,
-                        color = colors.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun V1SearchOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -480,6 +267,23 @@ private fun V1SearchOverlay(
 ) {
     val colors = MCode.colors
     BackHandler { onClose() }
+    val trimmed = query.trim()
+    val latestSearchCallback = rememberUpdatedState(actions.onSearchMessages)
+    val messageSearchWired = actions.onSearchMessages != null
+    LaunchedEffect(trimmed) {
+        val callback = latestSearchCallback.value ?: return@LaunchedEffect
+        if (trimmed.isEmpty()) {
+            callback("")
+            return@LaunchedEffect
+        }
+        delay(250L)
+        callback(trimmed)
+    }
+    DisposableEffect(messageSearchWired) {
+        onDispose {
+            if (messageSearchWired) latestSearchCallback.value?.invoke("")
+        }
+    }
     Column(
         modifier =
             Modifier
@@ -497,7 +301,6 @@ private fun V1SearchOverlay(
             backContentDescription = stringResource(R.string.v1_search_back),
             clearContentDescription = stringResource(R.string.v1_search_clear),
         )
-        val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             MEmptyState(
                 icon = Icons.Rounded.Search,
@@ -508,22 +311,35 @@ private fun V1SearchOverlay(
             return@Column
         }
         val matchingChats =
-            state.recentChats.filter { chat ->
-                chat.title.contains(trimmed, ignoreCase = true) ||
-                    chat.subtitle?.contains(trimmed, ignoreCase = true) == true
+            remember(state.recentChats, state.home.projectOptions, trimmed) {
+                V1SidebarModel.filterChatsByQuery(state.recentChats, trimmed, state.home.projectOptions)
             }
+        val messageState = state.messageSearch
+        val messageQueryCurrent = messageState.query == trimmed
+        val messageHits = if (messageQueryCurrent) messageState.hits else emptyList()
+        val messageSearchPending = messageSearchWired && (!messageQueryCurrent || messageState.searching)
         val matchingBots =
-            state.bots.filter { bot ->
-                bot.name.contains(trimmed, ignoreCase = true) ||
-                    bot.subtitle.contains(trimmed, ignoreCase = true)
+            remember(state.bots, trimmed) {
+                state.bots.filter { bot ->
+                    bot.name.contains(trimmed, ignoreCase = true) ||
+                        bot.subtitle.contains(trimmed, ignoreCase = true)
+                }
             }
+        val toolTitles =
+            state.moreCards.map { card -> card to stringResource(card.destination.titleRes) }.toMap()
         val matchingTools =
             state.moreCards.filter { card ->
-                val title = stringResource(card.destination.titleRes)
-                title.contains(trimmed, ignoreCase = true) ||
+                val title = toolTitles[card]
+                title?.contains(trimmed, ignoreCase = true) == true ||
                     card.summary?.contains(trimmed, ignoreCase = true) == true
             }
-        if (matchingChats.isEmpty() && matchingBots.isEmpty() && matchingTools.isEmpty()) {
+        if (
+            matchingChats.isEmpty() &&
+            messageHits.isEmpty() &&
+            !messageSearchPending &&
+            matchingBots.isEmpty() &&
+            matchingTools.isEmpty()
+        ) {
             MEmptyState(
                 icon = Icons.Rounded.Search,
                 title = stringResource(R.string.v1_search_no_results),
@@ -539,15 +355,75 @@ private fun V1SearchOverlay(
             if (matchingChats.isNotEmpty()) {
                 item(key = "chats-header") { SearchSectionLabel(stringResource(R.string.v1_search_section_chats)) }
                 items(matchingChats, key = { "chat:${it.runtimeId}:${it.id}" }) { chat ->
+                    val subtitle =
+                        listOfNotNull(chat.subtitle?.takeIf { it.isNotBlank() }, chat.timeLabel.takeIf { it.isNotBlank() })
+                            .distinct()
+                            .joinToString(" · ")
+                            .ifBlank { null }
                     SearchResultRow(
                         icon = Icons.Rounded.Home,
                         title = chat.title,
-                        subtitle = chat.subtitle ?: chat.timeLabel,
+                        subtitle = subtitle,
                         onClick = {
                             onClose()
                             actions.onOpenRecentChat(chat)
                         },
                     )
+                }
+            }
+            if (messageHits.isNotEmpty() || messageSearchPending) {
+                item(key = "messages-header") { SearchSectionLabel(stringResource(R.string.v1_search_section_messages)) }
+                if (messageSearchPending) {
+                    item(key = "messages-searching") {
+                        Text(
+                            text = stringResource(R.string.v1_search_messages_searching),
+                            style = MCode.typography.footnote,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                itemsIndexed(
+                    items = messageHits,
+                    key = { index, hit -> "message:$index:${hit.runtimeId}:${hit.sessionId}" },
+                ) { _, hit ->
+                    val targetChat =
+                        state.recentChats.firstOrNull { chat ->
+                            chat.id == hit.sessionId && (hit.runtimeId == null || chat.runtimeId == hit.runtimeId)
+                        } ?: state.recentChats.firstOrNull { it.id == hit.sessionId }
+                    val openOverride = actions.onOpenMessageSearchHit
+                    val onClick: (() -> Unit)? =
+                        when {
+                            openOverride != null -> {
+                                {
+                                    onClose()
+                                    openOverride(hit)
+                                }
+                            }
+                            targetChat != null -> {
+                                {
+                                    onClose()
+                                    actions.onOpenRecentChat(targetChat)
+                                }
+                            }
+                            else -> null
+                        }
+                    if (onClick != null) {
+                        val title = hit.title.ifBlank { targetChat?.title ?: hit.sessionId }
+                        val subtitle =
+                            hit.snippet?.takeIf { it.isNotBlank() }
+                                ?: when {
+                                    hit.matchCount > 0 -> stringResource(R.string.v1_search_message_match_count, hit.matchCount)
+                                    else -> targetChat?.subtitle
+                                }
+                        SearchResultRow(
+                            icon = Icons.Rounded.ChatBubble,
+                            title = title,
+                            subtitle = subtitle,
+                            subtitleMaxLines = 2,
+                            onClick = onClick,
+                        )
+                    }
                 }
             }
             if (matchingBots.isNotEmpty()) {
@@ -567,7 +443,7 @@ private fun V1SearchOverlay(
             if (matchingTools.isNotEmpty()) {
                 item(key = "tools-header") { SearchSectionLabel(stringResource(R.string.v1_search_section_tools)) }
                 items(matchingTools, key = { "tool:${it.destination.name}" }) { card ->
-                    val title = stringResource(card.destination.titleRes)
+                    val title = toolTitles[card].orEmpty()
                     SearchResultRow(
                         icon = Icons.Rounded.GridView,
                         title = title,
@@ -600,6 +476,7 @@ private fun SearchResultRow(
     title: String,
     subtitle: String?,
     enabled: Boolean = true,
+    subtitleMaxLines: Int = 1,
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
@@ -622,7 +499,13 @@ private fun SearchResultRow(
         Column(Modifier.weight(1f)) {
             Text(title, style = MCode.typography.bodyStrong, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = MCode.typography.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = subtitle,
+                    style = MCode.typography.footnote,
+                    color = colors.textSecondary,
+                    maxLines = subtitleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -59,6 +59,38 @@ data class V1RecentChat(
     val directory: String?,
     val pinned: Boolean = false,
     val statusLabel: String? = null,
+    /** Canonical project folder reported by the owning runtime; used for accurate sidebar project filtering. */
+    val projectPath: String? = null,
+)
+
+/** How the shell sidebar orders conversations inside its pinned and unpinned sections. */
+enum class V1SidebarSortMode(val key: String) {
+    RECENT("recent"),
+    MANUAL("manual"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): V1SidebarSortMode = entries.firstOrNull { it.key == key } ?: RECENT
+    }
+}
+
+/** One chat that matched a message-content search, mirroring the legacy message search hit shape. */
+data class V1MessageSearchHit(
+    val sessionId: String,
+    val title: String,
+    val snippet: String? = null,
+    val matchCount: Int = 0,
+    val titleMatch: Boolean = false,
+    val runtimeId: String? = null,
+)
+
+/** Search-in-progress state owned by the root (backed by MessageSearchRepository). */
+data class V1MessageSearchState(
+    val query: String = "",
+    val hits: List<V1MessageSearchHit> = emptyList(),
+    val searched: Int = 0,
+    val total: Int = 0,
+    val searching: Boolean = false,
 )
 
 data class V1BotSummary(
@@ -83,6 +115,14 @@ data class V1ShellState(
     val recentChats: List<V1RecentChat> = emptyList(),
     val bots: List<V1BotSummary> = emptyList(),
     val moreCards: List<V1MoreCardState> = V1MoreDestination.entries.map { V1MoreCardState(it) },
+    /** Initial/root-owned sidebar project filter (workspace path); null shows all projects. */
+    val selectedProjectFilter: String? = null,
+    /** Initial/root-owned sidebar sort mode; the shell keeps a local working copy and reports changes. */
+    val sidebarSortMode: V1SidebarSortMode = V1SidebarSortMode.RECENT,
+    /** Initial/root-owned manual conversation order for [V1SidebarSortMode.MANUAL]. */
+    val sidebarManualOrder: List<String> = emptyList(),
+    /** Message-content search results for the unified search overlay, fed by the root. */
+    val messageSearch: V1MessageSearchState = V1MessageSearchState(),
 )
 
 data class V1ShellActions(
@@ -100,4 +140,29 @@ data class V1ShellActions(
     val onSelectAgent: (V1AgentOption) -> Unit = {},
     val onSelectModel: (V1ModelOption) -> Unit = {},
     val onOpenAgents: () -> Unit = {},
+    // --- Sidebar session management (all optional/defaulted so existing roots compile unchanged) ---
+    /** Pin or unpin the given session ids; root persists via AppPreferencesRepository.setSessionsPinned. */
+    val onSetSessionPinned: (ids: Set<String>, pin: Boolean) -> Unit = { _, _ -> },
+    /** Rename one chat; root calls the owning runtime's renameSession and refreshes the catalog. */
+    val onRenameSession: (sessionId: String, runtimeId: String?, title: String) -> Unit = { _, _, _ -> },
+    /** Permanently delete the given session ids (single or batch selection). */
+    val onDeleteSessions: (ids: Set<String>) -> Unit = {},
+    /** Archive the given session ids (single or batch selection). */
+    val onArchiveSessions: (ids: Set<String>) -> Unit = {},
+    /** Sidebar project filter changed; null means all projects. */
+    val onSelectProjectFilter: (projectPath: String?) -> Unit = {},
+    /** When provided, "New" with an active project filter starts the chat in that project. */
+    val onNewChatInProject: ((V1ProjectOption) -> Unit)? = null,
+    /** Sidebar sort mode changed (recent activity vs manual order). */
+    val onSelectSidebarSortMode: (V1SidebarSortMode) -> Unit = {},
+    /** Persisted manual conversation order changed (drag reorder or accessible move up/down). */
+    val onChangeSidebarManualOrder: (List<String>) -> Unit = {},
+    /** Optional Archive destination entry in the sidebar footer; rendered only when provided. */
+    val onOpenArchive: (() -> Unit)? = null,
+    /** Optional Inbox destination entry in the sidebar footer; rendered only when provided. */
+    val onOpenInbox: (() -> Unit)? = null,
+    /** Called with the trimmed query while the search overlay is open; empty string resets results. */
+    val onSearchMessages: ((String) -> Unit)? = null,
+    /** Optional override for opening a message-search hit; defaults to opening the matching recent chat. */
+    val onOpenMessageSearchHit: ((V1MessageSearchHit) -> Unit)? = null,
 )
