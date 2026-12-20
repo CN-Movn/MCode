@@ -19,15 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -43,14 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MProgressiveComposer
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.theme.MCode
@@ -66,9 +62,9 @@ internal fun V1HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = MCode.colors
+    val focusManager = LocalFocusManager.current
     val home = state.home
     var prompt by rememberSaveable { mutableStateOf("") }
-    var extensionsOpen by rememberSaveable { mutableStateOf(false) }
     var projectSheetOpen by rememberSaveable { mutableStateOf(false) }
     var modelSheetOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -145,6 +141,7 @@ internal fun V1HomeScreen(
         )
 
     val openModelPicker: () -> Unit = {
+        focusManager.clearFocus()
         actions.onRefreshProviders?.invoke()
         if (pickerState.presets.isEmpty()) {
             actions.onRefreshAgents?.invoke()
@@ -189,9 +186,16 @@ internal fun V1HomeScreen(
             )
             Spacer(Modifier.weight(1f))
             MFloatingIconButton(
+                icon = Icons.Rounded.Folder,
+                contentDescription = stringResource(R.string.v1_home_workspace_action),
+                onClick = { projectSheetOpen = true },
+            )
+            Spacer(Modifier.width(2.dp))
+            MFloatingIconButton(
                 icon = Icons.Rounded.Edit,
                 contentDescription = stringResource(R.string.v1_new_chat),
                 onClick = {
+                    focusManager.clearFocus()
                     prompt = ""
                     actions.onNewChat()
                 },
@@ -241,11 +245,11 @@ internal fun V1HomeScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            onOpenExtensions = { extensionsOpen = true },
+            onAttach = actions.onAttachFiles,
             onMic = actions.onOpenVoiceInput,
             canSend = prompt.isNotBlank() && home.agentAvailable,
             sendContentDescription = stringResource(R.string.v1_home_send),
-            extensionContentDescription = stringResource(R.string.v1_home_composer_extensions),
+            attachmentContentDescription = stringResource(R.string.v1_home_attach),
             micContentDescription = stringResource(R.string.v1_home_mic),
             modelChipLabel = modelChipLabel,
             modelChipMeta = modelChipMeta,
@@ -253,38 +257,6 @@ internal fun V1HomeScreen(
             onModelChipClick = openModelPicker,
         )
         Spacer(Modifier.height(bottomInset))
-    }
-
-    if (extensionsOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { extensionsOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.surfaceRaised,
-        ) {
-            HomeExtensionsSheet(
-                home = home,
-                modelLabel =
-                    listOfNotNull(modelChipLabel, modelChipMeta)
-                        .joinToString(" · "),
-                canAttach = actions.onAttachFiles != null,
-                onChooseWorkspace = {
-                    extensionsOpen = false
-                    projectSheetOpen = true
-                },
-                onManageProjects = {
-                    extensionsOpen = false
-                    actions.onOpenMoreDestination(V1MoreDestination.PROJECTS)
-                },
-                onOpenModel = {
-                    extensionsOpen = false
-                    openModelPicker()
-                },
-                onAttach = {
-                    extensionsOpen = false
-                    actions.onAttachFiles?.invoke()
-                },
-            )
-        }
     }
 
     if (projectSheetOpen) {
@@ -366,119 +338,6 @@ private fun HomeRuntimeNotice(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun HomeExtensionsSheet(
-    home: V1HomeState,
-    modelLabel: String,
-    canAttach: Boolean,
-    onChooseWorkspace: () -> Unit,
-    onManageProjects: () -> Unit,
-    onOpenModel: () -> Unit,
-    onAttach: () -> Unit,
-) {
-    val colors = MCode.colors
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MCode.spacing.lg)
-                .padding(bottom = 28.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.v1_home_extensions_title),
-            style = MCode.typography.title2,
-            color = colors.textPrimary,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        HomeSheetRow(
-            icon = Icons.Rounded.Folder,
-            title = stringResource(R.string.v1_home_extension_workspace),
-            subtitle = stringResource(R.string.v1_home_extension_choose_workspace),
-            value = home.projectLabel ?: stringResource(R.string.v1_no_project),
-            onClick = onChooseWorkspace,
-        )
-        HomeSheetRow(
-            icon = Icons.Rounded.FolderOpen,
-            title = stringResource(R.string.v1_home_extension_manage_projects),
-            onClick = onManageProjects,
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .height(1.dp)
-                .background(colors.divider),
-        )
-        HomeSheetRow(
-            icon = Icons.Rounded.Tune,
-            title = stringResource(R.string.v1_home_extension_model),
-            value = modelLabel,
-            onClick = onOpenModel,
-        )
-        if (canAttach) {
-            HomeSheetRow(
-                icon = Icons.Rounded.Add,
-                title = stringResource(R.string.v1_home_extension_attach),
-                onClick = onAttach,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeSheetRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit,
-    subtitle: String? = null,
-    value: String? = null,
-) {
-    val colors = MCode.colors
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MIconTile(
-            icon = icon,
-            tint = colors.textSecondary,
-            size = 36.dp,
-            iconSize = 20.dp,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MCode.typography.bodyStrong,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val secondary = value?.takeIf { it.isNotBlank() } ?: subtitle
-            if (!secondary.isNullOrBlank()) {
-                Text(
-                    text = secondary,
-                    style = MCode.typography.footnote,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = colors.textTertiary,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

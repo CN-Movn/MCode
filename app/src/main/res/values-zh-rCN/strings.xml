@@ -1504,13 +1504,8 @@
     <string name="v1_runtime_status_unavailable">不可用</string>
     <string name="v1_runtime_status_failed">连接失败</string>
     <string name="v1_runtime_no_selection">未选择运行环境</string>
-    <string name="v1_chat_composer_extensions">输入框选项</string>
-    <string name="v1_chat_extensions_title">添加到对话</string>
-    <string name="v1_chat_extension_model">模型与智能体</string>
-    <string name="v1_chat_extension_workspace">工作区</string>
-    <string name="v1_chat_extension_attach">添加附件</string>
-    <string name="v1_chat_workspace_choose">选择工作区</string>
-    <string name="v1_chat_model_choose">选择模型</string>
+    <string name="v1_chat_composer_attach">添加附件</string>
+    <string name="v1_chat_workspace_action">工作区与项目</string>
     <string name="v1_model_subtitle_context">上下文 %1$s</string>
     <string name="v1_model_subtitle_fast">支持快速模式</string>
 </resources>

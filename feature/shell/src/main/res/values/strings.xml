@@ -14,7 +14,7 @@
     <string name="v1_home_subtitle">What do you want to build today?</string>
     <string name="v1_home_composer_placeholder">Hand off to MCode</string>
     <string name="v1_home_send">Send</string>
-    <string name="v1_home_attach">Attach</string>
+    <string name="v1_home_attach">Add attachment</string>
     <string name="v1_home_mic">Voice input</string>
     <string name="v1_chip_agent_desc">Current agent</string>
     <string name="v1_chip_model_desc">Current model and reasoning</string>
@@ -71,13 +71,7 @@
     <string name="v1_no_project">No project</string>
     <string name="v1_no_model">Default model</string>
     <string name="v1_cd_bot_avatar">Bot avatar</string>
-    <string name="v1_home_composer_extensions">Composer options</string>
-    <string name="v1_home_extensions_title">Add to chat</string>
-    <string name="v1_home_extension_workspace">Workspace</string>
-    <string name="v1_home_extension_choose_workspace">Choose workspace</string>
-    <string name="v1_home_extension_manage_projects">Manage projects</string>
-    <string name="v1_home_extension_model">Model &amp; agent</string>
-    <string name="v1_home_extension_attach">Add attachment</string>
+    <string name="v1_home_workspace_action">Workspace and projects</string>
     <string name="v1_home_manage_projects">Manage projects</string>
     <string name="v1_model_picker_title">Model &amp; agent</string>
     <string name="v1_model_picker_current_runtime">Current agent: %1$s</string>

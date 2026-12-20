@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -69,17 +71,69 @@ data class MComposerActionState(
     val showMic: Boolean,
 )
 
+/** Visibility and enabled state of the composer's attachment-only "+" entry. */
+data class MComposerAttachEntry(
+    val visible: Boolean,
+    val enabled: Boolean,
+)
+
 /**
- * The composer is expanded while focused, while it already holds content (so a draft is never
- * clipped after focus loss), or while it is disabled but still exposes a way out (model/extension
- * controls) so a connection error never traps the user away from runtime selection.
+ * Pure UI state for [MProgressiveComposer].
+ *
+ * [expanded] drives the multiline card, [showModelChip] is only true while that card is expanded
+ * and a model selector is wired, and [showAttach]/[attachEnabled] describe the attachment-only "+"
+ * control.
  */
-fun mComposerIsExpanded(
-    focused: Boolean,
-    hasContent: Boolean,
+data class MComposerUiState(
+    val expanded: Boolean,
+    val showModelChip: Boolean,
+    val showAttach: Boolean,
+    val attachEnabled: Boolean,
+)
+
+/**
+ * The "+" control is attachment-only: it exists only when a real attachment handler is supplied
+ * and mirrors the composer's enabled state so a disabled runtime never presents a dead action.
+ */
+fun mComposerAttachEntry(
+    hasAttachHandler: Boolean,
     enabled: Boolean,
-    hasRecoveryControls: Boolean,
-): Boolean = focused || hasContent || (!enabled && hasRecoveryControls)
+): MComposerAttachEntry =
+    MComposerAttachEntry(
+        visible = hasAttachHandler,
+        enabled = hasAttachHandler && enabled,
+    )
+
+/**
+ * Pure composer state machine shared by Home, Chat and Bots.
+ *
+ * - Editing (focus while enabled) expands the multiline card and reveals the model chip.
+ * - Pending content (a non-blank draft or attachments) keeps the card expanded even when focus is
+ *   elsewhere, so restored drafts and attachments stay fully visible and are never clipped.
+ * - Runtime availability, recovery controls and running generation never force expansion: an idle
+ *   disabled or generating composer stays a single-line pill (with Stop while generating and no
+ *   model chip).
+ * - Losing focus with no draft or attachments collapses back to the pill.
+ */
+fun mComposerUiState(
+    editing: Boolean,
+    hasDraft: Boolean,
+    hasAttachments: Boolean = false,
+    enabled: Boolean = true,
+    hasModelChip: Boolean = false,
+    hasAttachHandler: Boolean = false,
+): MComposerUiState {
+    val activeEditing = editing && enabled
+    val hasPendingContent = hasDraft || hasAttachments
+    val expanded = activeEditing || hasPendingContent
+    val attach = mComposerAttachEntry(hasAttachHandler = hasAttachHandler, enabled = enabled)
+    return MComposerUiState(
+        expanded = expanded,
+        showModelChip = expanded && hasModelChip,
+        showAttach = attach.visible,
+        attachEnabled = attach.enabled,
+    )
+}
 
 fun mComposerActionState(
     isRunning: Boolean,
@@ -97,10 +151,11 @@ fun mComposerActionState(
 /**
  * MCode's shared progressive-disclosure composer.
  *
- * Unfocused it is a single-line pill (extension entry, placeholder, send/mic). Once focused it
- * smoothly expands into a multiline card with the model selector chip and the same actions in a
- * bottom row inside the card. Visuals stay neutral: hairline border, no heavy shadow, monochrome
- * send/stop controls, and no accent-colored focus outline.
+ * Unfocused without pending content it is a single-line pill (attachment-only "+" entry,
+ * placeholder, send/mic/stop as appropriate). Editing expands it into a multiline card with the
+ * model selector chip and the same actions in a bottom row inside the card. Visuals stay neutral:
+ * hairline border, no heavy shadow, monochrome send/stop controls, and no accent-colored focus
+ * outline.
  */
 @Composable
 fun MProgressiveComposer(
@@ -109,15 +164,16 @@ fun MProgressiveComposer(
     placeholder: String,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenExtensions: (() -> Unit)? = null,
+    onAttach: (() -> Unit)? = null,
     onMic: (() -> Unit)? = null,
     onStop: (() -> Unit)? = null,
     isRunning: Boolean = false,
     canSend: Boolean = value.isNotBlank(),
     enabled: Boolean = true,
     maxLines: Int = 6,
+    hasAttachments: Boolean = false,
     sendContentDescription: String? = null,
-    extensionContentDescription: String? = null,
+    attachmentContentDescription: String? = null,
     micContentDescription: String? = null,
     stopContentDescription: String? = null,
     modelChipLabel: String? = null,
@@ -127,16 +183,20 @@ fun MProgressiveComposer(
     footer: (@Composable () -> Unit)? = null,
 ) {
     val colors = MCode.colors
+    val focusManager = LocalFocusManager.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hasModelChip = onModelChipClick != null && !modelChipLabel.isNullOrBlank()
-    val expanded =
-        mComposerIsExpanded(
-            focused = focused,
-            hasContent = value.isNotBlank(),
+    val uiState =
+        mComposerUiState(
+            editing = focused,
+            hasDraft = value.isNotBlank(),
+            hasAttachments = hasAttachments,
             enabled = enabled,
-            hasRecoveryControls = onOpenExtensions != null || hasModelChip,
+            hasModelChip = hasModelChip,
+            hasAttachHandler = onAttach != null,
         )
+    val expanded = uiState.expanded
     val actions =
         mComposerActionState(
             isRunning = isRunning,
@@ -145,6 +205,20 @@ fun MProgressiveComposer(
             canSend = canSend,
             hasMicHandler = onMic != null,
         )
+    // A disabled runtime must never keep the keyboard/focus held by a now-disabled field.
+    LaunchedEffect(enabled, focused) {
+        if (!enabled && focused) focusManager.clearFocus()
+    }
+    val performSend: () -> Unit = {
+        if (enabled && canSend) {
+            focusManager.clearFocus()
+            onSend()
+        }
+    }
+    val handleModelChipClick: () -> Unit = {
+        focusManager.clearFocus()
+        onModelChipClick?.invoke()
+    }
     val shapeRadius by
         animateDpAsState(
             targetValue = if (expanded) 24.dp else 28.dp,
@@ -154,7 +228,7 @@ fun MProgressiveComposer(
     val borderColor by
         animateColorAsState(
             targetValue =
-                if (focused) {
+                if (focused && enabled) {
                     colors.textTertiary.copy(alpha = 0.55f)
                 } else {
                     colors.cardBorder
@@ -187,11 +261,12 @@ fun MProgressiveComposer(
                         ),
                 verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
             ) {
-                if (!expanded && onOpenExtensions != null) {
+                if (!expanded && uiState.showAttach) {
                     ComposerIconAction(
                         icon = Icons.Rounded.Add,
-                        contentDescription = extensionContentDescription ?: "More options",
-                        onClick = onOpenExtensions,
+                        contentDescription = attachmentContentDescription ?: "Add attachment",
+                        onClick = { onAttach?.invoke() },
+                        enabled = uiState.attachEnabled,
                         size = 40.dp,
                         iconSize = 22.dp,
                         containerColor = Color.Transparent,
@@ -233,9 +308,7 @@ fun MProgressiveComposer(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions =
                             KeyboardActions(
-                                onSend = {
-                                    if (enabled && canSend) onSend()
-                                },
+                                onSend = { performSend() },
                             ),
                         interactionSource = interaction,
                     )
@@ -245,7 +318,7 @@ fun MProgressiveComposer(
                         actions = actions,
                         enabled = enabled,
                         canSend = canSend,
-                        onSend = onSend,
+                        onSend = performSend,
                         onStop = onStop,
                         onMic = onMic,
                         sendContentDescription = sendContentDescription ?: "Send",
@@ -272,11 +345,12 @@ fun MProgressiveComposer(
                             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (onOpenExtensions != null) {
+                    if (uiState.showAttach) {
                         ComposerIconAction(
                             icon = Icons.Rounded.Add,
-                            contentDescription = extensionContentDescription ?: "More options",
-                            onClick = onOpenExtensions,
+                            contentDescription = attachmentContentDescription ?: "Add attachment",
+                            onClick = { onAttach?.invoke() },
+                            enabled = uiState.attachEnabled,
                             size = 40.dp,
                             iconSize = 20.dp,
                             containerColor = colors.surfaceMuted,
@@ -284,11 +358,11 @@ fun MProgressiveComposer(
                         )
                         Spacer(Modifier.width(4.dp))
                     }
-                    if (hasModelChip) {
+                    if (uiState.showModelChip) {
                         MComposerModelChip(
                             label = modelChipLabel.orEmpty(),
                             meta = modelChipMeta,
-                            onClick = onModelChipClick ?: {},
+                            onClick = handleModelChipClick,
                             contentDescription = modelChipContentDescription,
                         )
                     }
@@ -297,7 +371,7 @@ fun MProgressiveComposer(
                         actions = actions,
                         enabled = enabled,
                         canSend = canSend,
-                        onSend = onSend,
+                        onSend = performSend,
                         onStop = onStop,
                         onMic = onMic,
                         sendContentDescription = sendContentDescription ?: "Send",
@@ -487,7 +561,7 @@ fun MComposerModelChip(
 
 /**
  * Legacy capsule entry point kept for compatibility. New surfaces should call
- * [MProgressiveComposer] directly so they can supply the unified model chip and extension menu.
+ * [MProgressiveComposer] directly so they can supply the unified model chip and attachment action.
  */
 @Composable
 fun MComposer(
@@ -514,14 +588,14 @@ fun MComposer(
         placeholder = placeholder,
         onSend = onSend,
         modifier = modifier,
-        onOpenExtensions = onAttach,
+        onAttach = onAttach,
         onMic = onMic,
         onStop = onStop,
         isRunning = isRunning,
         canSend = canSend,
         enabled = enabled,
         sendContentDescription = sendContentDescription,
-        extensionContentDescription = attachContentDescription,
+        attachmentContentDescription = attachContentDescription,
         micContentDescription = micContentDescription,
         stopContentDescription = stopContentDescription,
         footer = footer,

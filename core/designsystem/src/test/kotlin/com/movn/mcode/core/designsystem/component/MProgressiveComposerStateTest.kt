@@ -7,16 +7,300 @@ import org.junit.Test
 
 class MProgressiveComposerStateTest {
     @Test
-    fun `composer expands on focus or content and stays compact otherwise`() {
-        assertTrue(mComposerIsExpanded(focused = true, hasContent = false, enabled = true, hasRecoveryControls = false))
-        assertTrue(mComposerIsExpanded(focused = false, hasContent = true, enabled = true, hasRecoveryControls = false))
-        assertFalse(mComposerIsExpanded(focused = false, hasContent = false, enabled = true, hasRecoveryControls = true))
+    fun `idle composer is a collapsed pill without a model chip`() {
+        val state =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                hasAttachments = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(state.expanded)
+        assertFalse(state.showModelChip)
+        assertTrue(state.showAttach)
+        assertTrue(state.attachEnabled)
     }
 
     @Test
-    fun `disabled composer expands only when recovery controls exist`() {
-        assertTrue(mComposerIsExpanded(focused = false, hasContent = false, enabled = false, hasRecoveryControls = true))
-        assertFalse(mComposerIsExpanded(focused = false, hasContent = false, enabled = false, hasRecoveryControls = false))
+    fun `editing expands the multiline card and reveals the model chip`() {
+        val withChip =
+            mComposerUiState(
+                editing = true,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(withChip.expanded)
+        assertTrue(withChip.showModelChip)
+
+        val withoutChip =
+            mComposerUiState(
+                editing = true,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = false,
+                hasAttachHandler = true,
+            )
+        assertTrue(withoutChip.expanded)
+        assertFalse(withoutChip.showModelChip)
+    }
+
+    @Test
+    fun `leaving editing collapses an empty composer`() {
+        val state =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                hasAttachments = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(state.expanded)
+        assertFalse(state.showModelChip)
+    }
+
+    @Test
+    fun `nonblank draft keeps the card expanded after focus loss and is never clipped`() {
+        val restored =
+            mComposerUiState(
+                editing = false,
+                hasDraft = true,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(restored.expanded)
+        assertTrue(restored.showModelChip)
+
+        val clearingDraft =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(clearingDraft.expanded)
+        assertFalse(clearingDraft.showModelChip)
+    }
+
+    @Test
+    fun `attachments keep pending content visible while idle`() {
+        val state =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                hasAttachments = true,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(state.expanded)
+        assertTrue(state.showModelChip)
+    }
+
+    @Test
+    fun `send clears focus first then content and collapses`() {
+        val editing =
+            mComposerUiState(
+                editing = true,
+                hasDraft = true,
+                enabled = true,
+                hasModelChip = true,
+            )
+        assertTrue(editing.expanded)
+
+        // clearFocus() runs before the send callback clears the text: the draft stays visible.
+        val focusCleared =
+            mComposerUiState(
+                editing = false,
+                hasDraft = true,
+                enabled = true,
+                hasModelChip = true,
+            )
+        assertTrue(focusCleared.expanded)
+
+        // Once the sent text is cleared the composer is a compact pill without a model chip.
+        val sent =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+            )
+        assertFalse(sent.expanded)
+        assertFalse(sent.showModelChip)
+    }
+
+    @Test
+    fun `model picker return collapses a clean composer and preserves an existing draft`() {
+        val cleanReturn =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+            )
+        assertFalse(cleanReturn.expanded)
+        assertFalse(cleanReturn.showModelChip)
+
+        val draftReturn =
+            mComposerUiState(
+                editing = false,
+                hasDraft = true,
+                enabled = true,
+                hasModelChip = true,
+            )
+        assertTrue(draftReturn.expanded)
+    }
+
+    @Test
+    fun `disabled runtime does not force expansion just to show recovery controls`() {
+        val idleDisabled =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                hasAttachments = false,
+                enabled = false,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(idleDisabled.expanded)
+        assertFalse(idleDisabled.showModelChip)
+        assertTrue(idleDisabled.showAttach)
+        assertFalse(idleDisabled.attachEnabled)
+
+        // A stale focus flag from before the runtime dropped must not keep the card expanded.
+        val staleFocus =
+            mComposerUiState(
+                editing = true,
+                hasDraft = false,
+                hasAttachments = false,
+                enabled = false,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(staleFocus.expanded)
+        assertFalse(staleFocus.showModelChip)
+    }
+
+    @Test
+    fun `disabled composer preserves existing draft and attachments`() {
+        val draftOnly =
+            mComposerUiState(
+                editing = false,
+                hasDraft = true,
+                hasAttachments = false,
+                enabled = false,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(draftOnly.expanded)
+        assertTrue(draftOnly.showModelChip)
+        assertFalse(draftOnly.attachEnabled)
+
+        val attachmentsOnly =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                hasAttachments = true,
+                enabled = false,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(attachmentsOnly.expanded)
+
+        val both =
+            mComposerUiState(
+                editing = false,
+                hasDraft = true,
+                hasAttachments = true,
+                enabled = false,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(both.expanded)
+    }
+
+    @Test
+    fun `running generation never forces expansion or a model chip and stop works in both forms`() {
+        // Pure UI state has no isRunning input: an idle composer stays collapsed while generating.
+        val idleWhileRunning =
+            mComposerUiState(
+                editing = false,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertFalse(idleWhileRunning.expanded)
+        assertFalse(idleWhileRunning.showModelChip)
+
+        val pillStop =
+            mComposerActionState(
+                isRunning = true,
+                hasStopHandler = true,
+                hasContent = false,
+                canSend = false,
+                hasMicHandler = true,
+            )
+        assertTrue(pillStop.showStop)
+        assertFalse(pillStop.showSend)
+        assertFalse(pillStop.showMic)
+
+        // The expanded card uses the exact same action state, so stop remains available there too.
+        val expanded =
+            mComposerUiState(
+                editing = true,
+                hasDraft = false,
+                enabled = true,
+                hasModelChip = true,
+                hasAttachHandler = true,
+            )
+        assertTrue(expanded.expanded)
+        val expandedStop =
+            mComposerActionState(
+                isRunning = true,
+                hasStopHandler = true,
+                hasContent = true,
+                canSend = true,
+                hasMicHandler = true,
+            )
+        assertEquals(pillStop, expandedStop)
+    }
+
+    @Test
+    fun `attachment entry only exists with a real handler and mirrors enabled state`() {
+        assertEquals(
+            MComposerAttachEntry(visible = false, enabled = false),
+            mComposerAttachEntry(hasAttachHandler = false, enabled = true),
+        )
+        assertEquals(
+            MComposerAttachEntry(visible = false, enabled = false),
+            mComposerAttachEntry(hasAttachHandler = false, enabled = false),
+        )
+        assertEquals(
+            MComposerAttachEntry(visible = true, enabled = true),
+            mComposerAttachEntry(hasAttachHandler = true, enabled = true),
+        )
+        assertEquals(
+            MComposerAttachEntry(visible = true, enabled = false),
+            mComposerAttachEntry(hasAttachHandler = true, enabled = false),
+        )
+
+        val hidden =
+            mComposerUiState(
+                editing = true,
+                hasDraft = false,
+                enabled = true,
+                hasAttachHandler = false,
+            )
+        assertFalse(hidden.showAttach)
+        assertFalse(hidden.attachEnabled)
     }
 
     @Test

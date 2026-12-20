@@ -19,12 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -251,93 +248,6 @@ fun buildV1HomeModelPickerState(
         supportsPermissions = supportsPermissions,
         autoAcceptPermissions = autoAcceptPermissions,
         hiddenModelKeys = hiddenModelKeys,
-    )
-}
-
-/** Composer extension menu used by Chat and Bot chats: model, workspace and real attachment entry. */
-@Composable
-internal fun V1ChatExtensionsSheet(
-    modelLabel: String,
-    modelMeta: String?,
-    workspaceLabel: String,
-    onOpenModel: () -> Unit,
-    onOpenWorkspace: () -> Unit,
-    onAttach: (() -> Unit)?,
-    onDismiss: () -> Unit,
-) {
-    val colors = MCode.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceRaised,
-        contentColor = colors.textPrimary,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.v1_chat_extensions_title),
-                style = MCode.typography.title2,
-                color = colors.textPrimary,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-            V1ExtensionRow(
-                icon = Icons.Rounded.Tune,
-                title = stringResource(R.string.v1_chat_extension_model),
-                subtitle = listOfNotNull(modelLabel.takeIf { it.isNotBlank() }, modelMeta).joinToString(" · "),
-                onClick = onOpenModel,
-            )
-            V1ExtensionRow(
-                icon = Icons.Rounded.Folder,
-                title = stringResource(R.string.v1_chat_extension_workspace),
-                subtitle = workspaceLabel,
-                onClick = onOpenWorkspace,
-            )
-            if (onAttach != null) {
-                V1ExtensionRow(
-                    icon = Icons.Rounded.Add,
-                    title = stringResource(R.string.v1_chat_extension_attach),
-                    onClick = onAttach,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun V1ExtensionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    onClick: () -> Unit,
-    subtitle: String? = null,
-) {
-    val colors = MCode.colors
-    MListRow(
-        title = title,
-        subtitle = subtitle?.takeIf { it.isNotBlank() },
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
-        leading = {
-            MIconTile(
-                icon = icon,
-                tint = colors.textSecondary,
-                size = 36.dp,
-                iconSize = 20.dp,
-            )
-        },
-        trailing = {
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = colors.textTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        },
     )
 }
 

@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -120,7 +121,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class V1ChatSheet { NONE, MODEL, WORKSPACE, EXTENSIONS }
+private enum class V1ChatSheet { NONE, MODEL, WORKSPACE }
 
 @Composable
 fun V1ChatRoute(
@@ -139,6 +140,7 @@ fun V1ChatRoute(
 ) {
     val colors = MCode.colors
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
 
     val chatState by chatViewModel.uiState.collectAsState()
@@ -338,11 +340,6 @@ fun V1ChatRoute(
             fastModeEnabled = pickerState.fastModeEnabled,
         )
     val currentPath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
-    val workspaceLabel =
-        workspaces.firstOrNull { it.path == currentPath }?.name?.takeIf { it.isNotBlank() }
-            ?: currentPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-            ?: currentPath
-            ?: stringResource(R.string.v1_chat_workspace_choose)
 
     val composerEnabled = connectionBlockReason == null && !chatState.isReadOnly
     val canSend =
@@ -443,11 +440,16 @@ fun V1ChatRoute(
     }
 
     val openModelSheet: () -> Unit = {
+        focusManager.clearFocus()
         app.catalogRepository.refreshProvidersOnly()
         if (catalog.agents.isEmpty() && !catalog.agentsLoading) {
             app.catalogRepository.refreshAgents()
         }
         sheet = V1ChatSheet.MODEL
+    }
+    val openWorkspaceSheet: () -> Unit = {
+        focusManager.clearFocus()
+        sheet = V1ChatSheet.WORKSPACE
     }
     val retryConnection: () -> Unit = {
         app.catalogRepository.refresh()
@@ -579,6 +581,7 @@ fun V1ChatRoute(
         }
     }
     val startNewChat: () -> Unit = {
+        focusManager.clearFocus()
         input = ""
         sheet = V1ChatSheet.NONE
         moreMenuOpen = false
@@ -614,6 +617,7 @@ fun V1ChatRoute(
                     onBack = onBack,
                     onOpenDrawer = onOpenDrawer,
                     onNewChat = startNewChat,
+                    onOpenWorkspace = openWorkspaceSheet,
                     onOpenBotSettings = { botId?.let(onOpenBotSettings) },
                     onOpenSettings = onOpenSettings,
                     onOpenProjects = onOpenProjects,
@@ -693,7 +697,7 @@ fun V1ChatRoute(
                     onInputChange = { input = it },
                     onSend = sendCurrentInput,
                     onStop = chatViewModel::abort,
-                    onOpenExtensions = { sheet = V1ChatSheet.EXTENSIONS },
+                    onAttach = { attachmentPicker.launch("*/*") },
                     onRemoveAttachment = chatViewModel::removeAttachment,
                     onCancelQueued = chatViewModel::cancelQueuedMessage,
                     onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
@@ -733,19 +737,6 @@ fun V1ChatRoute(
                         },
                         onDismiss = { sheet = V1ChatSheet.NONE },
                     )
-                V1ChatSheet.EXTENSIONS ->
-                    V1ChatExtensionsSheet(
-                        modelLabel = modelChipLabel,
-                        modelMeta = modelChipMeta,
-                        workspaceLabel = workspaceLabel,
-                        onOpenModel = openModelSheet,
-                        onOpenWorkspace = { sheet = V1ChatSheet.WORKSPACE },
-                        onAttach = {
-                            sheet = V1ChatSheet.NONE
-                            attachmentPicker.launch("*/*")
-                        },
-                        onDismiss = { sheet = V1ChatSheet.NONE },
-                    )
                 V1ChatSheet.NONE -> Unit
             }
 
@@ -770,6 +761,7 @@ private fun V1ChatTopBar(
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
+    onOpenWorkspace: () -> Unit,
     onOpenBotSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProjects: () -> Unit,
@@ -832,6 +824,12 @@ private fun V1ChatTopBar(
                 )
             }
             Spacer(Modifier.width(4.dp))
+            MFloatingIconButton(
+                icon = Icons.Rounded.Folder,
+                contentDescription = stringResource(R.string.v1_chat_workspace_action),
+                onClick = onOpenWorkspace,
+            )
+            Spacer(Modifier.width(2.dp))
             MFloatingIconButton(
                 icon = Icons.Rounded.Edit,
                 contentDescription = "新对话",
@@ -1203,7 +1201,7 @@ private fun V1ChatComposerArea(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    onOpenExtensions: () -> Unit,
+    onAttach: () -> Unit,
     onRemoveAttachment: (Int) -> Unit,
     onCancelQueued: (String) -> Unit,
     onResolveSteer: (String, Boolean) -> Unit,
@@ -1395,13 +1393,14 @@ private fun V1ChatComposerArea(
                 placeholder = placeholder,
                 onSend = onSend,
                 modifier = Modifier.fillMaxWidth(),
-                onOpenExtensions = onOpenExtensions,
+                onAttach = onAttach,
                 onStop = onStop,
                 isRunning = state.isRunning,
                 canSend = canSend,
                 enabled = enabled,
+                hasAttachments = state.attachments.isNotEmpty(),
                 sendContentDescription = stringResource(R.string.send_description),
-                extensionContentDescription = stringResource(R.string.v1_chat_composer_extensions),
+                attachmentContentDescription = stringResource(R.string.v1_chat_composer_attach),
                 stopContentDescription = stringResource(R.string.stop_run),
                 modelChipLabel = modelChipLabel,
                 modelChipMeta = modelChipMeta,
