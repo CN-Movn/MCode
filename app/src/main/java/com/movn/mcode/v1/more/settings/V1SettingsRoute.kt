@@ -3,6 +3,10 @@ package com.movn.mcode.v1.more.settings
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
@@ -21,22 +26,35 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,10 +77,21 @@ import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
+import com.movn.mcode.v1.more.archive.V1ArchiveRoute
+import com.movn.mcode.v1.more.archive.V1InboxRoute
+import com.movn.mcode.v1.more.archive.V1MessageSearchRoute
+import com.movn.mcode.v1.more.archive.v1OpenSessionViaDeepLink
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.BuildConfig
+import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.locale.AppLanguage
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayState
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayUnavailable
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayUnavailableReason
+import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
 import com.yugahashimoto.andcode.feature.settings.LegalDocument
+import com.yugahashimoto.andcode.feature.todooverlay.rememberCanDrawOverlays
+import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import kotlinx.coroutines.delay
 
 private const val UI_FONT_MIN = 12
@@ -75,6 +105,24 @@ private sealed interface SettingsPage {
     data object AgentInstructions : SettingsPage
 
     data object SystemPromptPresets : SettingsPage
+
+    data object Voice : SettingsPage
+
+    data object Adb : SettingsPage
+
+    data object Diagnostics : SettingsPage
+
+    data object GitHub : SettingsPage
+
+    data object ModelVisibility : SettingsPage
+
+    data object ProjectActions : SettingsPage
+
+    data object Archive : SettingsPage
+
+    data object MessageSearch : SettingsPage
+
+    data object Inbox : SettingsPage
 
     data class Legal(val document: LegalDocument) : SettingsPage
 }
@@ -93,6 +141,8 @@ private sealed interface SettingsDialog {
     data object ArchiveDays : SettingsDialog
 
     data object MaxSessions : SettingsDialog
+
+    data object SyntaxTheme : SettingsDialog
 }
 
 private data class LegalRow(val document: LegalDocument, val icon: ImageVector, val tint: Color)
@@ -108,8 +158,19 @@ private data class LegalRow(val document: LegalDocument, val icon: ImageVector, 
 fun V1SettingsRoute(
     app: AndCodeApplication,
     onBack: () -> Unit,
+    onOpenSession: ((runtimeId: String?, sessionId: String, title: String?, directory: String?) -> Unit)? = null,
+    archivedSessionIds: Set<String> = emptySet(),
+    deletedSessionIds: Set<String> = emptySet(),
+    inboxVisibleSessionId: String? = null,
+    onArchiveRestored: (Set<String>) -> Unit = {},
+    onArchiveDeleted: (Set<String>) -> Unit = {},
 ) {
     val preferences by app.preferences.state.collectAsState()
+    val context = LocalContext.current
+    val openSession: (runtimeId: String?, sessionId: String, title: String?, directory: String?) -> Unit =
+        onOpenSession ?: { runtimeId, sessionId, _, _ ->
+            v1OpenSessionViaDeepLink(context, runtimeId, sessionId)
+        }
     MCodeTheme(
         darkTheme = mcodeDarkThemeForLegacyPreference(preferences.theme, isSystemInDarkTheme()),
         uiFontSize = preferences.uiFontSize,
@@ -136,6 +197,70 @@ fun V1SettingsRoute(
                     onBack = { page = SettingsPage.Main },
                 )
             }
+            SettingsPage.Voice -> {
+                V1VoiceSettingsPage(
+                    app = app,
+                    settingsViewModel = rememberV1SettingsViewModel(app, key = "v1-settings-route"),
+                    onBack = { page = SettingsPage.Main },
+                )
+            }
+            SettingsPage.Adb -> {
+                V1AdbSettingsPage(app = app, onBack = { page = SettingsPage.Main })
+            }
+            SettingsPage.Diagnostics -> {
+                V1DiagnosticsPage(app = app, onBack = { page = SettingsPage.Main })
+            }
+            SettingsPage.GitHub -> {
+                V1GitHubSettingsPage(
+                    app = app,
+                    settingsViewModel = rememberV1SettingsViewModel(app, key = "v1-settings-route"),
+                    onBack = { page = SettingsPage.Main },
+                )
+            }
+            SettingsPage.ModelVisibility -> {
+                V1ModelVisibilityPage(
+                    app = app,
+                    settingsViewModel = rememberV1SettingsViewModel(app, key = "v1-settings-route"),
+                    onBack = { page = SettingsPage.Main },
+                )
+            }
+            SettingsPage.ProjectActions -> {
+                V1ProjectActionsPage(app = app, onBack = { page = SettingsPage.Main })
+            }
+            SettingsPage.Archive -> {
+                V1ArchiveRoute(
+                    app = app,
+                    onBack = { page = SettingsPage.Main },
+                    onOpenSession = { chat ->
+                        openSession(chat.runtimeId, chat.session.id, chat.session.title, chat.session.directory)
+                    },
+                    onSessionsRestored = onArchiveRestored,
+                    onSessionsDeleted = onArchiveDeleted,
+                    onOpenAutoArchiveSettings = { page = SettingsPage.Main },
+                )
+            }
+            SettingsPage.MessageSearch -> {
+                V1MessageSearchRoute(
+                    app = app,
+                    onBack = { page = SettingsPage.Main },
+                    onOpenSession = { runtimeId, sessionId, title, directory ->
+                        openSession(runtimeId, sessionId, title, directory)
+                    },
+                    hiddenSessionIds = deletedSessionIds,
+                    archivedSessionIds = archivedSessionIds,
+                )
+            }
+            SettingsPage.Inbox -> {
+                V1InboxRoute(
+                    app = app,
+                    onBack = { page = SettingsPage.Main },
+                    onOpenSession = { sessionId, title, runtimeId ->
+                        openSession(runtimeId, sessionId, title, null)
+                    },
+                    visibleSessionId = inboxVisibleSessionId,
+                    hiddenSessionIds = deletedSessionIds + archivedSessionIds,
+                )
+            }
             is SettingsPage.Legal -> {
                 V1LegalDocumentPage(
                     document = current.document,
@@ -159,6 +284,14 @@ private fun V1SettingsMain(
     val selectedPresetId by app.systemPromptStore.selectedId.collectAsState()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var notice by remember { mutableStateOf<SettingsNotice?>(null) }
+    var showAndroidSetup by remember { mutableStateOf(false) }
+    var showOverlayRationale by remember { mutableStateOf(false) }
+    val androidControlStatus = rememberAndroidControlStatus()
+    val overlayPermissionGranted = rememberCanDrawOverlays()
+    val adbState by app.adbConnectionManager.state.collectAsState()
+    val agentDisplayState by app.agentDisplaySession.state.collectAsState()
+    val githubLogin = app.settings.githubLogin
+    val openSettingsFailedText = stringResource(R.string.v1_android_open_settings_failed)
 
     LaunchedEffect(notice) {
         val current = notice ?: return@LaunchedEffect
@@ -288,6 +421,15 @@ private fun V1SettingsMain(
                                     contentDescription = "触感反馈",
                                 )
                             },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Code,
+                            iconTint = colors.categoryMcp,
+                            title = stringResource(R.string.v1_syntax_theme_title),
+                            subtitle = stringResource(R.string.v1_syntax_theme_subtitle),
+                            value = syntaxThemeDisplayName(preferences.syntaxTheme),
+                            onClick = { dialog = SettingsDialog.SyntaxTheme },
                         )
                     }
                 }
@@ -427,6 +569,30 @@ private fun V1SettingsMain(
                             value = "${preferences.autoArchiveMaxSessions} 个",
                             onClick = { dialog = SettingsDialog.MaxSessions },
                         )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Archive,
+                            iconTint = colors.categoryFiles,
+                            title = stringResource(R.string.v1_sessions_archive_row),
+                            subtitle = stringResource(R.string.v1_sessions_archive_subtitle),
+                            onClick = { onOpenPage(SettingsPage.Archive) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Inbox,
+                            iconTint = colors.categoryScheduled,
+                            title = stringResource(R.string.v1_sessions_inbox_row),
+                            subtitle = stringResource(R.string.v1_sessions_inbox_subtitle),
+                            onClick = { onOpenPage(SettingsPage.Inbox) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Search,
+                            iconTint = colors.categoryProject,
+                            title = stringResource(R.string.v1_sessions_search_row),
+                            subtitle = stringResource(R.string.v1_sessions_search_subtitle),
+                            onClick = { onOpenPage(SettingsPage.MessageSearch) },
+                        )
                     }
                 }
 
@@ -453,6 +619,295 @@ private fun V1SettingsMain(
                             subtitle = "在编码、调试、研究或创意等工作方式间切换",
                             value = selectedPresetLabel,
                             onClick = { onOpenPage(SettingsPage.SystemPromptPresets) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Visibility,
+                            iconTint = colors.categoryProject,
+                            title = stringResource(R.string.v1_model_vis_page_title),
+                            subtitle = stringResource(R.string.v1_model_vis_intro),
+                            onClick = { onOpenPage(SettingsPage.ModelVisibility) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.PlayArrow,
+                            iconTint = colors.categoryFiles,
+                            title = stringResource(R.string.v1_project_actions_page_title),
+                            subtitle = stringResource(R.string.v1_project_actions_row_subtitle),
+                            onClick = { onOpenPage(SettingsPage.ProjectActions) },
+                        )
+                    }
+                }
+
+                item(key = "devices") {
+                    V1SettingsSection(stringResource(R.string.v1_settings_section_devices)) {
+                        V1SettingsRow(
+                            icon = Icons.Rounded.RecordVoiceOver,
+                            iconTint = colors.categoryProject,
+                            title = stringResource(R.string.v1_voice_settings_row),
+                            subtitle = stringResource(R.string.v1_voice_settings_subtitle),
+                            value =
+                                stringResource(
+                                    when {
+                                        preferences.wakeWordEnabled && preferences.ttsEnabled ->
+                                            R.string.v1_voice_value_tts_wake
+                                        preferences.wakeWordEnabled -> R.string.v1_voice_value_wake
+                                        preferences.ttsEnabled -> R.string.v1_voice_value_tts
+                                        else -> R.string.v1_voice_value_off
+                                    },
+                                ),
+                            onClick = { onOpenPage(SettingsPage.Voice) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Code,
+                            iconTint = colors.categoryGit,
+                            title = stringResource(R.string.v1_github_settings_row),
+                            subtitle = stringResource(R.string.v1_github_settings_subtitle),
+                            value =
+                                if (!githubLogin.isNullOrBlank()) {
+                                    stringResource(R.string.v1_github_connected_value, githubLogin)
+                                } else {
+                                    stringResource(R.string.v1_github_not_connected_value)
+                                },
+                            onClick = { onOpenPage(SettingsPage.GitHub) },
+                        )
+                        V1SettingsDivider()
+                        val deviceControlReady =
+                            (BuildConfig.IS_PLAY_DISTRIBUTION ||
+                                (androidControlStatus.accessibilityGranted &&
+                                    androidControlStatus.notificationAccessGranted)) &&
+                                (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                                    androidControlStatus.adbConnected)
+                        V1SettingsToggleRow(
+                            icon = Icons.Rounded.Smartphone,
+                            iconTint = colors.categoryMcp,
+                            title = stringResource(R.string.v1_android_device_control_title),
+                            subtitle =
+                                if (preferences.androidDeviceControlEnabled) {
+                                    stringResource(
+                                        if (deviceControlReady) {
+                                            R.string.v1_android_device_control_ready
+                                        } else {
+                                            R.string.v1_android_device_control_missing
+                                        },
+                                    )
+                                } else {
+                                    stringResource(R.string.v1_android_device_control_subtitle)
+                                },
+                            checked = preferences.androidDeviceControlEnabled,
+                            onCheckedChange = { enabled ->
+                                val wasEnabled = preferences.androidDeviceControlEnabled
+                                app.preferences.setAndroidDeviceControlEnabled(enabled)
+                                if (enabled && !wasEnabled) showAndroidSetup = true
+                            },
+                        )
+                        if (preferences.androidDeviceControlEnabled) {
+                            V1SettingsDivider()
+                            if (!BuildConfig.IS_PLAY_DISTRIBUTION) {
+                                V1SettingsRow(
+                                    icon = Icons.Rounded.Build,
+                                    iconTint = colors.categoryMcp,
+                                    title = stringResource(R.string.v1_android_setup_accessibility),
+                                    value =
+                                        stringResource(
+                                            if (androidControlStatus.accessibilityGranted) {
+                                                R.string.v1_status_granted
+                                            } else {
+                                                R.string.v1_status_not_granted
+                                            },
+                                        ),
+                                    onClick = {
+                                        if (
+                                            !openV1AndroidSettingsScreen(
+                                                context,
+                                                Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                                            )
+                                        ) {
+                                            notice =
+                                                SettingsNotice(
+                                                    openSettingsFailedText,
+                                                    MBannerTone.ERROR,
+                                                )
+                                        }
+                                    },
+                                )
+                                V1SettingsDivider()
+                                V1SettingsRow(
+                                    icon = Icons.Rounded.Notifications,
+                                    iconTint = colors.categoryScheduled,
+                                    title = stringResource(R.string.v1_android_setup_notifications),
+                                    value =
+                                        stringResource(
+                                            if (androidControlStatus.notificationAccessGranted) {
+                                                R.string.v1_status_granted
+                                            } else {
+                                                R.string.v1_status_not_granted
+                                            },
+                                        ),
+                                    onClick = {
+                                        if (
+                                            !openV1AndroidSettingsScreen(
+                                                context,
+                                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+                                            )
+                                        ) {
+                                            notice =
+                                                SettingsNotice(
+                                                    openSettingsFailedText,
+                                                    MBannerTone.ERROR,
+                                                )
+                                        }
+                                    },
+                                )
+                            } else {
+                                V1SettingsInfoNote(
+                                    text = stringResource(R.string.v1_android_setup_play_limited),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                            V1SettingsDivider()
+                            V1SettingsRow(
+                                icon = Icons.Rounded.Terminal,
+                                iconTint = colors.categoryTerminal,
+                                title = stringResource(R.string.v1_android_setup_adb),
+                                value =
+                                    stringResource(
+                                        if (androidControlStatus.adbConnected) {
+                                            R.string.v1_status_connected
+                                        } else {
+                                            R.string.v1_status_not_connected
+                                        },
+                                    ),
+                                onClick = { onOpenPage(SettingsPage.Adb) },
+                            )
+                            V1SettingsDivider()
+                            V1SettingsToggleRow(
+                                icon = Icons.Rounded.Build,
+                                iconTint = colors.categoryFiles,
+                                title = stringResource(R.string.v1_android_apk_install_title),
+                                subtitle = stringResource(R.string.v1_android_apk_install_subtitle),
+                                checked = preferences.androidApkInstallEnabled,
+                                onCheckedChange = app.preferences::setAndroidApkInstallEnabled,
+                            )
+                            V1SettingsDivider()
+                            val agentDisplayUnavailable =
+                                agentDisplayUnavailableReason(
+                                    androidControlEnabled = preferences.androidDeviceControlEnabled,
+                                    sdkInt = Build.VERSION.SDK_INT,
+                                    adbConnected = androidControlStatus.adbConnected,
+                                )
+                            val agentDisplayReason =
+                                when (agentDisplayUnavailable) {
+                                    AgentDisplayUnavailable.ANDROID_CONTROL_OFF ->
+                                        stringResource(R.string.v1_android_agent_display_needs_control)
+                                    AgentDisplayUnavailable.ANDROID_TOO_OLD ->
+                                        stringResource(R.string.v1_android_agent_display_needs_android11)
+                                    AgentDisplayUnavailable.ADB_NOT_CONNECTED ->
+                                        stringResource(R.string.v1_android_agent_display_needs_adb)
+                                    null -> null
+                                }
+                            val agentDisplayStatus =
+                                if (preferences.androidAgentDisplayEnabled) {
+                                    when (val displayState = agentDisplayState) {
+                                        AgentDisplayState.Off -> null
+                                        AgentDisplayState.Starting ->
+                                            stringResource(R.string.v1_android_agent_display_status_starting)
+                                        is AgentDisplayState.Ready ->
+                                            stringResource(
+                                                R.string.v1_android_agent_display_status_running,
+                                                displayState.displayId,
+                                            )
+                                        is AgentDisplayState.Lost ->
+                                            stringResource(
+                                                R.string.v1_android_agent_display_status_lost,
+                                                displayState.reason,
+                                            )
+                                    }
+                                } else {
+                                    null
+                                }
+                            V1SettingsToggleRow(
+                                icon = Icons.Rounded.Smartphone,
+                                iconTint = colors.categoryTerminal,
+                                title = stringResource(R.string.v1_android_agent_display_title),
+                                subtitle =
+                                    listOfNotNull(
+                                        stringResource(R.string.v1_android_agent_display_subtitle),
+                                        agentDisplayReason,
+                                        agentDisplayStatus,
+                                    ).joinToString("\n"),
+                                checked = preferences.androidAgentDisplayEnabled,
+                                enabled = agentDisplayUnavailable == null || preferences.androidAgentDisplayEnabled,
+                                onCheckedChange = app.preferences::setAndroidAgentDisplayEnabled,
+                            )
+                        }
+                        V1SettingsDivider()
+                        V1SettingsToggleRow(
+                            icon = Icons.Rounded.OpenInBrowser,
+                            iconTint = colors.categoryMcp,
+                            title = stringResource(R.string.v1_guest_browser_agent_control_title),
+                            subtitle = stringResource(R.string.v1_guest_browser_agent_control_subtitle),
+                            checked = preferences.guestBrowserAgentControlEnabled,
+                            onCheckedChange = app.preferences::setGuestBrowserAgentControlEnabled,
+                        )
+                        V1SettingsDivider()
+                        V1SettingsToggleRow(
+                            icon = Icons.Rounded.PictureInPictureAlt,
+                            iconTint = colors.categoryScheduled,
+                            title = stringResource(R.string.v1_floating_todo_title),
+                            subtitle = stringResource(R.string.v1_floating_todo_subtitle),
+                            checked = preferences.floatingTodoOverlayEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !overlayPermissionGranted) {
+                                    // The system permission is only requested from this switch, with
+                                    // its rationale in front of it - never by a chat or an agent.
+                                    showOverlayRationale = true
+                                } else {
+                                    app.preferences.setFloatingTodoOverlayEnabled(enabled)
+                                }
+                            },
+                        )
+                        if (preferences.floatingTodoOverlayEnabled && !overlayPermissionGranted) {
+                            V1SettingsDivider()
+                            V1SettingsRow(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                iconTint = colors.categoryScheduled,
+                                title = stringResource(R.string.v1_floating_todo_permission_title),
+                                value = stringResource(R.string.v1_status_not_granted),
+                                onClick = {
+                                    if (!openV1OverlayPermissionSettings(context)) {
+                                        notice =
+                                            SettingsNotice(
+                                                openSettingsFailedText,
+                                                MBannerTone.ERROR,
+                                            )
+                                    }
+                                },
+                            )
+                        }
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Terminal,
+                            iconTint = colors.categoryTerminal,
+                            title = stringResource(R.string.v1_adb_row_title),
+                            value =
+                                when (val currentAdb = adbState) {
+                                    is AdbConnectionState.Connected ->
+                                        stringResource(R.string.v1_adb_row_connected, currentAdb.port)
+                                    is AdbConnectionState.Error ->
+                                        stringResource(R.string.v1_adb_row_error)
+                                    else -> stringResource(R.string.v1_status_not_connected)
+                                },
+                            onClick = { onOpenPage(SettingsPage.Adb) },
+                        )
+                        V1SettingsDivider()
+                        V1SettingsRow(
+                            icon = Icons.Rounded.BugReport,
+                            iconTint = colors.categorySubscription,
+                            title = stringResource(R.string.v1_diagnostics_row),
+                            subtitle = stringResource(R.string.v1_diagnostics_row_subtitle),
+                            onClick = { onOpenPage(SettingsPage.Diagnostics) },
                         )
                     }
                 }
@@ -693,22 +1148,88 @@ private fun V1SettingsMain(
                 onDismiss = { dialog = null },
             )
         }
+        SettingsDialog.SyntaxTheme -> {
+            V1SettingsChoiceDialog(
+                title = stringResource(R.string.v1_syntax_theme_title),
+                options =
+                    SYNTAX_THEMES.map { key ->
+                        SettingsChoice(key = key, label = syntaxThemeDisplayName(key))
+                    },
+                selectedKey = preferences.syntaxTheme,
+                onSelect = { key ->
+                    app.preferences.setSyntaxTheme(key)
+                    dialog = null
+                },
+                onDismiss = { dialog = null },
+            )
+        }
+    }
+
+    if (showAndroidSetup) {
+        V1AndroidControlSetupDialog(
+            status = androidControlStatus,
+            onOpenAccessibility = {
+                if (!openV1AndroidSettingsScreen(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+                    notice = SettingsNotice(openSettingsFailedText, MBannerTone.ERROR)
+                }
+            },
+            onOpenNotificationAccess = {
+                if (!openV1AndroidSettingsScreen(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) {
+                    notice = SettingsNotice(openSettingsFailedText, MBannerTone.ERROR)
+                }
+            },
+            onOpenAdb = {
+                showAndroidSetup = false
+                onOpenPage(SettingsPage.Adb)
+            },
+            onDismiss = { showAndroidSetup = false },
+        )
+    }
+
+    if (showOverlayRationale) {
+        V1SettingsConfirmDialog(
+            title = stringResource(R.string.v1_floating_todo_rationale_title),
+            body = stringResource(R.string.v1_floating_todo_rationale_body),
+            confirmLabel = stringResource(R.string.v1_floating_todo_rationale_confirm),
+            danger = false,
+            onConfirm = {
+                showOverlayRationale = false
+                app.preferences.setFloatingTodoOverlayEnabled(true)
+                if (!openV1OverlayPermissionSettings(context)) {
+                    notice = SettingsNotice(openSettingsFailedText, MBannerTone.ERROR)
+                }
+            },
+            onDismiss = { showOverlayRationale = false },
+        )
     }
 }
 
 @Composable
-private fun SettingsSwitch(
+internal fun SettingsSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     contentDescription: String,
+    enabled: Boolean = true,
 ) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
+        enabled = enabled,
         colors = mcodeSettingsSwitchColors(),
         modifier = Modifier.semantics { this.contentDescription = contentDescription },
     )
 }
+
+private val SYNTAX_THEMES = listOf("one-dark", "monokai", "github-dark", "solarized-dark")
+
+private fun syntaxThemeDisplayName(key: String): String =
+    when (key) {
+        "one-dark" -> "One Dark"
+        "monokai" -> "Monokai"
+        "github-dark" -> "GitHub Dark"
+        "solarized-dark" -> "Solarized Dark"
+        else -> key
+    }
 
 private fun themeDisplayName(key: String): String =
     when (key) {
