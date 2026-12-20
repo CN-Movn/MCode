@@ -160,7 +160,10 @@ class AgentSettingsBridgeTest {
         val store = FakeStore(AppPreferences(theme = "light"))
         val bridge = bridge(store)
         assertTrue(call(bridge, "reset", JSONObject().put("key", "theme")).getBoolean("ok"))
-        assertEquals("dark", store.prefs.theme)
+        // SecureSettingsRepository and AppPreferences both default to following the system.
+        assertEquals("auto", AppPreferences().theme)
+        assertEquals(listOf("theme" to "auto"), store.writes)
+        assertEquals(AppPreferences().theme, store.prefs.theme)
     }
 
     @Test
