@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import android.annotation.SuppressLint
+import androidx.annotation.StringRes
+import com.yugahashimoto.andcode.R
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
@@ -29,6 +31,17 @@ data class InterruptedRunNotice(
     val sessionIds: Set<String>,
     val reason: ProcessExitReason?,
 )
+
+/** The sentence naming why Android closed the app, or null when the reason is unknown. */
+@StringRes
+fun interruptedRunReasonText(reason: ProcessExitReason?): Int? =
+    when (reason) {
+        ProcessExitReason.LOW_MEMORY -> R.string.interrupted_run_reason_low_memory
+        ProcessExitReason.KILLED_BY_SYSTEM -> R.string.interrupted_run_reason_killed
+        ProcessExitReason.CRASH -> R.string.interrupted_run_reason_crash
+        ProcessExitReason.NOT_RESPONDING -> R.string.interrupted_run_reason_not_responding
+        ProcessExitReason.USER_STOPPED, ProcessExitReason.OTHER, null -> null
+    }
 
 /** Persists which chats are running, so the next process can tell the last one died mid-run. */
 interface RunningSessionStore {

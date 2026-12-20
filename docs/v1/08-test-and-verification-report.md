@@ -225,3 +225,31 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 - `subscribe` 仅处理文本 RPC 事件流，未实现二进制订阅/压缩帧；认证后收到意外的 WebSocket 二进制帧会按协议错误关闭连接（帧层原语已支持 binary payload）。
 - 严格错误策略：认证后首个无法解密或非法帧即关闭连接并报协议错误，未实现上游的少量坏帧容忍；未知但合法的 response id 被忽略；`agentSession.subscribeStatus` 无服务端 unsubscribe 映射（关闭句柄不发送取消请求，依赖 socket 关闭清理）。
 - 客户端仍是 `:runtime:orca` 库与独立测试，尚未接入产品 Runtime 生命周期、安装器、UI 或真实 Agent 会话；真实服务端联调仅在模拟器 loopback 上完成，未覆盖 ARM64 真机、真实网络/Tailscale、长时断线或真实三 Agent 回合；R1 其余门槛 G1–G5 仍未关闭。
+
+## 7. v1.0 产品重构迭代 2 验证记录（旧 UI 移除 / 正式新根 / 真实 Bots）
+
+> 环境：`Pixel_8_API37`（`emulator-5554`，Android 17 / API 37，x86_64）；JDK 17 + Python 3.12。详细说明、截图/录像索引与限制见 [09-v1-product-rebuild.md](09-v1-product-rebuild.md)；原始证据目录 `D:\Workspace\Orca\MCode\v1-evidence-20261220\`。**R1 仍未通过，Orca 未被包装为已完成的产品 Runtime。**
+
+### 7.1 结构与构建验证
+
+- 正式 `MainActivity` 仅调用 `com.movn.mcode.v1.MCodeV1App`；旧 `AndCodeApp`、`V1PreviewRoute`、debug 直达 extra、设置页预览入口、旧导航/主题/抽屉/旧页面已删除。共删除 149 个旧 UI/测试文件（101 主源码 + 18 `androidTest` + 30 旧 UI 单测），保留并复用旧底层 Runtime/ViewModel/Repository 业务能力。
+- `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`：**BUILD SUCCESSFUL**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk` `38,907,966` 字节，SHA-256 `7255B4C1F5ED8A863E9C10B7F6B830BDB04BB27AC207B93EAF86F135423B64AC`。
+- `verifyV1ModuleBoundaries`：**23 passed, 0 failed（PASS）**。
+- 模块单测：`core:common` 5、`core:designsystem` 3、`runtime:api` 12、`runtime:orca` 28 全部通过（48 项，0 失败）。
+- 新 app 单测过滤 `com.movn.mcode.v1.*`：**17 项通过，0 失败**（`BotRepositoryTest` 6、`V1ChatModelsTest` 9、`V1RecentSessionsTest` 1、`V1ModuleBoundaryTest` 1）。
+- 仪器测试：`feature:shell:connectedDebugAndroidTest` **13 tests / 0 failed / 0 skipped**；`app:connectedFdroidDebugAndroidTest` **1 test / 0 failed**（`V1ProductSmokeTest`：正式 `MainActivity` 直启新 UI、三 Tab、10 卡均存在且无旧预览/占位文本）。
+
+### 7.2 真实模拟器运行结果（均来自实际 APK 操作与 UI 树/截图/录像）
+
+- 正式 APK 启动即新主页，无旧 UI 或预览横幅；首页 Agent/Model 选择器展示真实 OpenCode/Antigravity/Codex 状态与 OpenCode Go 模型目录；侧边栏展示真实最近会话。
+- Home 真实 Agent 对话：选择 `OpenCode` / `Beam Contributor`，发送 `hello` → 新 Chat 界面真实返回 `Hello! What can I help you with?`（4 秒）。
+- Bots 真实闭环：UI 创建 `ReviewBot`（角色 `Reviewer`）→ 保存落盘 `files/bots/bots.json`；进入 Bot 会话发送 `Reply with exactly BOT_OK` → 真实返回 `BOT_OK`（3 秒，UI 不显示隐藏身份上下文）；Bot 设置保存长期记忆 `Kotlin`（4 条记忆版本）→ 在会话中询问记忆 → 模型回答 `Kotlin`（6 秒）；`am force-stop` 后重启 → Bots 列表仍在，打开 `ReviewBot` 自动恢复上次会话与历史消息。
+- Bot 定时任务后台执行：在 Bot 设置创建单次任务 `bot-task`（`Reply with BOT_TASK_OK`，2026-12-21 09:00，运行时 OpenCode）→ 点击“立即运行”→ 真实 `ScheduleExecutionService` 启动会话并完成（“上次运行：已完成 · 2026-12-20 09:58”）；会话记录新增 `ReviewBot · bot-task`，打开后显示 `Reply with BOT_TASK_OK` 与 `BOT_TASK_OK`；任务一次性执行后自动停用，`已安排` 页显示运行记录。
+- More 10 卡逐项打开实测（截图/UI 树）：项目（3 运行时、2 真实工作区）、文件与交付（真实 `/sdcard/Download` 文件与交付 Tab）、订阅与用量（三账号真实连接状态、额度未拉取时明确刷新提示）、Agent（3 运行时真实状态/能力）、终端（真实 PTY 提示符 `localhost:/sdcard/Download#`）、Git / Worktree（非 Git 仓库真实错误态）、已安排（`bot-task` 与运行记录）、MCP（5 个真实已配置服务器）、环境（Linux 已就绪 OpenCode 1.19.6）、设置（主题/语言/字号/触感/对话偏好真实持久化项）。
+- 测试环境说明：模拟器自带 Gboard 会拦截 `adb shell input text`，自动化期间临时禁用后完成输入；交付前已恢复默认输入法。
+
+### 7.3 未关闭/未验证项
+
+- Orca 仍为独立客户端库（见 §6.4），未接入产品 Runtime/安装器/生命周期；R1 门槛（真实三 Agent E2E、ARM64 真机、生命周期/功耗、资源预算、Relay/AES-GCM/自动重连/二进制订阅等）未通过。
+- 新 UI 未覆盖旧版全部非核心设置/系统入口（OpenCode 提供商登录管理、TTS/语音/唤醒词细项、ADB、Android 控制/浏览器控制/悬浮待办开关、诊断报告、独立 Archive/Inbox/消息全文搜索）；侧边栏暂无重命名/删除/归档等完整会话管理动作；Chat 语音按钮隐藏。
+- 真实运行验证仅在 x86_64 API 37 模拟器完成，未在 ARM64 真机或 Android 8/10/12/14/16 矩阵上执行；旧版完整迁移矩阵仍待逐项重新签核。

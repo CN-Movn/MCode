@@ -106,7 +106,7 @@ internal fun V1BotsScreen(
             MEmptyState(
                 icon = Icons.Rounded.SmartToy,
                 title = stringResource(R.string.v1_bots_empty_title),
-                body = state.previewNotice?.text ?: stringResource(R.string.v1_bots_empty_body),
+                body = stringResource(R.string.v1_bots_empty_body),
                 modifier = Modifier.weight(1f),
                 actionLabel = if (actions.onCreateBot != null) stringResource(R.string.v1_bots_new) else null,
                 onAction = actions.onCreateBot,
@@ -217,15 +217,13 @@ private fun BotRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        if (bot.statusLabel == null) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = stringResource(R.string.v1_settings),
-                tint = colors.textTertiary,
-                modifier = Modifier.size(20.dp).clickable(role = Role.Button, onClick = onSettings),
-            )
-            Spacer(Modifier.width(6.dp))
-        }
+        Icon(
+            imageVector = Icons.Rounded.MoreVert,
+            contentDescription = stringResource(R.string.v1_settings),
+            tint = colors.textTertiary,
+            modifier = Modifier.size(20.dp).clickable(role = Role.Button, onClick = onSettings),
+        )
+        Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,

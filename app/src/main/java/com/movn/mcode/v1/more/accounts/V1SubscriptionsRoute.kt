@@ -434,7 +434,7 @@ private fun V1SubscriptionsScreen(
             if (unusableProfiles.isNotEmpty()) {
                 item(key = "unusable-profiles") {
                     MInlineBanner(
-                        text = "有 ${unusableProfiles.size} 个已保存的远程连接配置不可用，请在连接设置中检查端点。",
+                        text = "有 ${unusableProfiles.size} 个已保存的远程连接配置不可用（端点格式无效或已失效）。",
                         tone = MBannerTone.WARNING,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1471,7 +1471,7 @@ private fun ProviderAccountCard(
                 }
             }
             Text(
-                text = "OpenCode 提供商的登录与密钥管理请在「设置 > 提供商」中完成。",
+                text = "OpenCode 提供商的登录与 API Key 管理尚未接入新版界面；此处显示运行时真实返回的目录与连接状态。",
                 style = MCode.typography.footnote,
                 color = colors.textTertiary,
             )

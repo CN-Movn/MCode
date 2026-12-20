@@ -33,7 +33,13 @@
     <string name="v1_bots_title">My Bots</string>
     <string name="v1_bots_count">%1$d Bots</string>
     <string name="v1_bots_empty_title">Create your first Bot</string>
-    <string name="v1_bots_empty_body">Bot creation, memory, schedules and background notifications arrive in a later milestone. This is the M1 foundation preview.</string>
+    <string name="v1_bots_empty_body">Create a Bot with its own identity, memory, model and scheduled tasks that keeps working for you.</string>
+    <string name="v1_configure_runtime">Configure agent</string>
+    <string name="v1_open_agents">Open Agent management</string>
+    <string name="v1_pick_agent_title">Choose agent runtime</string>
+    <string name="v1_pick_agent_empty">No agent runtime is available yet. Install or connect one from the Agent page.</string>
+    <string name="v1_pick_model_title">Choose model and reasoning</string>
+    <string name="v1_pick_model_empty">The current runtime returned no models. Check sign-in from the Agent page and refresh the catalog.</string>
     <string name="v1_bots_new">Create new Bot</string>
     <string name="v1_more_hint">Long-press to pin</string>
     <string name="v1_more_pin">Pin</string>
@@ -41,7 +47,7 @@
     <string name="v1_more_pinned">Pinned</string>
     <string name="v1_more_search">Search</string>
     <string name="v1_more_voice_search">Voice search</string>
-    <string name="v1_more_coming_later">Coming in a later milestone</string>
+    <string name="v1_more_coming_later">Unavailable</string>
     <string name="v1_search_hint">Search chats, Bots and tools</string>
     <string name="v1_search_back">Back</string>
     <string name="v1_search_clear">Clear</string>
@@ -51,8 +57,6 @@
     <string name="v1_search_section_chats">Chats</string>
     <string name="v1_search_section_bots">Bots</string>
     <string name="v1_search_section_tools">Tools</string>
-    <string name="v1_preview_title">MCode v1.0 · M1 preview</string>
-    <string name="v1_preview_notice_body">Foundation preview: Home sends a new chat to the current runtime. Bots, subscriptions, delivery library and Git arrive in later milestones.</string>
     <string name="v1_card_projects">Projects</string>
     <string name="v1_card_files">Files</string>
     <string name="v1_card_subscriptions">Subscriptions</string>

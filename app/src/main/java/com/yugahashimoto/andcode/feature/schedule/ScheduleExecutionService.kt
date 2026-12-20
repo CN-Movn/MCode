@@ -23,6 +23,7 @@ import com.yugahashimoto.andcode.data.schedule.ScheduleRun
 import com.yugahashimoto.andcode.data.schedule.ScheduleRunStatus
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import kotlinx.coroutines.CancellationException
@@ -197,7 +198,15 @@ class ScheduleExecutionService : Service() {
             cannotStart("Bot 不存在或已被删除", retryable = false)
             return
         }
-        val target = app.runtimeRegistry.target(schedule.runtimeId)
+        // A Bot schedule follows its Bot's current agent: if the user changes the Bot's agent,
+        // the next run resolves the matching runtime target instead of staying on the old one.
+        val botRuntimeId =
+            bot?.agent?.id?.let { agentId ->
+                val candidates = app.runtimeRegistry.targets.value.filter { it.agent?.id == agentId }
+                candidates.firstOrNull { it.state.value is RuntimeState.Connected }?.id
+                    ?: candidates.firstOrNull { it.state.value !is RuntimeState.Unavailable }?.id
+            }
+        val target = app.runtimeRegistry.target(botRuntimeId ?: schedule.runtimeId)
         if (target == null) {
             // Not retryable: the registry builds its targets synchronously when it is constructed,
             // so this is never a runtime that has yet to appear - it is one the schedule points at
@@ -344,6 +353,7 @@ class ScheduleExecutionService : Service() {
                     text = effectivePrompt,
                     providerId = botSelection?.providerId ?: schedule.providerId,
                     modelId = botSelection?.modelId ?: schedule.modelId,
+                    variant = botSelection?.reasoningEffortId,
                     agent = botSelection?.agentId ?: schedule.agentId,
                 ),
             )

@@ -48,6 +48,7 @@ import com.movn.mcode.core.designsystem.component.MComposer
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
+import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.component.MVerticalSpacer
 import com.movn.mcode.core.designsystem.theme.MCode
 import java.util.Calendar
@@ -65,6 +66,8 @@ internal fun V1HomeScreen(
     val home = state.home
     var prompt by rememberSaveable { mutableStateOf("") }
     var projectSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var agentSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var modelSheetOpen by rememberSaveable { mutableStateOf(false) }
     val greeting =
         remember {
             when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -111,17 +114,6 @@ internal fun V1HomeScreen(
             )
         }
 
-        val notice = state.previewNotice
-        if (notice != null) {
-            Spacer(Modifier.height(10.dp))
-            MInlineBanner(
-                title = notice.title,
-                text = notice.text,
-                tone = notice.tone,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,6 +140,8 @@ internal fun V1HomeScreen(
             MInlineBanner(
                 text = home.runtimeNotice,
                 tone = MBannerTone.WARNING,
+                actionLabel = stringResource(R.string.v1_configure_runtime),
+                onAction = actions.onOpenAgents,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             )
         }
@@ -162,14 +156,16 @@ internal fun V1HomeScreen(
                 text = home.agentLabel,
                 contentDescription = stringResource(R.string.v1_chip_agent_desc),
                 available = home.agentAvailable,
-                onClick = null,
+                showChevron = true,
+                onClick = { agentSheetOpen = true },
             )
             HomeChip(
                 icon = null,
                 text = home.modelLabel,
                 contentDescription = stringResource(R.string.v1_chip_model_desc),
                 available = home.agentAvailable,
-                onClick = null,
+                showChevron = true,
+                onClick = { modelSheetOpen = true },
             )
             HomeChip(
                 icon = Icons.Rounded.Folder,
@@ -188,13 +184,13 @@ internal fun V1HomeScreen(
             placeholder = stringResource(R.string.v1_home_composer_placeholder),
             onSend = {
                 val text = prompt.trim()
-                if (text.isNotEmpty()) {
+                if (text.isNotEmpty() && home.agentAvailable) {
                     prompt = ""
                     actions.onSendPrompt(text)
                 }
             },
             onMic = actions.onOpenVoiceInput,
-            canSend = prompt.isNotBlank(),
+            canSend = prompt.isNotBlank() && home.agentAvailable,
             sendContentDescription = stringResource(R.string.v1_home_send),
             micContentDescription = stringResource(R.string.v1_home_mic),
             modifier = Modifier.fillMaxWidth(),
@@ -215,6 +211,166 @@ internal fun V1HomeScreen(
                     projectSheetOpen = false
                 },
             )
+        }
+    }
+
+    if (agentSheetOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { agentSheetOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceRaised,
+        ) {
+            ChoicePickerSheet(
+                title = stringResource(R.string.v1_pick_agent_title),
+                emptyText = stringResource(R.string.v1_pick_agent_empty),
+                onOpenManagement = {
+                    agentSheetOpen = false
+                    actions.onOpenAgents()
+                },
+                options =
+                    home.agentOptions.map { option ->
+                        ChoiceOption(
+                            key = option.runtimeId,
+                            label = option.label,
+                            subtitle = option.subtitle,
+                            selected = option.selected,
+                            enabled = option.enabled,
+                            onSelect = {
+                                actions.onSelectAgent(option)
+                                agentSheetOpen = false
+                            },
+                        )
+                    },
+            )
+        }
+    }
+
+    if (modelSheetOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { modelSheetOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceRaised,
+        ) {
+            ChoicePickerSheet(
+                title = stringResource(R.string.v1_pick_model_title),
+                emptyText = stringResource(R.string.v1_pick_model_empty),
+                onOpenManagement = {
+                    modelSheetOpen = false
+                    actions.onOpenAgents()
+                },
+                options =
+                    home.modelOptions.map { option ->
+                        ChoiceOption(
+                            key = "${option.providerId}/${option.modelId}",
+                            label = option.label,
+                            subtitle = option.subtitle,
+                            selected = option.selected,
+                            enabled = true,
+                            onSelect = {
+                                actions.onSelectModel(option)
+                                modelSheetOpen = false
+                            },
+                        )
+                    },
+            )
+        }
+    }
+}
+
+private data class ChoiceOption(
+    val key: String,
+    val label: String,
+    val subtitle: String?,
+    val selected: Boolean,
+    val enabled: Boolean,
+    val onSelect: () -> Unit,
+)
+
+@Composable
+private fun ChoicePickerSheet(
+    title: String,
+    emptyText: String,
+    onOpenManagement: () -> Unit,
+    options: List<ChoiceOption>,
+) {
+    val colors = MCode.colors
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MCode.spacing.lg)
+                .padding(bottom = 28.dp),
+    ) {
+        Text(
+            text = title,
+            style = MCode.typography.title2,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+        if (options.isEmpty()) {
+            Text(
+                text = emptyText,
+                style = MCode.typography.callout,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+            MPrimaryButton(
+                text = stringResource(R.string.v1_open_agents),
+                onClick = onOpenManagement,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                options.forEach { option ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (option.selected) colors.accentSoft else colors.surfaceRaised,
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .clickable(enabled = option.enabled, onClick = option.onSelect)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MCode.typography.bodyStrong,
+                                color =
+                                    when {
+                                        !option.enabled -> colors.textTertiary
+                                        option.selected -> colors.accent
+                                        else -> colors.textPrimary
+                                    },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!option.subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = option.subtitle,
+                                    style = MCode.typography.caption,
+                                    color = colors.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (option.selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -1049,6 +1049,23 @@ class ChatViewModel(
     private val _sendBehavior = MutableStateFlow(initialSendBehavior)
     val sendBehavior: StateFlow<String> = _sendBehavior.asStateFlow()
 
+    /**
+     * Hidden per-turn context for MCode Bots. The provider is read at send time so edits to a Bot's
+     * instructions or memory take effect on the next prompt without recreating the ViewModel. The
+     * block is prepended only to the runtime prompt; optimistic and reloaded bubbles strip it again.
+     */
+    @Volatile
+    private var botContextProvider: (() -> String?)? = null
+
+    fun setBotContextProvider(provider: (() -> String?)?) {
+        botContextProvider = provider
+    }
+
+    private fun injectBotContext(text: String): String {
+        val context = botContextProvider?.invoke()?.trim().orEmpty()
+        return if (context.isEmpty()) text else "$context\n\n$text"
+    }
+
     private val pullRequestRefs = MutableStateFlow<List<PullRequestRef>>(emptyList())
 
     /**
@@ -2821,11 +2838,11 @@ class ChatViewModel(
         val bubble = optimisticBubble(text, emptyList(), emptyList())
         if (state.isRunning) {
             if (!target.capabilities.supportsSteering) return false
-            submitSteer(target, PromptRequest(text = text), bubble, text, preserveComposer = true)
+            submitSteer(target, PromptRequest(text = injectBotContext(text)), bubble, text, preserveComposer = true)
         } else {
             val prompt =
                 QueuedPrompt(
-                    text = text,
+                    text = injectBotContext(text),
                     attachments = emptyList(),
                     imagePreviews = emptyList(),
                     sessionId = sessionId,
@@ -3278,7 +3295,7 @@ class ChatViewModel(
             val state = _uiState.value
             val request =
                 PromptRequest(
-                    text = prompt.text,
+                    text = injectBotContext(prompt.text),
                     attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
                 )
             submitSteer(target, request, userMessage, normalized)
@@ -3491,7 +3508,10 @@ class ChatViewModel(
         handoffContext: String?,
     ): PromptRequest =
         PromptRequest(
-            text = handoffContext?.let { appendHandoffContext(it, prompt.text) } ?: prompt.text,
+            text =
+                injectBotContext(
+                    handoffContext?.let { appendHandoffContext(it, prompt.text) } ?: prompt.text,
+                ),
             providerId = state.selectedProviderId,
             modelId = state.selectedModelId,
             agent = state.selectedAgentId,
@@ -5131,7 +5151,10 @@ class ChatViewModel(
             // An echo of the sender's prompt arrives with its workspace path notes still in it,
             // and the first prompt after an agent switch also carries the handoff context block;
             // the bubble on screen shows the sender's words only.
-            val visibleIncomingText = stripWorkspaceAttachmentRefs(stripHandoffContext(incomingText)).first
+            val visibleIncomingText =
+                stripWorkspaceAttachmentRefs(
+                    stripHandoffContext(com.movn.mcode.v1.bots.BotPromptBuilder.stripContext(incomingText)),
+                ).first
             val userEchoIndex = state.messages.indexOfLast { it.isUser && it.text == visibleIncomingText }
             if (incomingText.isNotBlank() && userEchoIndex >= 0) {
                 val updated =
@@ -5177,7 +5200,10 @@ class ChatViewModel(
                         if (part !is ChatPart.Text) {
                             part
                         } else {
-                            val (visible, paths) = stripWorkspaceAttachmentRefs(stripHandoffContext(part.text))
+                            val (visible, paths) =
+                                stripWorkspaceAttachmentRefs(
+                                    stripHandoffContext(com.movn.mcode.v1.bots.BotPromptBuilder.stripContext(part.text)),
+                                )
                             referencedPaths = referencedPaths + paths
                             part.copy(text = visible)
                         }

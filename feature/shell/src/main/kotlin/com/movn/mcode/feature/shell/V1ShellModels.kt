@@ -1,7 +1,6 @@
 package com.movn.mcode.feature.shell
 
 import androidx.annotation.StringRes
-import com.movn.mcode.core.designsystem.component.MBannerTone
 
 enum class V1MoreDestination(@StringRes val titleRes: Int) {
     PROJECTS(R.string.v1_card_projects),
@@ -16,15 +15,25 @@ enum class V1MoreDestination(@StringRes val titleRes: Int) {
     SETTINGS(R.string.v1_card_settings),
 }
 
-data class V1PreviewNotice(
-    val title: String,
-    val text: String,
-    val tone: MBannerTone = MBannerTone.INFO,
-)
-
 data class V1ProjectOption(
     val path: String,
     val label: String,
+)
+
+data class V1AgentOption(
+    val runtimeId: String,
+    val label: String,
+    val subtitle: String? = null,
+    val selected: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+data class V1ModelOption(
+    val providerId: String,
+    val modelId: String,
+    val label: String,
+    val subtitle: String? = null,
+    val selected: Boolean = false,
 )
 
 data class V1HomeState(
@@ -37,6 +46,8 @@ data class V1HomeState(
     val runtimeNotice: String? = null,
     val projectOptions: List<V1ProjectOption> = emptyList(),
     val selectedProjectPath: String? = null,
+    val agentOptions: List<V1AgentOption> = emptyList(),
+    val modelOptions: List<V1ModelOption> = emptyList(),
 )
 
 data class V1RecentChat(
@@ -72,7 +83,6 @@ data class V1ShellState(
     val recentChats: List<V1RecentChat> = emptyList(),
     val bots: List<V1BotSummary> = emptyList(),
     val moreCards: List<V1MoreCardState> = V1MoreDestination.entries.map { V1MoreCardState(it) },
-    val previewNotice: V1PreviewNotice? = null,
 )
 
 data class V1ShellActions(
@@ -87,4 +97,7 @@ data class V1ShellActions(
     val onOpenBotSettings: (String) -> Unit = {},
     val onCreateBot: (() -> Unit)? = null,
     val onOpenVoiceInput: (() -> Unit)? = null,
+    val onSelectAgent: (V1AgentOption) -> Unit = {},
+    val onSelectModel: (V1ModelOption) -> Unit = {},
+    val onOpenAgents: () -> Unit = {},
 )

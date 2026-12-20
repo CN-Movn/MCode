@@ -1,6 +1,6 @@
 # 07 · v1.0 开发计划、里程碑与任务清单
 
-> 当前状态：**M0 已完成；M1（基础与 R1 门槛）进行中（迭代 1）**。已完成新模块骨架与边界守护、Runtime 端口/网关/生命周期策略核心、DesignSystem 基础组件与三 Tab 预览壳层，并在 `Pixel_8_API37` 模拟器上通过 13 项 Shell Compose 仪器测试；Orca Kotlin 直连客户端通过 28 项 JVM 单测、4 项真实 libsodium 仪器测试与真实 Orca Server loopback RPC 联调（手动重连/白名单/日志脱敏，仅 direct/pairing token/E2EE v2）。**R1 未通过**：真实三 Agent E2E、ARM64 真机、生命周期/功耗、客户端 Relay/AES-GCM/自动重连/二进制订阅等仍待完成。  
+> 当前状态：**M0 已完成；M1 迭代 1 已完成，迭代 2（正式产品重构：MCodeV1App/新 Chat/真实 Bots/More 10 卡）进行中**。正式 `MainActivity` 已直接运行新 `MCodeV1App`，旧 `AndCodeApp`/预览路由/旧 UI 与旧 UI 测试共 149 个文件已删除；Bots 持久化、记忆版本/注入、独立会话、定时任务后台执行已通过真实模拟器闭环验证（`09`、`08` §7）；Orca Kotlin 直连客户端仍为独立库，**R1 未通过**（真实三 Agent E2E、ARM64 真机、生命周期/功耗、Relay/AES-GCM/自动重连/二进制订阅等未完成）。  
 > 计划原则：分阶段、可回滚、每阶段产物可运行；UI 2.0、Runtime、Bots、订阅中心四条工作流在接口冻结后并行，但不跳过 R1 门槛。  
 > 版本节奏：在 `develop/v1.0` 分支小步提交；发布前版本升至 `1.0.0`（`versionCode` 单调递增），`v0.1.6` 保留为稳定回退 tag。
 
@@ -9,10 +9,10 @@
 | 里程碑 | 目标 | 关键产出 | 退出条件 | 状态 |
 | --- | --- | --- | --- | --- |
 | **M0 审查与设计** | 看清现状与可行性，确定路线 | 本目录 8 份文档 + 5 份 ADR；R0 服务端级 PRoot 实测；基线构建记录 | 用户确认路线与设计选项（2026-12-20 已完成） | **已完成** |
-| **M1 基础与 R1 门槛** | 冻结接口、搭好设计系统基础；完成 Orca 真实门槛验证；决定 Runtime 默认策略 | `:core:model`/`:runtime:api`/`:core:designsystem` 骨架；Kotlin Orca 客户端最小验证；R1 报告与数据（真机/真实 Agent/内存/启动/功耗）；ADR-0002 状态更新 | R1 G1–G5 全部有数据与结论；若不通过则记录并切换原生优先 | **进行中（迭代 1：模块/端口/设计系统/预览壳层/13 项仪器测试已落地；Orca 客户端 28 单测 + 4 真机 libsodium + live loopback RPC 通过；真实 Agent 与 ARM64 门槛待完成，R1 未通过）** |
-| **M2 App Core 与数据迁移** | 领域端口落地、Room/加密边界、迁移器；账号中心后端与 UI；Bots 数据/记忆/调度核心 | 迁移 schema/导入器/回滚；AccountCenterPort 三平台真实数据；Bot 领域 + 记忆版本 + 统一 Schedule v2 核心 + 单元测试 | 旧数据升级/降级仪器测试通过；账号中心真实接口契约测试；Bots/调度领域测试 | 待开始 |
-| **M3 UI 2.0 壳与主页** | 设计系统组件库、三 Tab Shell、侧边栏、主页、订阅页首版、更多页入口；聊天迁移 | `core:designsystem` 组件；`feature:shell`/`chat`/`accounts`/`more`/`bots` UI；抽屉旧功能全部可达；浅/深色/大字号/无障碍测试 | 主页→流式→审批→交付→停止→恢复 E2E；抽屉项目筛选/置顶/手动排序/拖拽回归；无功能缺失 | 待开始 |
-| **M4 Bots 完整化与工具中心** | Bots 全能力上线；逐项迁移更多页目的地；Worktree/多 Agent 并行（依路线能力）；交付库 | Bot CRUD/会话/记忆/定时/后台/通知；项目/文件/Agent/Git/终端/MCP/环境/设置新入口；WorktreePort/并行任务（如范围确认） | 迁移矩阵所有“现有能力”为通过；Bots 全流程真机/后台测试；Worktree/并行按路线验收 | 待开始 |
+| **M1 基础与 R1 门槛** | 冻结接口、搭好设计系统基础；完成 Orca 真实门槛验证；决定 Runtime 默认策略 | `:core:model`/`:runtime:api`/`:core:designsystem` 骨架；Kotlin Orca 客户端最小验证；R1 报告与数据（真机/真实 Agent/内存/启动/功耗）；ADR-0002 状态更新 | R1 G1–G5 全部有数据与结论；若不通过则记录并切换原生优先 | **进行中（迭代 1 完成；迭代 2 已落地正式新 UI/真实 Bots/More 10 目的地并实测；Orca 28 单测 + 4 真机 libsodium + live loopback 通过；真实三 Agent E2E 与 ARM64 门槛待完成，R1 未通过）** |
+| **M2 App Core 与数据迁移** | 领域端口落地、Room/加密边界、迁移器；账号中心后端与 UI；Bots 数据/记忆/调度核心 | 迁移 schema/导入器/回滚；AccountCenterPort 三平台真实数据；Bot 领域 + 记忆版本 + 统一 Schedule v2 核心 + 单元测试 | 旧数据升级/降级仪器测试通过；账号中心真实接口契约测试；Bots/调度领域测试 | **部分提前落地（迭代 2：Bot JSON 持久化/记忆版本/真实会话关联/统一 Schedule `botId` 后台执行；Room 与旧数据迁移器尚未开始）** |
+| **M3 UI 2.0 壳与主页** | 设计系统组件库、三 Tab Shell、侧边栏、主页、订阅页首版、更多页入口；聊天迁移 | `core:designsystem` 组件；`feature:shell`/`chat`/`accounts`/`more`/`bots` UI；抽屉旧功能全部可达；浅/深色/大字号/无障碍测试 | 主页→流式→审批→交付→停止→恢复 E2E；抽屉项目筛选/置顶/手动排序/拖拽回归；无功能缺失 | **进行中（迭代 2：正式 `MCodeV1App` 根、新 Chat、Home/三 Tab/侧边栏/搜索、More 10 个新页已落地并删除旧 UI；剩余：侧边栏完整管理动作/无障碍与全量回归）** |
+| **M4 Bots 完整化与工具中心** | Bots 全能力上线；逐项迁移更多页目的地；Worktree/多 Agent 并行（依路线能力）；交付库 | Bot CRUD/会话/记忆/定时/后台/通知；项目/文件/Agent/Git/终端/MCP/环境/设置新入口；WorktreePort/并行任务（如范围确认） | 迁移矩阵所有“现有能力”为通过；Bots 全流程真机/后台测试；Worktree/并行按路线验收 | **进行中（迭代 2 提前落地 Bots 核心、项目/文件/订阅/Agent/终端/Git/MCP/环境/设置新页面；旧非核心设置项、后台通知真机矩阵与完整迁移验收待完成）** |
 | **M5 回归、性能、发布** | 全量回归、迁移验证、性能与功耗、发布 1.0.0 | 真机矩阵报告、性能基准、F-Droid/Play/GitHub 构建、许可证/隐私/文档更新、Release Notes 与 APK | 发布检查表全部通过；无 P0/P1 缺陷；用户验收 | 待开始 |
 
 > 时间估算不在本轮承诺；路线已确认，待 M1 启动后结合可用人力与 R1 实测速度在任务看板细化。
@@ -109,9 +109,10 @@ R1 仅在 **ADR-0002 门控 Orca 优先路线** 被批准后执行；目标是�
 - [~] T-1003 `RuntimeLifecycleCoordinator` + 租约/FGS/WakeLock 重构方案落地；现有 OpenCode/Codex/Antigravity 行为不退化。**已完成**：纯 Kotlin 协调器（活跃租约/前台服务与 WakeLock 需求、后台空闲宽限期、重复释放幂等）及单元测试；**待完成**：接入现有 `RuntimeWorkTracker`/`LocalRuntimeService`/`CodexKeepAliveService`/`ScheduleExecutionService` 的 Android 适配与回归。
 - [~] T-1004 建立 Linux CI（或等价干净 POSIX 环境）测试基线，记录 v0.1.6 的单元/仪器测试真实结果，修复/隔离宿主相关基线差异并记录原因。**已完成**：新模块单测、边界测试、`Pixel_8_API37` 上 13 项 Shell 仪器测试通过；修复 API 37 下 Espresso 3.6.1 `InputManager.getInstance` 反射崩溃（测试依赖升到 runner 1.7.0 / espresso 3.7.0 / ext:junit 1.3.0）。**待完成**：旧 78 个 Windows 单测失败的 Linux CI 洁净基线归因与归档。
 - [x] T-1005 设计系统基础 Token/主题/核心组件 + 预览/测试骨架（B-01/B-02 起步）。已完成 `:core:designsystem` 颜色/字阶/间距/圆角/动效 Token、浅深主题、旧主题映射、悬浮圆钮/胶囊按钮/卡片/底部导航/Composer/搜索/头像/空错态/进度/活动行等组件；`V1ShellScreen` 三 Tab、侧边栏、搜索覆盖层、主页面/更多 10 卡长按置顶/项目选择弹层/Bots 空态已接入 debug 预览入口；`Pixel_8_API37` 13 项 Compose 仪器测试通过。
-- [~] T-1006 按确认路线执行 R1：ARM64 真机/模拟器、真实三 Agent、Kotlin RPC 客户端、内存/启动/生命周期/外联/许可证；产出 R1 报告与原始数据。**已完成**：R0 启动/PTY、空闲 RSS 575,648 KB 与 PSS 采样（Orca 进程组约 525 MB）；Kotlin 直连客户端（`runtime/orca`）28 项 JVM 单测、4 项真实 libsodium 仪器测试、真实 Orca Server loopback RPC 联调（E2EE v2/白名单/订阅/手动重连/日志脱敏，见 08 §6.4）。**待完成**：真实三 Agent E2E（G3）、ARM64 真机与安装/更新/回滚（G1/G2）、生命周期/后台/功耗/外联/许可证（G2/G5）、R1-E 剩余项（Relay、AES-256-GCM、自动重连与订阅重放、二进制订阅、设备密钥认证/真实网络）；R1 尚未通过。
+- [~] T-1006 按确认路线执行 R1：ARM64 真机/模拟器、真实三 Agent、Kotlin RPC 客户端、内存/启动/生命周期/外联/许可证；产出 R1 报告与原始数据。**已完成**：R0 启动/PTY、空闲 RSS 575,648 KB 与 PSS 采样（Orca 进程组约 525 MB）；Kotlin 直连客户端（`runtime/orca`）28 项 JVM 单测、4 项真实 libsodium 仪器测试、真实 Orca Server loopback RPC 联调（E2EE v2/白名单/订阅/手动重连/日志脱敏，见 08 §6.4）；迭代 2 在正式新 UI 上完成真实 OpenCode 对话与 Bots 持久化/记忆/定时任务闭环（09、08 §7）。**待完成**：真实三 Agent E2E（G3）、ARM64 真机与安装/更新/回滚（G1/G2）、生命周期/后台/功耗/外联/许可证（G2/G5）、R1-E 剩余项（Relay、AES-256-GCM、自动重连与订阅重放、二进制订阅、设备密钥认证/真实网络）；R1 尚未通过。
 - [ ] T-1007 更新 ADR-0002 状态与默认 Runtime 策略；冻结 Orca 版本/协议金样/方法白名单（若通过）。待 R1 结论。
 - [ ] T-1008 旧数据清单与迁移设计评审（字段级映射、ID 规则、备份/回滚测试计划）。
+- [x] T-1009 推翻旧 UI/预览壳层，落地正式 `MCodeV1App`（新 Chat、真实 Bots：持久化/记忆/独立会话/统一调度后台执行、More 10 个真实页面），删除旧 UI 与旧 UI 测试，并在 `Pixel_8_API37` 完成真实运行验证（09、08 §7、证据目录 `v1-evidence-20261220`）。剩余旧非核心设置入口、侧边栏管理动作与迁移矩阵签核在后续任务继续。
 
 ### M2 · App Core 与数据迁移
 

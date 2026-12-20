@@ -84,6 +84,7 @@ fun V1ShellScreen(
     state: V1ShellState,
     actions: V1ShellActions,
     modifier: Modifier = Modifier,
+    openDrawerRequest: Int = 0,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
@@ -100,6 +101,16 @@ fun V1ShellScreen(
             MBottomNavItem("bots", stringResource(R.string.v1_tab_bots), Icons.Rounded.SmartToy),
             MBottomNavItem("more", stringResource(R.string.v1_tab_more), Icons.Rounded.GridView),
         )
+
+    // External destinations (e.g. Chat's menu button) can ask the shell to reveal the global sidebar
+    // once per request; remember the consumed token so returning from another screen does not reopen it.
+    var handledDrawerRequest by rememberSaveable { mutableIntStateOf(openDrawerRequest) }
+    androidx.compose.runtime.LaunchedEffect(openDrawerRequest) {
+        if (openDrawerRequest > handledDrawerRequest) {
+            handledDrawerRequest = openDrawerRequest
+            drawerOpen = true
+        }
+    }
 
     fun openSearch() {
         drawerOpen = false
