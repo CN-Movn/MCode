@@ -1,0 +1,156 @@
+package com.movn.mcode.v1.bots.group
+
+import com.movn.mcode.core.model.BotGroup
+import com.movn.mcode.core.model.BotGroupMemberSession
+import com.movn.mcode.core.model.BotGroupMessage
+import com.movn.mcode.core.model.BotGroupOrchestration
+import com.movn.mcode.v1.bots.BotRepository
+import com.yugahashimoto.andcode.AndCodeApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * Root-facing facade for multi-Bot group chats.
+ *
+ * Owns the [BotGroupRepository], [BotGroupOrchestrator] and optional Bot-membership observer.
+ * When constructed with `observeBotDeletions = true` (default), deleting a Bot from [BotRepository]
+ * automatically removes it from every group (dropping groups left with fewer than two members).
+ *
+ * Root wiring is documented in `ROOT_WIRING.md` next to this file. UI entry points are
+ * [com.movn.mcode.v1.bots.group.ui.V1BotGroupEditorRoute],
+ * [com.movn.mcode.v1.bots.group.ui.V1BotGroupChatRoute] and
+ * [com.movn.mcode.v1.bots.group.ui.rememberBotGroupService].
+ */
+class BotGroupService(
+    val repository: BotGroupRepository,
+    val orchestrator: BotGroupOrchestrator,
+    private val bots: BotRepository,
+    private val scope: CoroutineScope,
+    observeBotDeletions: Boolean = true,
+) {
+    val groups: StateFlow<List<BotGroup>> = repository.groups
+    val messages: StateFlow<Map<String, List<BotGroupMessage>>> = repository.messages
+    val loadError: StateFlow<String?> = repository.loadError
+    val runStates: StateFlow<Map<String, BotGroupRunState>> = orchestrator.runStates
+
+    private val membershipJob: Job? =
+        if (observeBotDeletions) {
+            scope.launch {
+                bots.bots
+                    .map { list -> list.mapTo(mutableSetOf()) { it.id } }
+                    .distinctUntilChanged()
+                    .collect { ids ->
+                        runCatching { repository.syncWithBots(ids) }
+                    }
+            }
+        } else {
+            null
+        }
+
+    fun group(groupId: String): BotGroup? = repository.group(groupId)
+
+    fun messagesFor(groupId: String): List<BotGroupMessage> = repository.messagesFor(groupId)
+
+    fun runState(groupId: String): BotGroupRunState? = runStates.value[groupId]
+
+    fun memberSession(groupId: String, botId: String): BotGroupMemberSession? =
+        repository.memberSession(groupId, botId)
+
+    fun createGroup(
+        name: String,
+        memberBotIds: List<String>,
+        orchestration: BotGroupOrchestration = BotGroupOrchestration(),
+    ): BotGroup = repository.createGroup(name, memberBotIds, orchestration)
+
+    fun updateGroup(
+        groupId: String,
+        name: String,
+        memberBotIds: List<String>,
+        orchestration: BotGroupOrchestration,
+    ): BotGroup? = repository.updateGroup(groupId, name, memberBotIds, orchestration)
+
+    fun renameGroup(groupId: String, name: String): BotGroup? = repository.renameGroup(groupId, name)
+
+    fun updateMembers(groupId: String, memberBotIds: List<String>): BotGroup? =
+        repository.updateMembers(groupId, memberBotIds)
+
+    fun updateOrchestration(groupId: String, orchestration: BotGroupOrchestration): BotGroup? =
+        repository.updateOrchestration(groupId, orchestration)
+
+    fun deleteGroup(groupId: String): Boolean = repository.deleteGroup(groupId)
+
+    fun sendUserMessage(
+        groupId: String,
+        text: String,
+        broadcast: Boolean = false,
+        targetBotIds: List<String>? = null,
+    ): BotGroupSendResult = orchestrator.sendUserMessage(groupId, text, broadcast, targetBotIds)
+
+    suspend fun awaitGroupIdle(
+        groupId: String,
+        taskId: String? = null,
+        timeoutMillis: Long = BotGroupOrchestrator.DEFAULT_AWAIT_TIMEOUT_MS,
+    ): BotGroupRunState? = orchestrator.awaitGroupIdle(groupId, taskId, timeoutMillis)
+
+    fun cancelGroupRun(groupId: String): Boolean = orchestrator.cancelGroupRun(groupId)
+
+    fun retryMessage(groupId: String, messageId: String): Boolean =
+        orchestrator.retryMessage(groupId, messageId)
+
+    /** Reloads groups/messages from disk (for recovery after an external/corrupt store event). */
+    fun reloadFromDisk() {
+        repository.reloadFromDisk()
+    }
+
+    /** Removes memberships for Bots that no longer exist and drops groups below two members. */
+    fun syncMembershipWithBots() {
+        runCatching {
+            val ids = bots.bots.value.mapTo(mutableSetOf()) { it.id }
+            repository.syncWithBots(ids)
+        }
+    }
+
+    /** Stops this service's Bot-membership observer; the caller owns [scope] cancellation. */
+    fun close() {
+        membershipJob?.cancel()
+    }
+
+    companion object {
+        /**
+         * Builds a production service wired to the app's real runtime registry, activity event
+         * stream, auto-accept preference and Bot repository.
+         *
+         * The caller (root) owns [scope]; use a long-lived app scope (`SupervisorJob() +
+         * Dispatchers.Default`) so runs survive screen navigation.
+         */
+        fun createProduction(
+            app: AndCodeApplication,
+            scope: CoroutineScope,
+            repository: BotGroupRepository = BotGroupRepository(app, app.bots),
+            executor: BotGroupTurnExecutor =
+                RuntimeBotGroupTurnExecutor(
+                    runtimeRegistry = app.runtimeRegistry,
+                    activityRepository = app.activityRepository,
+                    shouldAutoAccept = { app.preferences.state.value.autoAcceptPermissions },
+                ),
+        ): BotGroupService {
+            val orchestrator =
+                BotGroupOrchestrator(
+                    repository = repository,
+                    bots = app.bots,
+                    executor = executor,
+                    scope = scope,
+                )
+            return BotGroupService(
+                repository = repository,
+                orchestrator = orchestrator,
+                bots = app.bots,
+                scope = scope,
+            )
+        }
+    }
+}

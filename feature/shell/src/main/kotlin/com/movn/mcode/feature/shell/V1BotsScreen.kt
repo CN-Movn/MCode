@@ -2,6 +2,7 @@ package com.movn.mcode.feature.shell
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,14 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
@@ -30,9 +30,15 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,8 +53,14 @@ import com.movn.mcode.core.designsystem.component.MCard
 import com.movn.mcode.core.designsystem.component.MDivider
 import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
+import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
 
+/**
+ * Bots tab: one top-right "+" opens the only creation entry (Create Bot / Create group chat).
+ * Existing Bot rows keep their open/settings behavior; multi-Bot groups are listed in their own
+ * section below the Bots card. There is no duplicate create row or empty-state action button.
+ */
 @Composable
 internal fun V1BotsScreen(
     state: V1ShellState,
@@ -59,6 +71,10 @@ internal fun V1BotsScreen(
 ) {
     val colors = MCode.colors
     val bots = state.bots
+    val groups = state.botGroups
+    var plusMenuOpen by remember { mutableStateOf(false) }
+    val hasCreateAction = actions.onCreateBot != null || actions.onCreateBotGroup != null
+
     Column(
         modifier =
             modifier
@@ -76,12 +92,66 @@ internal fun V1BotsScreen(
                 onClick = onOpenDrawer,
             )
             Spacer(Modifier.weight(1f))
-            if (actions.onCreateBot != null) {
-                MFloatingIconButton(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.v1_bots_new),
-                    onClick = actions.onCreateBot,
-                )
+            if (hasCreateAction) {
+                Box {
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.v1_bots_add_cd),
+                        onClick = { plusMenuOpen = true },
+                    )
+                    DropdownMenu(
+                        expanded = plusMenuOpen,
+                        onDismissRequest = { plusMenuOpen = false },
+                        containerColor = colors.surfaceRaised,
+                    ) {
+                        actions.onCreateBot?.let { createBot ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.v1_bots_menu_create_bot),
+                                        style = MCode.typography.body,
+                                        color = colors.textPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SmartToy,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                onClick = {
+                                    plusMenuOpen = false
+                                    createBot()
+                                },
+                            )
+                        }
+                        actions.onCreateBotGroup?.let { createGroup ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.v1_bots_menu_create_group),
+                                        style = MCode.typography.body,
+                                        color = colors.textPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Groups,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                onClick = {
+                                    plusMenuOpen = false
+                                    createGroup()
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
         Row(
@@ -102,51 +172,60 @@ internal fun V1BotsScreen(
                 )
             }
         }
-        if (bots.isEmpty()) {
+        if (bots.isEmpty() && groups.isEmpty()) {
             MEmptyState(
                 icon = Icons.Rounded.SmartToy,
-                title = stringResource(R.string.v1_bots_empty_title),
-                body = stringResource(R.string.v1_bots_empty_body),
+                title = stringResource(R.string.v1_bots_empty_title_plus),
+                body = stringResource(R.string.v1_bots_empty_body_plus),
                 modifier = Modifier.weight(1f),
-                actionLabel = if (actions.onCreateBot != null) stringResource(R.string.v1_bots_new) else null,
-                onAction = actions.onCreateBot,
-                actionIcon = if (actions.onCreateBot != null) Icons.Rounded.Add else null,
             )
         } else {
-            val ordered = bots.sortedByDescending { it.pinned }
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "bots-card") {
-                    MCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        Column {
-                            ordered.forEachIndexed { index, bot ->
-                                BotRow(
-                                    bot = bot,
-                                    onClick = { actions.onOpenBot(bot.id) },
-                                    onSettings = { actions.onOpenBotSettings(bot.id) },
-                                )
-                                if (index != ordered.lastIndex) MDivider()
+                if (bots.isNotEmpty()) {
+                    item(key = "bots-card") {
+                        val ordered = bots.sortedByDescending { it.pinned }
+                        MCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            Column {
+                                ordered.forEachIndexed { index, bot ->
+                                    BotRow(
+                                        bot = bot,
+                                        onClick = { actions.onOpenBot(bot.id) },
+                                        onSettings = { actions.onOpenBotSettings(bot.id) },
+                                    )
+                                    if (index != ordered.lastIndex) MDivider()
+                                }
                             }
-                            if (actions.onCreateBot != null) {
-                                MDivider()
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable(role = Role.Button, onClick = actions.onCreateBot)
-                                            .padding(vertical = 16.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.v1_bots_new), style = MCode.typography.subhead, color = colors.accent)
+                        }
+                    }
+                }
+                if (groups.isNotEmpty()) {
+                    item(key = "groups-header") {
+                        Text(
+                            text = stringResource(R.string.v1_bots_groups_section),
+                            style = MCode.typography.subhead,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
+                    item(key = "groups-card") {
+                        MCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            Column {
+                                groups.forEachIndexed { index, group ->
+                                    BotGroupRow(
+                                        group = group,
+                                        onClick = { actions.onOpenBotGroup(group.id) },
+                                    )
+                                    if (index != groups.lastIndex) MDivider()
                                 }
                             }
                         }
@@ -223,6 +302,64 @@ private fun BotRow(
             tint = colors.textTertiary,
             modifier = Modifier.size(20.dp).clickable(role = Role.Button, onClick = onSettings),
         )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun BotGroupRow(
+    group: V1BotGroupSummary,
+    onClick: () -> Unit,
+) {
+    val colors = MCode.colors
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MIconTile(
+            icon = Icons.Rounded.Groups,
+            tint = colors.accent,
+            contentDescription = stringResource(R.string.v1_bots_group_avatar_cd),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = group.name,
+                style = MCode.typography.title3,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle =
+                group.subtitle.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.v1_bots_group_members, group.memberCount)
+            Text(
+                text = subtitle,
+                style = MCode.typography.footnote,
+                color = colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (!group.statusLabel.isNullOrBlank()) {
+                Text(
+                    text = group.statusLabel,
+                    style = MCode.typography.caption,
+                    color = colors.textTertiary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = Icons.Rounded.ChevronRight,

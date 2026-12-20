@@ -127,6 +127,20 @@ data class V1BotSummary(
     val statusLabel: String? = null,
 )
 
+/**
+ * One multi-Bot group chat row on the Bots tab.
+ *
+ * Root wiring: map `BotGroupService.groups` into this list, using `memberCount =
+ * group.memberBotIds.size` and any member/running summary in [subtitle].
+ */
+data class V1BotGroupSummary(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val memberCount: Int = 0,
+    val statusLabel: String? = null,
+)
+
 data class V1MoreCardState(
     val destination: V1MoreDestination,
     val summary: String? = null,
@@ -134,10 +148,22 @@ data class V1MoreCardState(
     val enabled: Boolean = true,
 )
 
+/**
+ * Root wiring for the Bots tab:
+ * - `state.botGroups` ← map `BotGroupService.groups` to [V1BotGroupSummary] (member count/subtitle).
+ * - `actions.onCreateBotGroup` → navigate to `v1/bots/group/edit` (create mode).
+ * - `actions.onCreateBot` → existing `v1/bots/edit` create route.
+ * - `actions.onOpenBotGroup` → navigate to `v1/bots/group/chat?groupId=...`.
+ *
+ * The single top-right "+" button opens a menu containing exactly the two create actions the
+ * root provides. See `v1/bots/group/ROOT_WIRING.md` for the complete snippet.
+ */
 data class V1ShellState(
     val home: V1HomeState,
     val recentChats: List<V1RecentChat> = emptyList(),
     val bots: List<V1BotSummary> = emptyList(),
+    /** Multi-Bot group chats shown under the Bots tab; root maps `BotGroupService.groups`. */
+    val botGroups: List<V1BotGroupSummary> = emptyList(),
     val moreCards: List<V1MoreCardState> = V1MoreDestination.entries.map { V1MoreCardState(it) },
     /** Initial/root-owned sidebar project filter (workspace path); null shows all projects. */
     val selectedProjectFilter: String? = null,
@@ -159,6 +185,11 @@ data class V1ShellActions(
     val onOpenSettings: () -> Unit,
     val onOpenBot: (String) -> Unit = {},
     val onOpenBotSettings: (String) -> Unit = {},
+    /** "Open group chat" row tap on the Bots tab. Root: `navController.navigate("v1/bots/group/chat/{groupId}")`. */
+    val onOpenBotGroup: (String) -> Unit = {},
+    /** "Create group chat" item in the single top-right "+" menu. Null hides that menu item. */
+    val onCreateBotGroup: (() -> Unit)? = null,
+    /** Existing "Create Bot" item in the same "+" menu. Null hides that menu item. */
     val onCreateBot: (() -> Unit)? = null,
     val onOpenVoiceInput: (() -> Unit)? = null,
     val onSelectAgent: (V1AgentOption) -> Unit = {},

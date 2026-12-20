@@ -206,20 +206,33 @@ class V1ShellScreenTest {
 
     @Test
     fun botsTabShowsEmptyStateAndCreateBotAction() {
-        val actions = RecordingActions(withCreateBot = true)
+        val actions = RecordingActions(withCreateBot = true, withCreateGroup = true)
         setShellContent({ baseState() }, actions.shellActions)
         composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertExists()
-        composeRule.onNodeWithText(string(R.string.v1_bots_empty_title)).assertExists()
-        composeRule.onNodeWithText(string(R.string.v1_bots_empty_body)).assertExists()
-        composeRule.onNodeWithContentDescription(string(R.string.v1_bots_new)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_empty_title_plus)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_empty_body_plus)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_bots_add_cd)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_new)).assertDoesNotExist()
 
-        composeRule.onNodeWithText(string(R.string.v1_bots_new)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_bots_add_cd)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_bots_menu_create_bot)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_menu_create_group)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_menu_create_bot)).performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(1, actions.createBotCalls)
+        }
+
+        composeRule.onNodeWithContentDescription(string(R.string.v1_bots_add_cd)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_bots_menu_create_group)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(1, actions.createGroupCalls)
         }
     }
 
@@ -644,6 +657,7 @@ class V1ShellScreenTest {
 
     private class RecordingActions(
         withCreateBot: Boolean = false,
+        withCreateGroup: Boolean = false,
     ) {
         val newChatCalls = mutableListOf<Unit>()
         val sentPrompts = mutableListOf<String>()
@@ -654,7 +668,9 @@ class V1ShellScreenTest {
         var openSettingsCalls = 0
         val openedBots = mutableListOf<String>()
         val openedBotSettings = mutableListOf<String>()
+        val openedGroups = mutableListOf<String>()
         var createBotCalls = 0
+        var createGroupCalls = 0
 
         val shellActions =
             V1ShellActions(
@@ -667,7 +683,9 @@ class V1ShellScreenTest {
                 onOpenSettings = { openSettingsCalls++ },
                 onOpenBot = { openedBots += it },
                 onOpenBotSettings = { openedBotSettings += it },
+                onOpenBotGroup = { openedGroups += it },
                 onCreateBot = if (withCreateBot) ({ createBotCalls++ }) else null,
+                onCreateBotGroup = if (withCreateGroup) ({ createGroupCalls++ }) else null,
             )
     }
 
@@ -705,12 +723,14 @@ class V1ShellScreenTest {
         fun baseState(
             recentChats: List<V1RecentChat> = emptyList(),
             bots: List<V1BotSummary> = emptyList(),
+            botGroups: List<V1BotGroupSummary> = emptyList(),
             moreCards: List<V1MoreCardState> = V1MoreDestination.entries.map { V1MoreCardState(it) },
         ) =
             V1ShellState(
                 home = testHome(),
                 recentChats = recentChats,
                 bots = bots,
+                botGroups = botGroups,
                 moreCards = moreCards,
             )
     }
