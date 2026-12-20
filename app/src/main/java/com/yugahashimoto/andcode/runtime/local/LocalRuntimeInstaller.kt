@@ -682,10 +682,18 @@ class LocalRuntimeInstaller(
         ).forEach {
                 (assetName, scriptName) ->
             val scriptFile = File(binDir, scriptName)
-            context.assets.open("scripts/$assetName").use { input ->
-                scriptFile.outputStream().use { output -> input.copyTo(output) }
+            // An agent can already be starting its MCP servers during app startup.
+            // Publish a complete executable in one rename, never truncate a live script.
+            val temp = File.createTempFile(".guest-", ".tmp", binDir)
+            try {
+                context.assets.open("scripts/$assetName").use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                check(temp.setExecutable(true, false)) { "Cannot make $scriptName executable" }
+                Os.rename(temp.absolutePath, scriptFile.absolutePath)
+            } finally {
+                temp.delete()
             }
-            scriptFile.setExecutable(true, false)
         }
     }
 

@@ -40,8 +40,8 @@ class WordDeliveryTest(unittest.TestCase):
         (self.bridge / "responses" / request.name).write_text('{"ok":true,"data":"saved"}')
 
     def test_word_delivery_preserves_text_and_existing_files(self):
-        args = {"filename": "自我介绍", "text": "自我介绍\n中文 <A> & B"}
-        params = {"name": "create_word", "arguments": args}
+        args = {"filename": "自我介绍.docx", "text": "自我介绍\n中文 <A> & B"}
+        params = {"name": "create_file", "arguments": args}
         request = json.dumps({"jsonrpc": "2.0", "method": "tools/call", "id": 1, "params": params})
         output = io.StringIO()
         with patch("time.sleep", self.respond), patch("sys.stdin", io.StringIO((request + "\n") * 2)), patch("sys.stdout", output):
@@ -49,9 +49,61 @@ class WordDeliveryTest(unittest.TestCase):
         self.assertEqual(output.getvalue().count("saved"), 2)
         self.assertEqual(len(list(self.root.glob("*.docx"))), 2)
 
+    def test_probe_checks_guest_without_presenting(self):
+        output = io.StringIO()
+        with patch("sys.argv", ["server", "--check"]), patch("sys.stdout", output):
+            self.main()
+        tools = json.loads(output.getvalue())["result"]["tools"]
+        self.assertEqual([t["name"] for t in tools], ["present", "create_file"])
+        self.assertFalse((self.bridge / "pending").exists())
+        self.assertEqual(list(self.root.glob("*.xlsx")), [])
+
+    def test_table_and_csv(self):
+        create = self.main.__globals__["create_file"]
+        rows = [["标题", "数值"], ["=1+2", 3.5]]
+        create({"filename": "test.xlsx", "rows": rows})
+        with ZipFile(self.root / "test.xlsx") as archive:
+            for part in archive.namelist():
+                ET.fromstring(archive.read(part))
+            sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            self.assertEqual("".join(sheet.itertext()), "标题数值=1+23.5")
+            self.assertFalse(sheet.findall(".//{*}f"))
+        create({"filename": "test.csv", "rows": rows})
+        self.assertIn("标题,数值", (self.root / "test.csv").read_text("utf-8-sig"))
+
+    def test_generic_content_and_archives(self):
+        create = self.main.__globals__["create_file"]
+        create({"filename": "report.md", "text": "内容"})
+        self.assertEqual((self.root / "report.md").read_text("utf8"), "内容")
+        create({"filename": "file.bin", "base64": "AAEC"})
+        self.assertEqual((self.root / "file.bin").read_bytes(), bytes(range(3)))
+        create({"filename": "test.zip", "entries": [{"path": "dir/file.txt", "text": "OK"}]})
+        with ZipFile(self.root / "test.zip") as archive:
+            self.assertEqual(archive.read("dir/file.txt"), b"OK")
+        for args in (
+            {"filename": "bad.zip", "entries": [{"path": "../file", "text": "X"}]},
+            {"filename": "bad.xlsx", "text": "fake"},
+            {"filename": "bad.pdf", "base64": "AAEC"},
+            {"filename": "bad.bin", "base64": "!!"},
+        ):
+            with self.assertRaises(ValueError):
+                create(args)
+        self.assertFalse(list(self.root.glob("bad.*")))
+
+    def test_failed_delivery_returns_saved_path(self):
+        params = {"name": "create_file", "arguments": {"filename": "retry.txt", "text": "OK"}}
+        request = json.dumps({"method": "tools/call", "id": 2, "params": params})
+        output = io.StringIO()
+        with patch.dict(self.main.__globals__, RESPONSE_TIMEOUT_S=0), patch("sys.stdin", io.StringIO(request)), patch("sys.stdout", output):
+            self.main()
+        result = json.loads(output.getvalue())["result"]
+        self.assertTrue(result["isError"])
+        self.assertIn(str(self.root / "retry.txt"), result["content"][0]["text"])
+        self.assertEqual((self.root / "retry.txt").read_text("utf8"), "OK")
+
     def test_path_traversal_rejected(self):
         with self.assertRaises(ValueError):
-            self.main.__globals__["create_word"]({"filename": "../escape", "text": "hello"})
+            self.main.__globals__["create_file"]({"filename": "../escape", "text": "hello"})
 
 
 if __name__ == "__main__":

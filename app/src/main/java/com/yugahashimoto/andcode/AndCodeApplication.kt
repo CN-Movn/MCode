@@ -401,6 +401,7 @@ class AndCodeApplication : Application() {
         codexRuntime =
             CodexRuntime(
                 runtimeDirectory = runtimeDirectory,
+                refreshGuestTools = installer::provisionGuestCapabilitiesForExistingInstall,
                 installedRuntimeProvider = installer::installedRuntime,
                 accessCoordinator = accessCoordinator,
                 messages = codexMessages,

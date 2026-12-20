@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 /**
  * Codex's MCP server list, managed through its own `codex mcp` subcommand.
@@ -70,6 +71,19 @@ object CodexMcp {
             !command.isNullOrBlank() -> "${CodexSandboxLauncher.CODEX_BINARY} mcp add $safeName -- ${command.trim()} 2>&1"
             else -> null
         }
+    }
+
+    // Probe through the same shell and workspace mounts used by the local runtime.
+    // Registration alone cannot catch stale assets, missing Python or startup failures.
+    val presentProbe = "${LocalRuntimeInstaller.PRESENT_MCP_BIN} --check </dev/null"
+
+    fun hasDeliveryTools(output: String?): Boolean {
+        val tools = runCatching {
+            json.parseToJsonElement(output ?: return false).jsonObject["result"]
+                ?.jsonObject?.get("tools") as? JsonArray
+        }.getOrNull() ?: return false
+        val names = tools.mapNotNull { (it as? JsonObject)?.text("name") }
+        return "create_file" in names && "present" in names
     }
 
     /** True only when the built-in present server is enabled and points at our bundled script. */

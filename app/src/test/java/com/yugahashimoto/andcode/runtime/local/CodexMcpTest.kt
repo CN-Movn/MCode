@@ -8,6 +8,14 @@ import org.junit.Test
 
 /** `listJson` is verbatim `codex mcp list --json` output (codex-cli 0.142.5) for one stdio and one HTTP server. */
 class CodexMcpTest {
+    @Test
+    fun `probe requires both creation and presentation tools`() {
+        assertTrue(CodexMcp.hasDeliveryTools("""{"result":{"tools":[{"name":"present"},{"name":"create_file"}]}}"""))
+        assertFalse(CodexMcp.hasDeliveryTools("""{"result":{"tools":[{"name":"present"}]}}"""))
+        assertFalse(CodexMcp.hasDeliveryTools("not JSON"))
+        assertFalse(CodexMcp.hasDeliveryTools(null))
+    }
+
     private val listJson =
         """
         [

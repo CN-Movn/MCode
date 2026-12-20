@@ -68,6 +68,7 @@ class CodexRuntime(
     private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
     private val messages: CodexMessages = CodexMessages.Default,
     private val githubToken: () -> String? = { null },
+    private val refreshGuestTools: () -> Unit = {},
 ) {
     private val json = defaultCodexJson
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
@@ -431,6 +432,15 @@ class CodexRuntime(
         builtInMcpLock.withLock {
             if (builtInPresentMcpEnsured) return
             withContext(Dispatchers.IO) {
+                fun available() = CodexMcp.hasDeliveryTools(
+                    runInWorkspace("/workspace", CodexMcp.presentProbe, timeoutSeconds = 8),
+                )
+                val ready = available() || runCatching {
+                    refreshGuestTools()
+                    available()
+                }.getOrDefault(false)
+                // Registration can still succeed if only the diagnostic shell failed.
+                if (!ready) Log.w(TAG, "Delivery MCP workspace probe failed; will retry on next startup")
                 val listed = runCatching { mcpServers() }.getOrNull() ?: return@withContext
                 var registered = CodexMcp.hasBuiltInPresentServer(listed)
                 if (!registered) {
@@ -457,7 +467,7 @@ class CodexRuntime(
                 }
                 if (!registered) return@withContext
                 runCatching { reloadMcpServers() }
-                builtInPresentMcpEnsured = true
+                builtInPresentMcpEnsured = ready
             }
         }
     }
