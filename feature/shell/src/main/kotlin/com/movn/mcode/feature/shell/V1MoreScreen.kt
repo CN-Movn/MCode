@@ -1,7 +1,6 @@
 package com.movn.mcode.feature.shell
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.designsystem.theme.mPressScale
 
 @Composable
 internal fun V1MoreScreen(
@@ -275,7 +274,12 @@ private fun MoreCardsGrid(
                 onClick = { onClick(card) },
                 onLongClick = { onLongClick(card) },
                 onLongClickLabel = onLongClickLabel(card),
-                modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                modifier =
+                    Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = spring(MCode.motion.settleDampingRatio, MCode.motion.settleStiffness),
+                        fadeOutSpec = null,
+                    ),
             )
         }
     }
@@ -301,15 +305,6 @@ private fun MoreCard(
             ?: if (!enabled) stringResource(R.string.v1_more_coming_later) else null
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec =
-            spring(
-                dampingRatio = MCode.motion.pressDampingRatio,
-                stiffness = MCode.motion.pressStiffness,
-            ),
-        label = "moreCardPressScale",
-    )
     val containerColor by animateColorAsState(
         targetValue =
             when {
@@ -327,10 +322,7 @@ private fun MoreCard(
             modifier
                 .fillMaxWidth()
                 .height(metrics.rowHeight)
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                },
+                .mPressScale(interactionSource, enabled),
         shape = shape,
         color = containerColor,
         contentColor = colors.textPrimary,

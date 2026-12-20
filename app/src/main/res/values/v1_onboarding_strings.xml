@@ -176,7 +176,7 @@
     <string name="v1_onboarding_model_models_count">%1$d models</string>
 
     <string name="v1_onboarding_summary_title">Setup complete</string>
-    <string name="v1_onboarding_summary_body">Review the real setup result. You can change everything later from Settings → Environment.</string>
+    <string name="v1_onboarding_summary_body">Review your setup. You can make changes later in More and Settings.</string>
     <string name="v1_onboarding_summary_environment">Linux environment</string>
     <string name="v1_onboarding_summary_agents">Installed agents</string>
     <string name="v1_onboarding_summary_accounts">Accounts</string>

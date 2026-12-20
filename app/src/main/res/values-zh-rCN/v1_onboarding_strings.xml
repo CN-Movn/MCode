@@ -114,7 +114,7 @@
     <string name="v1_onboarding_auth_skipped_badge">已跳过</string>
     <string name="v1_onboarding_auth_signing_in_badge">登录中</string>
     <string name="v1_onboarding_auth_failed_badge">登录失败</string>
-    <string name="v1_onboarding_auth_skipped_body">稍后设置。可在「更多 - 订阅与用量」中连接。</string>
+    <string name="v1_onboarding_auth_skipped_body">可稍后在「更多 → 订阅」中连接。</string>
     <string name="v1_onboarding_auth_opencode_signed_out">尚未连接。请登录 OpenCode Go。</string>
     <string name="v1_onboarding_auth_opencode_connected_title">OpenCode 已连接</string>
     <string name="v1_onboarding_auth_opencode_connected_body">%1$s 已连接。</string>
@@ -176,7 +176,7 @@
     <string name="v1_onboarding_model_models_count">%1$d 个模型</string>
 
     <string name="v1_onboarding_summary_title">设置完成</string>
-    <string name="v1_onboarding_summary_body">请确认以下真实设置结果。之后可在「更多」中修改全部设置。</string>
+    <string name="v1_onboarding_summary_body">请确认以下设置。之后可在「更多」和「设置」中修改。</string>
     <string name="v1_onboarding_summary_environment">Linux 环境</string>
     <string name="v1_onboarding_summary_agents">已安装 Agent</string>
     <string name="v1_onboarding_summary_accounts">账号</string>

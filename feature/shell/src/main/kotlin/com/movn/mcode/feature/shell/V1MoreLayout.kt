@@ -57,7 +57,6 @@ internal object V1MoreLayout {
     val ICON_TITLE_GAP_COMPACT: Dp = 6.dp
     val STATUS_GAP: Dp = 2.dp
     val STATUS_GAP_COMPACT: Dp = 0.dp
-    val PIN_BADGE_SIZE: Dp = 26.dp
     val PIN_ICON_SIZE: Dp = 14.dp
 
     // Default line heights for title3 (17sp/24sp) and footnote (13sp/18sp) at 16dp UI font size.
