@@ -27,6 +27,10 @@ if (!isFdroidBuild && hasGoogleServicesConfig) {
 // pinned-mirror path so they do not need an NDK.
 val useSourceNativeLibs = providers.gradleProperty("andcode.sourceNativeLibs").orNull.toBoolean()
 
+// GitHub Release packaging option: emit per-ABI APKs (plus a universal fallback) instead of
+// only the universal APK. The on-device runtime supports arm64-v8a and x86_64 only.
+val abiSplitsEnabled = providers.gradleProperty("andcode.abiSplits").orNull.toBoolean()
+
 val repoRoot = rootProject.projectDir
 val sourceNativeDebsDir = repoRoot.resolve("build/termux-debs")
 val githubClientId =
@@ -291,6 +295,16 @@ android {
     }
     androidResources {
         noCompress += "tflite"
+    }
+    if (abiSplitsEnabled) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = true
+            }
+        }
     }
 }
 
