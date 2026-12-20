@@ -256,3 +256,32 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 - OpenCode 提供商连接 UI 已接入（提供商选择、API Key/OAuth/授权码方式、断开、刷新目录），但未输入真实凭据完成连接成功→模型目录刷新→对话的端到端实测。
 - 新 UI 未覆盖旧版全部非核心设置/系统入口（TTS/语音/唤醒词细项、ADB、Android 控制/浏览器控制/悬浮待办开关、诊断报告、独立 Archive/Inbox/消息全文搜索）；侧边栏暂无重命名/删除/归档等完整会话管理动作；Chat 语音按钮隐藏。
 - 真实运行验证仅在 x86_64 API 37 模拟器完成，未在 ARM64 真机或 Android 8/10/12/14/16 矩阵上执行；旧版完整迁移矩阵仍待逐项重新签核。
+
+## 8. v2 体验重构验证记录（Onboarding / Composer / More / 迁移 / Orca 攻坚）
+
+> 环境：`Pixel_8_API37`（`emulator-5554`，Android 17 / API 37，x86_64，1080×2400）；JDK 17 + Python 3.12。详细说明、截图/UI 树索引与限制见 [11-v2-experience-overhaul.md](11-v2-experience-overhaul.md) 与 [10-orca-integration-attack.md](10-orca-integration-attack.md)；原始证据目录 `D:\Workspace\Orca\MCode\v1-evidence-20261220-v2\`。**R1 仍未通过；Orca 未被启用为默认 Runtime。**
+
+### 8.1 构建与自动化测试
+
+- `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`：**BUILD SUCCESSFUL**；最终 APK `40,484,440` 字节，SHA-256 `08C6370853F4054E9A7B4D92A25AAFB61CDF0CC97876AB57E5C143FDA7A42307`。
+- `verifyV1ModuleBoundaries`：**23 passed, 0 failed（PASS）**。
+- 定向单测：**272 passed, 0 failed**（`core:common` 5、`core:designsystem` 7、`runtime:api` 12、`runtime:orca` 59、`feature:shell` 30、`app` 过滤 `com.movn.mcode.v1.*` + 调度 + `OnboardingGateTest` 159）。
+- `:feature:shell:connectedDebugAndroidTest`：**13 tests, 0 failed**（Pixel_8_API37）。
+- `:app:connectedFdroidDebugAndroidTest`：**1 test, 0 failed**（`V1ProductSmokeTest` 已更新：全新安装进入新 Onboarding 或已完成安装进入新 Shell，三 Tab/10 卡存在、无旧预览/占位文本）。
+- `:app:compileFdroidDebugAndroidTestKotlin`、`:runtime:orca:compileDebugAndroidTestKotlin`：编译通过；Orca 子流程在重建 POC PRoot 上实际运行 `OrcaProductLiveLoopbackTest`（2 项）与 `OrcaR1LiveClientTest`（1 项）通过，实验后已清理 POC 资产。
+- 全量旧 app 单测基线（`:app:testFdroidDebugUnitTest`）：2809 项，76 失败、51 跳过，失败集中在 Windows 符号链接/权限/PTY/路径分隔符与既有时间敏感测试；未删除/弱化既有测试、未将基线失败宣称通过。
+
+### 8.2 真实模拟器运行证据（`v1-evidence-20261220-v2\`）
+
+- 全新安装直接进入新 8 步 Onboarding 欢迎页；设备/ABI 检测显示真实设备与 `x86_64`/`arm64-v8a`；步骤完整可前进；点击「安装所选 Agent」真实下载 OpenCode 并显示 `25.3 MB / 79.9 MB` 进度至「已安装 · 版本 1.19.6」；认证步骤真实弹出 `OpenCode Go` 提供商目录与「API key」选择；模型步骤显示当前运行时/空连接态并可跳过；完成检查汇总真实状态并进入 Home。截图/UI 树见 `01-onboarding-welcome.png` … `12-onboarding-summary.png`。
+- 完成 Onboarding 后 force-stop 重启及 `adb install -r` 升级均直接进入 Home，不重复引导；环境页显示真实 OpenCode 1.19.6/ABI/占用/PID/RSS/工具版本，并可点击「重新运行设置引导」进入携带已有配置提示的设置向导模式。
+- Home 未聚焦仅呈现问候语与单行胶囊（无 Agent/Model/项目常驻胶囊或无大面积警告）；点击后 Composer 展开、底部导航隐藏、键盘弹出（`mInputShown=true`）、卡片内显示统一模型胶囊；点击后弹出统一「模型与智能体」Sheet（真实 OpenCode 已连接/不可用运行环境原因/模型空态/刷新/预设/自动权限）。截图 `13-home-unfocused.png`、`14-home-focused-keyboard.png`、`15-home-model-picker.png`。
+- More 实测 1080×2400 首屏 2 列×5 行 10 卡全部可见无滚动（末行 y≈2058，底部导航 y≈2228）；侧边栏显示项目筛选/排序/归档/收件箱入口，归档路由空态正常；设置页显示「设备与集成」新分组；证据 `16-more-one-screen.png`、`17-sidebar-upgraded.png`、`18-environment-reentry.png`、`19-setup-guide-reentry.png`、`20-settings-top.png`、`21-settings-migrated.png`、`22-sidebar-archive-links.png`、`23-archive-route.png`。
+- Bot 持久化/隔离/调度、Onboarding 状态/门控、Composer 状态、模型选择器分组/门控、More 布局/侧边栏算法、设置/归档辅助逻辑均有新增定向单测；Orca 产品化适配器与真实 loopback 结果见 `10-orca-integration-attack.md`。
+
+### 8.3 未关闭/未验证项
+
+- 用户凭据类真实闭环未测：OpenCode 真实 API Key/OAuth、Codex ChatGPT/API Key 登录、Antigravity Google 授权码登录均未输入真实凭据，因此「真实认证 → 模型目录 → 流式响应 → 工具调用 → 成果交付 → 重启恢复」尚未在当前最终设备实测；所需操作见 `11-v2-experience-overhaul.md` §8。
+- R1 未通过：Orca 复测启动约 30s、空闲 PSS 约 517.5 MiB 超 ≤350 MB 预算；真实三 Agent E2E、ARM64 真机、Relay/legacy/device-key/压缩帧、生命周期/功耗/外联审计未完成；`ORCA_PRIMARY` 未启用。
+- Onboarding 的 Codex/Antigravity 完整安装与登录、Composer 麦克风语音、真实多会话侧边栏拖拽/筛选/归档批量操作、ADB 实机配对、无障碍/通知监听/悬浮窗、唤醒词下载/识别、GitHub 完整登录等仍需真机/用户凭据逐项验证。
+- 真实验证仅覆盖 x86_64 API 37 模拟器，未覆盖 ARM64 真机与 Android 8/10/12/14/16 矩阵。

@@ -138,3 +138,45 @@
 | 主题商店/动态取色/旧 7 套主题 | v1.0 不保留为产品主题（已确认） | 统一为浅/深/跟随系统；旧偏好按文档 03 映射 |
 | “自动记忆整理/主动 Look around 建议”等 Orca Bot 额外智能行为 | 非 v1.0 必需，可后续评估 | 需求只要求持久记忆、定时任务与主动通知；避免额外消耗额度 |
 | 账号额度估算/价格估算/伪造套餐 | 禁止 | 违背真实数据约束 |
+
+## 10. 迭代 2 · v2 体验重构补丁状态（2026-12-20，详见 11 与证据目录 `v1-evidence-20261220-v2`）
+
+> 说明：本表只更新本轮实际实现并取得编译/单测/模拟器证据的条目；`[~]` 表示已有真实实现与部分验证，但仍缺用户凭据、真机能力或完整设备回归，不计为最终通过。
+
+| ID | 本轮实现 | 验证证据 | 状态 |
+| --- | --- | --- | --- |
+| RT-02 | 新 Onboarding 真实 PRoot Linux 安装/进度/中断恢复/ABI 检测；环境页重入设置向导 | 模拟器真实安装 OpenCode 1.19.6、ABI x86_64 检测、进度 UI、单测 | [~] 缺失败注入/ARM64 真机 |
+| RT-03 | OpenCode 运行时安装与提供商认证新 UI（Subscriptions + Onboarding） | 设备真实安装 1.19.6；提供商目录/API key 对话框实测；未输入真实 key | [~] 待真实凭据对话闭环 |
+| RT-04 | Codex 安装/登录入口在新 Onboarding 与 Subscriptions 接入既有控制器 | 编译/状态机测试/UI 呈现，未在最终设备完成安装与 OAuth | [~] |
+| RT-05 | Antigravity 安装/登录入口在新 Onboarding 与 Subscriptions 接入既有控制器 | 编译/状态机测试/UI 呈现，未在最终设备完成安装与 OAuth | [~] |
+| RT-07 | 环境页真实诊断/更新/回滚入口；新增诊断报告页 | 模拟器环境页真实版本/占用/PID/RSS/工具显示；诊断页编译与单测 | [~] 未做 destructive 更新回滚实测 |
+| RT-08 | 新无线 ADB 设置页（发现/配对/连接/断开/手动端口）接入 `AdbConnectionManager` | 编译/单测；未在实机完成配对与自动重连 | [~] |
+| RT-10 | `OrcaRuntimeBackend` + 三个产品端口适配器 + AES-GCM/重连/二进制帧/能力声明；可显式注册 RuntimeGateway | `runtime:orca` 59 单测、真实 1.4.315 loopback 仪器测试、报告 10；R1 未通过 | [~] R1 未通过，未启用默认 |
+| CH-09 | Home/Chat/Bots Composer 扩展菜单接入真实附件入口，Home 选择后进入 Chat 加载附件 | 编译/单测；Chat 原有附件链路保留；未逐 MIME 设备回归 | [~] |
+| CH-10 | 新语音/TTS/连续对话/唤醒词/Barge-in/模型下载设置页接入真实服务与偏好 | 编译/新增设置/归档单测；未见设备级录音/唤醒测试 | [~] Chat 麦克风输入未接线、助手覆盖选择器未迁移 |
+| CH-14 | 统一模型选择器保留并接通会话级 provider/model/agent/reasoning/Fast 持久化 | 模型选择器 7 项逻辑单测 + 模拟器 Sheet 展示 | [~] 无真实凭据切换回归 |
+| DR-01 | 侧边栏项目筛选 chips，支持全部/取消/真实 projectOptions 与路径规范化 | `feature:shell` 13 项侧边栏模型单测；模拟器侧边栏显示 | [~] 无多项目真实会话数据回归 |
+| DR-03 | 单个/批量置顶持久化到 `AppPreferencesRepository.setSessionsPinned`，置顶区优先 | 侧边栏模型单测 + Shell 仪器测试 + 编译接线 | [~] |
+| DR-04 | 最近/手动排序切换持久化 `setDrawerSortMode`/`setDrawerManualOrder` | 侧边栏模型单测 + 根接线 | [~] |
+| DR-05 | 手动拖拽手柄 + 上移/下移可访问菜单；纯算法排序 | 侧边栏模型单测；未用多会话在设备实际拖拽 | [~] |
+| DR-06 | 侧边栏/搜索覆盖层本地匹配 + 真实 `MessageSearchRepository` 流式消息全文搜索；独立消息搜索路由 | 单测 + 模拟器搜索入口；独立路由编译 | [~] 无真实多消息设备回归 |
+| DR-07 | 行菜单/多选批量重命名/删除/归档接线真实 Runtime；Archive 新路由支持恢复/永久删除 | 单测 + 模拟器归档空态；编译接线 | [~] 无真实会话设备回归 |
+| AR-04 | 文件与交付库页面沿用既有；Archive/Inbox 新路由完成 | 编译/归档辅助单测/设备空态 | [~] |
+| SC-04 | MCP 页面沿用；Settings 新增 GitHub/项目 actions/模型可见性 | 编译/单测 | [~] |
+| SC-06 | 新 Inbox 路由接入真实权限/运行/完成未读聚合与停止/回复动作 | 编译/单测；未在当前设备构造待处理事件回归 | [~] |
+| SC-07 | Settings Android 设备控制/APK 安装/Agent Display 开关与权限引导接入真实偏好/状态 | 编译/设置单测 + 模拟器设置页显示 | [~] 未做无障碍/通知监听实机授权回归 |
+| SC-09 | 语音/TTS/唤醒词设置页接入真实 `SettingsViewModel`/VoskModelStore/TtsPreview 状态 | 编译/单测 + 模拟器设置页显示 | [~] 未实机下载唤醒模型/语音交互 |
+| SC-11 | 悬浮 Todo 开关 rationale/权限请求/偏好持久化 | 编译/设置页显示 | [~] 未实机权限流程回归 |
+| AC-01 | OpenCode 提供商连接/断开 UI 同时接入 Subscriptions 与 Onboarding，已修 MPillButton 可见性 bug | 模拟器真实弹出 OpenCode Go/API key 对话框 | [~] 未输真实 key |
+| AC-02 | Codex 登录入口复用既有控制器，进入 Onboarding 与 Subscriptions | 编译/单测 | [~] 未实机 OAuth |
+| AC-03 | Antigravity OAuth 授权码入口复用既有控制器，进入 Onboarding 与 Subscriptions | 编译/单测 | [~] 未实机 Google 登录 |
+| UI-02 | 新增 MProgressiveComposer/统一模型 Sheet 组件与状态单测；修复 MPillButton 无界宽度问题 | `core:designsystem` 7 单测；模拟器视觉/交互 | [~] 全量无障碍/多语言/RTL 未签核 |
+| UI-03 | Home/Chat/Bots Composer 渐进式披露、聚焦展开、键盘联动、隐藏底栏、中性异常提示、统一模型入口 | 7 项模型选择器单测 + 模拟器截图/UI 树（未聚焦/聚焦/键盘/Sheet） | [~] 语音按钮与真实凭据模型切换未验证 |
+| UI-04 | More 紧凑头部 + 2×5 一屏 10 卡（响应式降级），侧边栏升级；长按置顶保留 | 10 项布局单测 + 13 项 Shell 仪器测试 + 模拟器 1080×2400 坐标实测 | [x] 正常屏幕一屏显示已实测 |
+| ST-01 | 设置补充语法主题、设备与集成分组等真实偏好项 | 编译/单测 + 模拟器设置页 | [~] 全量旧设置逐项设备回归未完成 |
+| ST-02 | 新 GitHub 设备流、模型可见性、项目 actions JSON 编辑页 | 编译/单测 + 设置页显示 | [~] GitHub 完整登录未实测 |
+| BT-01 | BotRepository 并发锁/磁盘同步/原子备份/损坏恢复/规范化/删除清理；UI 使用 deleteForBot | 定向单测（并发/备份/损坏/隔离）+ 编译 | [~] |
+| BT-02 | 会话归属防跨 Bot 串扰、上下文提供者绑定 runtime、Bot 深链与普通通知 Bot 解析 | 单测 + 根接线 + 编译 | [~] 无多 Bot 真实设备并行回归 |
+| BT-03 | 记忆父链跨 Bot 校验、确定性截断/分隔符注入防护、stripContext 保留用户内容 | 新增 `BotPromptBuilderTest` 等单测 | [~] |
+| BT-04 | Bot 调度运行时按当前 Agent 解析、实时模型权威、失败也关联会话、Bot 通知/深链、启动损坏安全解码 | `BotScheduleExecutionTest`/schedule 单测 + 编译 | [~] 真机 Alarm/FGS 矩阵未跑 |
+| New | Onboarding 持久化/门控/旧安装继承/重入 | 30 项 onboarding 单测（Gate 10/State 9/Store 5/Sync 6）+ 模拟器全流程/重启/环境重入 | [~] 未含真实 Codex/Antigravity 安装与凭据登录 |

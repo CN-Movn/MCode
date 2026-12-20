@@ -1,6 +1,6 @@
 # 07 · v1.0 开发计划、里程碑与任务清单
 
-> 当前状态：**M0 已完成；M1 迭代 1 已完成，迭代 2（正式产品重构：MCodeV1App/新 Chat/真实 Bots/More 10 卡）进行中**。正式 `MainActivity` 已直接运行新 `MCodeV1App`，旧 `AndCodeApp`/预览路由/旧 UI 与旧 UI 测试共 149 个文件已删除；Bots 持久化、记忆版本/注入、独立会话、定时任务后台执行已通过真实模拟器闭环验证（`09`、`08` §7）；Orca Kotlin 直连客户端仍为独立库，**R1 未通过**（真实三 Agent E2E、ARM64 真机、生命周期/功耗、Relay/AES-GCM/自动重连/二进制订阅等未完成）。  
+> 当前状态：**M0 已完成；M1 迭代 1 已完成，迭代 2（正式产品重构）与 v2 体验重构进行中**。正式 `MainActivity` 已直接运行新 `MCodeV1App`，旧 `AndCodeApp`/预览路由/旧 UI 与旧 UI 测试共 149 个文件已删除；Bots 持久化、记忆版本/注入、独立会话、定时任务后台执行已通过真实模拟器闭环验证（`09`、`08` §7）；v2 体验重构已落地新 Onboarding、渐进式 Composer/统一模型选择、一屏 More、侧边栏管理、旧版设置/归档/搜索迁移、Bot 多实例修复与 Orca 产品化适配器（`11`、`10`）；Orca 的 **R1 仍未通过**（真实三 Agent E2E、ARM64 真机、生命周期/功耗、Relay/AES-GCM 后续项/压缩帧等未完成，`ORCA_PRIMARY` 未启用）。  
 > 计划原则：分阶段、可回滚、每阶段产物可运行；UI 2.0、Runtime、Bots、订阅中心四条工作流在接口冻结后并行，但不跳过 R1 门槛。  
 > 版本节奏：在 `develop/v1.0` 分支小步提交；发布前版本升至 `1.0.0`（`versionCode` 单调递增），`v0.1.6` 保留为稳定回退 tag。
 
@@ -113,6 +113,12 @@ R1 仅在 **ADR-0002 门控 Orca 优先路线** 被批准后执行；目标是�
 - [ ] T-1007 更新 ADR-0002 状态与默认 Runtime 策略；冻结 Orca 版本/协议金样/方法白名单（若通过）。待 R1 结论。
 - [ ] T-1008 旧数据清单与迁移设计评审（字段级映射、ID 规则、备份/回滚测试计划）。
 - [x] T-1009 推翻旧 UI/预览壳层，落地正式 `MCodeV1App`（新 Chat、真实 Bots：持久化/记忆/独立会话/统一调度后台执行、More 10 个真实页面、订阅页 OpenCode 提供商连接/断开 UI），删除旧 UI 与旧 UI 测试，并在 `Pixel_8_API37` 完成真实运行验证（09、08 §7、证据目录 `v1-evidence-20261220`）；最终 APK 已全新安装并通过新「环境」页安装 OpenCode 1.19.6，提供商连接入口验证到登录方式/API Key 对话框（未输入真实凭据）。剩余旧非核心设置入口、侧边栏管理动作与迁移矩阵签核在后续任务继续。
+- [~] T-1010 v2 首次启动 Onboarding（新 UI 8 步：欢迎/设备与 ABI/权限/PRoot/多 Agent 选择与真实安装/可跳过认证/真实模型目录/完成确认），进度持久化、中断恢复、升级继承与环境页设置向导重入。**已完成**：`v1/onboarding/*`、`RuntimeAutoStartInitializer` 同步修正、根路由接线、30 项单测与模拟器真实 OpenCode 1.19.6 安装/完成/重启恢复/设置向导重入证据（`final-*`/`v1-evidence-20261220-v2`）；**待完成**：Codex/Antigravity 在最终设备完整安装与真实账号闭环（需用户凭据/真机矩阵）。
+- [~] T-1011 渐进式 Composer 与统一 Agent/Provider/模型选择入口（Home/Chat/Bots 共用，聚焦展开、键盘联动、隐藏底栏、中性视觉、工作目录/附件渐进披露、能力门控）。**已完成**：`MProgressiveComposer`、`V1ModelPicker`、Home/Chat/Bots 接线、13 项 Shell 仪器测试 + 模拟器未聚焦/聚焦/键盘/模型 Sheet 截图；**待完成**：多账号切换（后端暂无 API）与 Chat 麦克风语音输入接线。
+- [~] T-1012 More 一屏 2×5 10 卡 + 侧边栏项目筛选/置顶/手动排序与拖拽/重命名/批量删除归档/消息全文搜索 + 归档/收件箱/搜索新路由。**已完成**：布局纯计算与侧边栏模型单测、Shell 仪器测试、模拟器 1080×2400 一屏坐标实测与侧边栏/归档入口截图；**待完成**：带真实多会话数据的设备级筛选/拖拽/批量操作回归（需真实运行时账号会话）。
+- [~] T-1013 旧版设置与系统能力迁移（语音/TTS/唤醒词、ADB、Android 控制/浏览器/悬浮待办、诊断、GitHub、模型可见性、项目 actions、Archive/Inbox/消息搜索）。**已完成**：新 UI 页面与真实偏好/服务/仓库接线、编译与 11 项新单测、模拟器设置分组/环境重入/归档空态验证；**待完成**：真实设备上的 ADB 配对重连、无障碍/悬浮窗权限、唤醒词模型下载/识别、GitHub 完整登录与旧迁移矩阵逐项签核。
+- [~] T-1014 Bots 多实例健壮性与通知深链：并发持久化/损坏备份恢复/记忆与会话隔离/调度运行时解析/实时模型权威/失败关联/通知携带 BotId 与上下文提供者生命周期。**已完成**：`BotRepository`/`BotPromptBuilder`/`ScheduleExecutionService` 根因修复与定向测试、根深链接线；**待完成**：多 Bot 同时后台执行的设备级计时/通知/Alarm/FGS 真机矩阵。
+- [~] T-1015 Orca 产品化攻坚：R1 根因复测、AES-256-GCM/自动重连/订阅重放/二进制帧/能力声明、`AgentRuntimePort`/`AccountCenterPort`/`RuntimeSupervisorPort`/`RuntimeGateway` 适配器与真实 loopback 验证。**已完成**：`:runtime:orca` 59 项单测与真实 1.4.315 loopback 仪器测试（`10-orca-integration-attack.md`）；**待完成 / R1 未通过**：启动 30s、空闲 PSS ~517.5 MiB 超预算、真实三 Agent E2E、ARM64 真机、Relay/legacy/device-key/压缩帧/真实会话恢复；`ORCA_PRIMARY` 保持关闭。
 
 ### M2 · App Core 与数据迁移
 
