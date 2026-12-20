@@ -558,7 +558,7 @@ private fun BotEditorScreen(
         }
 
         if (showDeleteDialog && liveBot != null) {
-            val scheduleCount = allSchedules.count { it.botId == liveBot.id }
+            val scheduleCount = allSchedules.count { it.botId?.trim() == liveBot.id }
             val warningText =
                 buildString {
                     append("确定删除 Bot「${liveBot.name}」吗？将同时删除其长期记忆、会话关联记录")
@@ -571,12 +571,9 @@ private fun BotEditorScreen(
                 confirmLabel = "删除",
                 confirmColor = colors.error,
                 onConfirm = {
-                    val botSchedules = app.scheduleRepository.schedules.value.filter { it.botId == liveBot.id }
-                    botSchedules.forEach { schedule ->
-                        app.scheduleRepository.delete(schedule.id)
-                        app.scheduleManager.cancel(schedule.id)
-                    }
-                    if (botSchedules.isNotEmpty()) {
+                    val removedSchedules = app.scheduleRepository.deleteForBot(liveBot.id)
+                    removedSchedules.forEach { schedule -> app.scheduleManager.cancel(schedule.id) }
+                    if (removedSchedules.isNotEmpty()) {
                         app.scheduleManager.rescheduleAll()
                     }
                     val deleted = app.bots.delete(liveBot.id)

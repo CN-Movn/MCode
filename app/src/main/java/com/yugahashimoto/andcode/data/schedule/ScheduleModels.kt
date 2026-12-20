@@ -234,7 +234,47 @@ object ScheduleCodec {
 
     fun decodeSchedules(encoded: String): List<Schedule> = if (encoded.isBlank()) emptyList() else json.decodeFromString(encoded)
 
+    /** Decodes stored schedules, returning null instead of crashing startup on corrupted storage. */
+    fun decodeSchedulesOrNull(encoded: String): List<Schedule>? =
+        runCatching { decodeSchedules(encoded) }.getOrNull()
+
     fun encodeRuns(runs: List<ScheduleRun>): String = json.encodeToString(runs)
 
     fun decodeRuns(encoded: String): List<ScheduleRun> = if (encoded.isBlank()) emptyList() else json.decodeFromString(encoded)
+
+    /** Decodes stored run history, returning null instead of crashing startup on corrupted storage. */
+    fun decodeRunsOrNull(encoded: String): List<ScheduleRun>? =
+        runCatching { decodeRuns(encoded) }.getOrNull()
+}
+
+/** Result of settling active runs left behind by a previous process. */
+data class ScheduleRunReconcileResult(
+    val runs: List<ScheduleRun>,
+    val reconciled: Int,
+)
+
+/**
+ * Marks active runs as failed with [interruptedMessage]. Pure so the startup recovery rule can be
+ * verified without Android preferences.
+ */
+fun reconcileStaleScheduleRuns(
+    runs: List<ScheduleRun>,
+    now: Long,
+    interruptedMessage: String,
+): ScheduleRunReconcileResult {
+    var reconciled = 0
+    val updated =
+        runs.map { run ->
+            if (run.isActive) {
+                reconciled++
+                run.copy(
+                    status = ScheduleRunStatus.FAILED,
+                    finishedAt = now,
+                    error = interruptedMessage,
+                )
+            } else {
+                run
+            }
+        }
+    return ScheduleRunReconcileResult(updated, reconciled)
 }

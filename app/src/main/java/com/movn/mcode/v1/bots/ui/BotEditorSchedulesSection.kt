@@ -42,7 +42,9 @@ import com.movn.mcode.core.model.Bot
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.data.schedule.Schedule
 import com.yugahashimoto.andcode.data.schedule.ScheduleRun
+import com.yugahashimoto.andcode.feature.schedule.ScheduleRuntimeCandidate
 import com.yugahashimoto.andcode.feature.schedule.exactAlarmSettingsIntents
+import com.yugahashimoto.andcode.feature.schedule.resolveBotScheduleRuntimeId
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import java.time.LocalDate
@@ -67,7 +69,18 @@ internal fun BotSchedulesSection(
         }
     val resolvedTarget =
         remember(runtimeTargets, bot.agent) {
-            runtimeTargets.firstOrNull { it.agent?.id == bot.agent.id }
+            val candidates =
+                runtimeTargets.map { target ->
+                    val state = target.state.value
+                    ScheduleRuntimeCandidate(
+                        id = target.id,
+                        agentId = target.agent?.id,
+                        connected = state is RuntimeState.Connected,
+                        unavailable = state is RuntimeState.Unavailable,
+                    )
+                }
+            resolveBotScheduleRuntimeId(bot.agent.id, null, candidates)
+                ?.let { resolvedId -> runtimeTargets.firstOrNull { it.id == resolvedId } }
         }
     val resolvedTargetState = rememberRuntimeState(resolvedTarget)
     var alarmsAllowed by remember(bot.id) { mutableStateOf(app.scheduleManager.exactAlarmsAllowed()) }
@@ -124,7 +137,7 @@ internal fun BotSchedulesSection(
                         activeRun = activeRun,
                         lastRun = lastRun,
                         nextFireAtMillis = nextFireAt?.toEpochMilli(),
-                        runtimeExists = runtimeTargets.any { it.id == schedule.runtimeId },
+                        runtimeExists = resolvedTarget != null,
                         onToggleEnabled = { enabled ->
                             app.scheduleRepository.setEnabled(schedule.id, enabled)
                             app.scheduleManager.rescheduleAll()
