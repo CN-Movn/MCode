@@ -30,26 +30,52 @@ internal object WorkspaceFileExport {
      * provider, and a file outside its configured paths cannot be shared at all. Copies from earlier
      * shares are removed after an hour, long enough for the receiving app to have read them.
      */
-    suspend fun shareIntent(
+    private suspend fun copyForSharing(
         context: Context,
         file: File,
-    ): Intent =
+    ): File =
         withContext(Dispatchers.IO) {
             val shareRoot = File(context.cacheDir, SHARE_DIR)
             val now = System.currentTimeMillis()
             shareRoot.listFiles()?.filter { now - it.lastModified() > STALE_SHARE_MILLIS }?.forEach { it.deleteRecursively() }
             val folder = File(shareRoot, now.toString()).apply { mkdirs() }
-            val copy = file.copyTo(File(folder, file.name), overwrite = true)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
-            val send =
-                Intent(Intent.ACTION_SEND)
-                    .setType(mimeType(file.name))
-                    .putExtra(Intent.EXTRA_STREAM, uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // The chooser passes the read grant on only for URIs in the clip data.
-            send.clipData = ClipData.newRawUri(file.name, uri)
-            Intent.createChooser(send, null)
+            file.copyTo(File(folder, file.name), overwrite = true)
         }
+
+    suspend fun shareIntent(
+        context: Context,
+        file: File,
+    ): Intent {
+        val copy = copyForSharing(context, file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
+        val send =
+            Intent(Intent.ACTION_SEND)
+                .setType(mimeType(file.name))
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The chooser passes the read grant on only for URIs in the clip data.
+        send.clipData = ClipData.newRawUri(file.name, uri)
+        return Intent.createChooser(send, null)
+    }
+
+    /**
+     * A chooser that opens a copy of [file] with another installed app (`ACTION_VIEW`).
+     * The original file may live inside the runtime rootfs, so it is copied into the same
+     * FileProvider-visible cache location used for sharing.
+     */
+    suspend fun openIntent(
+        context: Context,
+        file: File,
+    ): Intent {
+        val copy = copyForSharing(context, file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
+        val view =
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mimeType(file.name))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        view.clipData = ClipData.newRawUri(file.name, uri)
+        return Intent.createChooser(view, null)
+    }
 
     /** Writes [file]'s bytes to [uri], picked in the system's save dialog. False when that failed. */
     suspend fun saveTo(

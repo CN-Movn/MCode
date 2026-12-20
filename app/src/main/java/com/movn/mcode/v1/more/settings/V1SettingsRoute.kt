@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -130,26 +132,41 @@ internal sealed class SettingsPage(val key: String) {
     data class Legal(val document: LegalDocument) : SettingsPage("legal/${document.name}")
 }
 
+internal fun settingsPageFromKey(key: String?): SettingsPage? =
+    when (key) {
+        SettingsPage.Main.key -> SettingsPage.Main
+        SettingsPage.AgentInstructions.key -> SettingsPage.AgentInstructions
+        SettingsPage.SystemPromptPresets.key -> SettingsPage.SystemPromptPresets
+        SettingsPage.Voice.key -> SettingsPage.Voice
+        SettingsPage.Adb.key -> SettingsPage.Adb
+        SettingsPage.Diagnostics.key -> SettingsPage.Diagnostics
+        SettingsPage.GitHub.key -> SettingsPage.GitHub
+        SettingsPage.ModelVisibility.key -> SettingsPage.ModelVisibility
+        SettingsPage.ProjectActions.key -> SettingsPage.ProjectActions
+        SettingsPage.Archive.key -> SettingsPage.Archive
+        SettingsPage.MessageSearch.key -> SettingsPage.MessageSearch
+        SettingsPage.Inbox.key -> SettingsPage.Inbox
+        else ->
+            LegalDocument.entries.firstOrNull { "legal/${it.name}" == key }
+                ?.let { SettingsPage.Legal(it) }
+    }
+
+private fun settingsDialogFromKey(key: String?): SettingsDialog? =
+    when (key) {
+        "theme" -> SettingsDialog.Theme
+        "language" -> SettingsDialog.Language
+        "sendBehavior" -> SettingsDialog.SendBehavior
+        "toolCallDetail" -> SettingsDialog.ToolCallDetail
+        "rateLimitDisplay" -> SettingsDialog.RateLimitDisplay
+        "archiveDays" -> SettingsDialog.ArchiveDays
+        "maxSessions" -> SettingsDialog.MaxSessions
+        "syntaxTheme" -> SettingsDialog.SyntaxTheme
+        else -> null
+    }
+
 internal val settingsPageSaver = Saver<SettingsPage, String>(
     save = { it.key },
-    restore = { key ->
-        when (key) {
-            SettingsPage.Main.key -> SettingsPage.Main
-            SettingsPage.AgentInstructions.key -> SettingsPage.AgentInstructions
-            SettingsPage.SystemPromptPresets.key -> SettingsPage.SystemPromptPresets
-            SettingsPage.Voice.key -> SettingsPage.Voice
-            SettingsPage.Adb.key -> SettingsPage.Adb
-            SettingsPage.Diagnostics.key -> SettingsPage.Diagnostics
-            SettingsPage.GitHub.key -> SettingsPage.GitHub
-            SettingsPage.ModelVisibility.key -> SettingsPage.ModelVisibility
-            SettingsPage.ProjectActions.key -> SettingsPage.ProjectActions
-            SettingsPage.Archive.key -> SettingsPage.Archive
-            SettingsPage.MessageSearch.key -> SettingsPage.MessageSearch
-            SettingsPage.Inbox.key -> SettingsPage.Inbox
-            else -> LegalDocument.entries.firstOrNull { "legal/${it.name}" == key }
-                ?.let { SettingsPage.Legal(it) } ?: SettingsPage.Main
-        }
-    },
+    restore = { key -> settingsPageFromKey(key) ?: SettingsPage.Main },
 )
 
 private sealed interface SettingsDialog {
@@ -191,19 +208,29 @@ fun V1SettingsRoute(
     inboxVisibleSessionId: String? = null,
     onArchiveRestored: (Set<String>) -> Unit = {},
     onArchiveDeleted: (Set<String>) -> Unit = {},
+    initialPageKey: String? = null,
+    initialDialogKey: String? = null,
+    initialSectionKey: String? = null,
+    onInitialTargetConsumed: () -> Unit = {},
 ) {
     val preferences by app.preferences.state.collectAsState()
     val context = LocalContext.current
+    val initialPage = remember { settingsPageFromKey(initialPageKey) ?: SettingsPage.Main }
+    var initialDialog by remember { mutableStateOf(initialDialogKey) }
+    var initialSection by remember { mutableStateOf(initialSectionKey) }
     val openSession: (runtimeId: String?, sessionId: String, title: String?, directory: String?) -> Unit =
         onOpenSession ?: { runtimeId, sessionId, _, _ ->
             v1OpenSessionViaDeepLink(context, runtimeId, sessionId)
         }
+    LaunchedEffect(initialPage) {
+        if (initialPage != SettingsPage.Main) onInitialTargetConsumed()
+    }
     MCodeTheme(
         darkTheme = mcodeDarkThemeForLegacyPreference(preferences.theme, isSystemInDarkTheme()),
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
-        var page by rememberSaveable(stateSaver = settingsPageSaver) { mutableStateOf<SettingsPage>(SettingsPage.Main) }
+        var page by rememberSaveable(stateSaver = settingsPageSaver) { mutableStateOf<SettingsPage>(initialPage) }
         when (val current = page) {
             SettingsPage.Main -> {
                 V1SettingsMain(
@@ -212,6 +239,13 @@ fun V1SettingsRoute(
                     app = app,
                     onBack = onBack,
                     onOpenPage = { page = it },
+                    initialDialogKey = initialDialog,
+                    initialSectionKey = initialSection,
+                    onInitialTargetConsumed = {
+                        initialDialog = null
+                        initialSection = null
+                        onInitialTargetConsumed()
+                    },
                 )
             }
             SettingsPage.AgentInstructions -> {
@@ -307,6 +341,9 @@ private fun V1SettingsMain(
     app: AndCodeApplication,
     onBack: () -> Unit,
     onOpenPage: (SettingsPage) -> Unit,
+    initialDialogKey: String? = null,
+    initialSectionKey: String? = null,
+    onInitialTargetConsumed: () -> Unit = {},
 ) {
     val colors = MCode.colors
     val context = LocalContext.current
@@ -317,6 +354,30 @@ private fun V1SettingsMain(
     var notice by remember { mutableStateOf<SettingsNotice?>(null) }
     var showAndroidSetup by remember { mutableStateOf(false) }
     var showOverlayRationale by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(initialDialogKey, initialSectionKey) {
+        if (initialDialogKey == null && initialSectionKey == null) return@LaunchedEffect
+        settingsDialogFromKey(initialDialogKey)?.let { dialog = it }
+        val sectionOffset =
+            when (initialSectionKey) {
+                "environment" -> 0
+                "appearance" -> 1
+                "chat" -> 2
+                "sessions" -> 3
+                "agent" -> 4
+                "devices" -> 5
+                "privacy" -> 6
+                "legal" -> 7
+                "licenses" -> 8
+                "about" -> 9
+                else -> null
+            }
+        if (sectionOffset != null) {
+            withFrameNanos { }
+            listState.scrollToItem((sectionOffset + if (notice != null) 1 else 0).coerceAtLeast(0))
+        }
+        onInitialTargetConsumed()
+    }
     val androidControlStatus = rememberAndroidControlStatus()
     val overlayPermissionGranted = rememberCanDrawOverlays()
     val adbState by app.adbConnectionManager.state.collectAsState()
@@ -370,6 +431,7 @@ private fun V1SettingsMain(
         Column(Modifier.fillMaxSize()) {
             V1SettingsTopBar(title = context.getString(R.string.v1_pref_main_title), onBack = onBack)
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
@@ -517,24 +518,46 @@ private fun V1SearchOverlay(
         val matchingBots =
             remember(state.bots, trimmed) {
                 state.bots.filter { bot ->
-                    bot.name.contains(trimmed, ignoreCase = true) ||
-                        bot.subtitle.contains(trimmed, ignoreCase = true)
+                    v1SearchMatches(listOfNotNull(bot.name, bot.subtitle).joinToString(" "), trimmed)
+                }
+            }
+        val matchingBotGroups =
+            remember(state.botGroups, trimmed) {
+                state.botGroups.filter { group ->
+                    v1SearchMatches(listOfNotNull(group.name, group.subtitle, "群聊 group chat").joinToString(" "), trimmed)
                 }
             }
         val toolTitles =
             state.moreCards.map { card -> card to stringResource(card.destination.titleRes) }.toMap()
         val matchingTools =
             state.moreCards.filter { card ->
-                val title = toolTitles[card]
-                title?.contains(trimmed, ignoreCase = true) == true ||
-                    card.summary?.contains(trimmed, ignoreCase = true) == true
+                val haystack =
+                    listOfNotNull(toolTitles[card], card.summary, card.searchKeywords).joinToString(" ")
+                v1SearchMatches(haystack, trimmed)
+            }
+        val matchingMoreEntries =
+            remember(state.searchEntries, trimmed) {
+                state.searchEntries.filter { entry ->
+                    entry.category == V1SearchEntryCategory.MORE &&
+                        v1SearchMatches(listOfNotNull(entry.title, entry.subtitle, entry.keywords).joinToString(" "), trimmed)
+                }
+            }
+        val matchingSettingsEntries =
+            remember(state.searchEntries, trimmed) {
+                state.searchEntries.filter { entry ->
+                    entry.category == V1SearchEntryCategory.SETTINGS &&
+                        v1SearchMatches(listOfNotNull(entry.title, entry.subtitle, entry.keywords).joinToString(" "), trimmed)
+                }
             }
         if (
             matchingChats.isEmpty() &&
             messageHits.isEmpty() &&
             !messageSearchPending &&
             matchingBots.isEmpty() &&
-            matchingTools.isEmpty()
+            matchingBotGroups.isEmpty() &&
+            matchingTools.isEmpty() &&
+            matchingMoreEntries.isEmpty() &&
+            matchingSettingsEntries.isEmpty()
         ) {
             MEmptyState(
                 icon = Icons.Rounded.Search,
@@ -622,7 +645,7 @@ private fun V1SearchOverlay(
                     }
                 }
             }
-            if (matchingBots.isNotEmpty()) {
+            if (matchingBots.isNotEmpty() || matchingBotGroups.isNotEmpty()) {
                 item(key = "bots-header") { SearchSectionLabel(stringResource(R.string.v1_search_section_bots)) }
                 items(matchingBots, key = { "bot:${it.id}" }) { bot ->
                     SearchResultRow(
@@ -632,6 +655,22 @@ private fun V1SearchOverlay(
                         onClick = {
                             onClose()
                             actions.onOpenBot(bot.id)
+                        },
+                    )
+                }
+                items(matchingBotGroups, key = { "bot-group:${it.id}" }) { group ->
+                    SearchResultRow(
+                        icon = Icons.Rounded.SmartToy,
+                        title = group.name,
+                        subtitle =
+                            if (group.memberCount > 0) {
+                                listOfNotNull(group.subtitle.takeIf { it.isNotBlank() }, "${group.memberCount} 个 Bot").joinToString(" · ")
+                            } else {
+                                group.subtitle
+                            },
+                        onClick = {
+                            onClose()
+                            actions.onOpenBotGroup(group.id)
                         },
                     )
                 }
@@ -648,6 +687,38 @@ private fun V1SearchOverlay(
                         onClick = {
                             onClose()
                             actions.onOpenMoreDestination(card.destination)
+                        },
+                    )
+                }
+            }
+            if (matchingMoreEntries.isNotEmpty()) {
+                item(key = "more-entries-header") {
+                    SearchSectionLabel(stringResource(R.string.v1_search_section_more))
+                }
+                items(matchingMoreEntries, key = { "more-entry:${it.id}" }) { entry ->
+                    SearchResultRow(
+                        icon = Icons.Rounded.GridView,
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        onClick = {
+                            onClose()
+                            actions.onOpenSearchEntry?.invoke(entry)
+                        },
+                    )
+                }
+            }
+            if (matchingSettingsEntries.isNotEmpty()) {
+                item(key = "settings-entries-header") {
+                    SearchSectionLabel(stringResource(R.string.v1_search_section_settings))
+                }
+                items(matchingSettingsEntries, key = { "settings-entry:${it.id}" }) { entry ->
+                    SearchResultRow(
+                        icon = Icons.Rounded.Settings,
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        onClick = {
+                            onClose()
+                            actions.onOpenSearchEntry?.invoke(entry)
                         },
                     )
                 }

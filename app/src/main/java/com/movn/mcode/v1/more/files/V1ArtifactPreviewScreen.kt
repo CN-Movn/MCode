@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +58,8 @@ import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
+import com.movn.mcode.core.designsystem.component.MPillButton
+import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.api.DeliveredFile
@@ -86,6 +89,8 @@ private sealed interface ArtifactPreviewContent {
     ) : ArtifactPreviewContent
 
     data class Image(val bitmap: Bitmap) : ArtifactPreviewContent
+
+    data class Rich(val preview: V1RichFilePreview) : ArtifactPreviewContent
 
     data class Binary(val message: String) : ArtifactPreviewContent
 
@@ -126,6 +131,19 @@ internal fun V1ArtifactPreviewScreen(
                 context.startActivity(intent)
             }.onFailure { failure ->
                 actionError = "分享失败：${failure.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
+            }
+        }
+    }
+
+    fun openWithOtherApp() {
+        val file = shareFile ?: return
+        actionError = null
+        coroutineScope.launch {
+            runCatching {
+                val intent = WorkspaceFileExport.openIntent(context, file)
+                context.startActivity(intent)
+            }.onFailure { failure ->
+                actionError = "无法用其他应用打开：${failure.message?.takeIf { it.isNotBlank() } ?: "未找到可处理该文件的应用"}"
             }
         }
     }
@@ -180,11 +198,21 @@ internal fun V1ArtifactPreviewScreen(
                 )
             }
             if (shareFile != null) {
-                MFloatingIconButton(
-                    icon = Icons.Rounded.Share,
-                    contentDescription = "分享文件",
-                    onClick = { share() },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.OpenInNew,
+                        contentDescription = "用其他应用打开",
+                        onClick = { openWithOtherApp() },
+                    )
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "分享文件",
+                        onClick = { share() },
+                    )
+                }
             }
         }
 
@@ -308,14 +336,10 @@ internal fun V1ArtifactPreviewScreen(
                     title = "无法直接预览",
                     body = current.message,
                     modifier = Modifier.fillMaxWidth(),
-                    actionLabel = if (shareFile != null) "分享文件" else null,
-                    onAction =
-                        if (shareFile != null) {
-                            { share() }
-                        } else {
-                            null
-                        },
-                    actionIcon = Icons.Rounded.Share,
+                )
+                is ArtifactPreviewContent.Rich -> V1RichFilePreviewContent(
+                    preview = current.preview,
+                    modifier = Modifier.fillMaxSize(),
                 )
                 is ArtifactPreviewContent.Image -> Box(
                     modifier =
@@ -372,6 +396,27 @@ internal fun V1ArtifactPreviewScreen(
                 }
             }
         }
+
+        if (shareFile != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MPillButton(
+                    text = "用其他应用打开",
+                    onClick = { openWithOtherApp() },
+                    leadingIcon = Icons.Rounded.OpenInNew,
+                    modifier = Modifier.weight(1f),
+                )
+                MPrimaryButton(
+                    text = "分享文件",
+                    onClick = { share() },
+                    leadingIcon = Icons.Rounded.Share,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
@@ -408,8 +453,15 @@ private fun loadDeliveredPreview(
                 if (bitmap != null) {
                     ArtifactPreviewContent.Image(bitmap)
                 } else {
-                    ArtifactPreviewContent.Binary("无法解码该图片（可能格式不受支持或文件已损坏），可以通过分享发送给其他应用。")
+                    ArtifactPreviewContent.Binary("无法解码该图片（可能格式不受支持或文件已损坏），可以使用下方按钮用其他应用打开或分享文件。")
                 },
+            shareFile = snapshot,
+        )
+    }
+    val rich = v1LoadRichFilePreview(snapshot, file.name, mime)
+    if (rich != null) {
+        return ArtifactPreviewLoad(
+            preview = ArtifactPreviewContent.Rich(rich),
             shareFile = snapshot,
         )
     }
@@ -422,7 +474,10 @@ private fun loadDeliveredPreview(
                 )
         if (bytes.take(BINARY_SNIFF_BYTES).any { it == 0.toByte() }) {
             return ArtifactPreviewLoad(
-                ArtifactPreviewContent.Binary("此文件看起来是二进制内容，无法以文本方式预览。"),
+                ArtifactPreviewContent.Binary(
+                    v1LegacyOfficeMessage(file.name)
+                        ?: "此文件看起来是二进制内容，无法以文本方式预览。可以使用下方按钮用其他应用打开或分享文件。",
+                ),
                 shareFile = snapshot,
             )
         }
@@ -438,7 +493,10 @@ private fun loadDeliveredPreview(
         )
     }
     return ArtifactPreviewLoad(
-        ArtifactPreviewContent.Binary("此文件为二进制内容，无法以文本方式预览。可以通过分享发送给其他应用。"),
+        ArtifactPreviewContent.Binary(
+            v1LegacyOfficeMessage(file.name)
+                ?: "此文件为二进制内容，无法以文本方式预览。可以使用下方按钮用其他应用打开或分享文件。",
+        ),
         shareFile = snapshot,
     )
 }
@@ -483,9 +541,21 @@ private suspend fun loadChangedPreview(
     }
     val localFile = runCatching { runtime.localFile(directory, relative) }.getOrNull()
     val binary = content.type == "binary" || content.encoding == "base64"
+    val displayName = change.displayPath.substringAfterLast('/').ifBlank { entry.fileName }
     if (binary) {
+        val mime = MCodeFiles.guessMimeType(displayName, content.mimeType)
+        val rich = localFile?.let { file -> v1LoadRichFilePreview(file, displayName, mime) }
+        if (rich != null) {
+            return ArtifactPreviewLoad(
+                preview = ArtifactPreviewContent.Rich(rich),
+                shareFile = localFile,
+            )
+        }
         return ArtifactPreviewLoad(
-            ArtifactPreviewContent.Binary("此文件为二进制内容，无法以文本方式预览。"),
+            ArtifactPreviewContent.Binary(
+                v1LegacyOfficeMessage(displayName)
+                    ?: "此文件为二进制内容，无法以文本方式预览。可以使用下方按钮用其他应用打开或分享文件。",
+            ),
             shareFile = localFile,
         )
     }

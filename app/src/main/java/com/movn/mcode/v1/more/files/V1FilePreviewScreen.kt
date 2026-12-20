@@ -2,16 +2,17 @@ package com.movn.mcode.v1.more.files
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,8 +41,11 @@ import com.movn.mcode.core.designsystem.component.MCard
 import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MInlineBanner
+import com.movn.mcode.core.designsystem.component.MPillButton
+import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.yugahashimoto.andcode.core.api.OpenCodeFileContent
+import com.yugahashimoto.andcode.core.storage.MCodeFiles
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFileExport
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import kotlinx.coroutines.Dispatchers
@@ -69,17 +74,46 @@ internal fun V1WorkspaceFilePreviewScreen(
     var reloadKey by remember { mutableIntStateOf(0) }
     var content by remember(request) { mutableStateOf<OpenCodeFileContent?>(null) }
     var localFile by remember(request) { mutableStateOf<File?>(null) }
+    var richPreview by remember(request) { mutableStateOf<V1RichFilePreview?>(null) }
     var isLoading by remember(request) { mutableStateOf(true) }
     var error by remember(request) { mutableStateOf<String?>(null) }
-    var shareError by remember(request) { mutableStateOf<String?>(null) }
+    var actionError by remember(request) { mutableStateOf<String?>(null) }
+
+    fun shareFile() {
+        val file = localFile ?: return
+        actionError = null
+        coroutineScope.launch {
+            runCatching {
+                val intent = WorkspaceFileExport.shareIntent(context, file)
+                context.startActivity(intent)
+            }.onFailure { failure ->
+                actionError = "分享失败：${failure.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
+            }
+        }
+    }
+
+    fun openWithOtherApp() {
+        val file = localFile ?: return
+        actionError = null
+        coroutineScope.launch {
+            runCatching {
+                val intent = WorkspaceFileExport.openIntent(context, file)
+                context.startActivity(intent)
+            }.onFailure { failure ->
+                actionError = "无法用其他应用打开：${failure.message?.takeIf { it.isNotBlank() } ?: "未找到可处理该文件的应用"}"
+            }
+        }
+    }
 
     BackHandler(onBack = onBack)
 
     LaunchedEffect(request, reloadKey) {
         isLoading = true
         error = null
+        actionError = null
         content = null
         localFile = null
+        richPreview = null
         val result =
             withContext(Dispatchers.IO) {
                 val read = runCatching { request.runtime.readFile(request.directory, request.path) }
@@ -93,6 +127,16 @@ internal fun V1WorkspaceFilePreviewScreen(
                 error = failure.message?.takeIf { it.isNotBlank() } ?: "读取文件失败，请稍后重试。"
             },
         )
+        val loaded = result.first.getOrNull()
+        val local = result.second
+        if (loaded != null && local != null && (loaded.type == "binary" || loaded.encoding == "base64")) {
+            val displayName = request.title.ifBlank { request.path.substringAfterLast('/') }
+            val mime = MCodeFiles.guessMimeType(displayName, loaded.mimeType)
+            richPreview =
+                withContext(Dispatchers.IO) {
+                    runCatching { v1LoadRichFilePreview(local, displayName, mime) }.getOrNull()
+                }
+        }
         isLoading = false
     }
 
@@ -132,33 +176,29 @@ internal fun V1WorkspaceFilePreviewScreen(
                 )
             }
             if (localFile != null) {
-                MFloatingIconButton(
-                    icon = Icons.Rounded.Share,
-                    contentDescription = "分享文件",
-                    onClick = {
-                        val file = localFile
-                        if (file != null) {
-                            shareError = null
-                            coroutineScope.launch {
-                                runCatching {
-                                    val intent = WorkspaceFileExport.shareIntent(context, file)
-                                    context.startActivity(intent)
-                                }.onFailure { failure ->
-                                    shareError =
-                                        "分享失败：${failure.message?.takeIf { it.isNotBlank() } ?: "未知错误"}"
-                                }
-                            }
-                        }
-                    },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.OpenInNew,
+                        contentDescription = "用其他应用打开",
+                        onClick = { openWithOtherApp() },
+                    )
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "分享文件",
+                        onClick = { shareFile() },
+                    )
+                }
             }
         }
-        if (!shareError.isNullOrBlank()) {
+        if (!actionError.isNullOrBlank()) {
             MInlineBanner(
-                text = shareError.orEmpty(),
+                text = actionError.orEmpty(),
                 tone = MBannerTone.ERROR,
                 actionLabel = "关闭",
-                onAction = { shareError = null },
+                onAction = { actionError = null },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
@@ -167,6 +207,7 @@ internal fun V1WorkspaceFilePreviewScreen(
             contentAlignment = Alignment.Center,
         ) {
             val loaded = content
+            val rich = richPreview
             when {
                 isLoading -> V1FilesLoadingRow(
                     text = "正在读取文件…",
@@ -180,18 +221,19 @@ internal fun V1WorkspaceFilePreviewScreen(
                     actionLabel = "重试",
                     onAction = { reloadKey += 1 },
                 )
+                rich != null -> V1RichFilePreviewContent(
+                    preview = rich,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 loaded != null -> {
                     val binary = loaded.type == "binary" || loaded.encoding == "base64"
                     if (binary) {
-                        val detail = buildString {
-                            append("此文件为二进制内容，无法以文本方式显示。")
-                            loaded.mimeType?.takeIf { it.isNotBlank() }?.let { append("（$it）") }
+                        val detail =
                             if (localFile != null) {
-                                append("可以使用右上角分享按钮发送给其他应用。")
+                                "此文件为二进制内容，无法以文本方式预览。可使用下方按钮用其他应用打开或分享文件。"
                             } else {
-                                append("当前运行时无法提供本地副本。")
+                                "当前远程运行时未提供本地文件副本，无法直接预览该二进制文件。"
                             }
-                        }
                         MEmptyState(
                             icon = Icons.Rounded.Description,
                             title = "无法直接预览",
@@ -236,6 +278,26 @@ internal fun V1WorkspaceFilePreviewScreen(
                         }
                     }
                 }
+            }
+        }
+        if (localFile != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MPillButton(
+                    text = "用其他应用打开",
+                    onClick = { openWithOtherApp() },
+                    leadingIcon = Icons.Rounded.OpenInNew,
+                    modifier = Modifier.weight(1f),
+                )
+                MPrimaryButton(
+                    text = "分享文件",
+                    onClick = { shareFile() },
+                    leadingIcon = Icons.Rounded.Share,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

@@ -158,7 +158,30 @@ data class V1MoreCardState(
     val summary: String? = null,
     val pinned: Boolean = false,
     val enabled: Boolean = true,
+    /** Extra search terms (synonyms, feature keywords) matched by the unified search overlay. */
+    val searchKeywords: String = "",
 )
+
+enum class V1SearchEntryCategory { MORE, SETTINGS }
+
+/** One navigable entry contributed by the app root for the unified search overlay. */
+data class V1SearchEntry(
+    val id: String,
+    val category: V1SearchEntryCategory,
+    val title: String,
+    val subtitle: String? = null,
+    val keywords: String = "",
+)
+
+internal fun v1SearchMatches(
+    haystack: String,
+    query: String,
+): Boolean {
+    val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return true
+    val lower = haystack.lowercase()
+    return tokens.all { token -> lower.contains(token.lowercase()) }
+}
 
 /**
  * Presentation state for the Bots tab. Each Bot group is shown with its member count and optional
@@ -180,6 +203,8 @@ data class V1ShellState(
     val sidebarManualOrder: List<String> = emptyList(),
     /** Message-content search results for the unified search overlay, fed by the root. */
     val messageSearch: V1MessageSearchState = V1MessageSearchState(),
+    /** Extra searchable More/Shortcut and Settings destinations, supplied by the app root. */
+    val searchEntries: List<V1SearchEntry> = emptyList(),
 )
 
 data class V1ShellActions(
@@ -229,6 +254,8 @@ data class V1ShellActions(
     val onSearchMessages: ((String) -> Unit)? = null,
     /** Optional override for opening a message-search hit; defaults to opening the matching recent chat. */
     val onOpenMessageSearchHit: ((V1MessageSearchHit) -> Unit)? = null,
+    /** Opens one of [V1ShellState.searchEntries] selected in the unified search overlay. */
+    val onOpenSearchEntry: ((V1SearchEntry) -> Unit)? = null,
     /** Real Home attachment picker callback. When null the composer hides its attachment entry. */
     val onAttachFiles: (() -> Unit)? = null,
     /** Unified picker: switch the OpenCode-style agent preset (for example build/plan). */

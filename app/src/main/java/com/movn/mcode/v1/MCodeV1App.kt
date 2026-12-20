@@ -59,6 +59,7 @@ import com.movn.mcode.feature.shell.V1MoreCardState
 import com.movn.mcode.feature.shell.V1MoreDestination
 import com.movn.mcode.feature.shell.V1ProjectOption
 import com.movn.mcode.feature.shell.V1RecentChat
+import com.movn.mcode.feature.shell.V1SearchEntry
 import com.movn.mcode.feature.shell.V1ShellActions
 import com.movn.mcode.feature.shell.V1ShellScreen
 import com.movn.mcode.feature.shell.V1ShellState
@@ -260,6 +261,9 @@ fun MCodeV1App(
     val visibleChatSessionId = remember { MutableStateFlow<String?>(null) }
     var messageSearchState by remember { mutableStateOf(V1MessageSearchState()) }
     var messageSearchJob by remember { mutableStateOf<Job?>(null) }
+    var settingsInitialPageKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsInitialDialogKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsInitialSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Physical cleanup for sessions replaced by a cross-agent handoff: remove the backend
     // session, its per-session effort/continuity/draft records and message-search cache, then let
@@ -1720,6 +1724,7 @@ fun MCodeV1App(
                 summary = moreSummaries[destination],
                 pinned = destination in pinnedDestinations,
                 enabled = true,
+                searchKeywords = moreCardSearchKeywords(destination),
             )
         }
 
@@ -1773,6 +1778,47 @@ fun MCodeV1App(
             applyError = homeOverviewApplyError,
         )
 
+    val searchEntries = remember(context) { buildV1SearchEntries(context) }
+
+    fun openSettingsTarget(
+        pageKey: String? = null,
+        dialogKey: String? = null,
+        sectionKey: String? = null,
+    ) {
+        settingsInitialPageKey = pageKey
+        settingsInitialDialogKey = dialogKey
+        settingsInitialSectionKey = sectionKey
+        navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+    }
+
+    fun openSearchEntry(entry: V1SearchEntry) {
+        val id = entry.id
+        when {
+            id == "more:environment" -> navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true }
+            id == "more:archive" -> navController.navigate(ROUTE_ARCHIVE) { launchSingleTop = true }
+            id == "more:inbox" -> navController.navigate(ROUTE_INBOX) { launchSingleTop = true }
+            id == "more:message-search" -> navController.navigate(ROUTE_MESSAGE_SEARCH) { launchSingleTop = true }
+            id == "more:create-bot" -> navController.navigate(botEditorRoute(null)) { launchSingleTop = true }
+            id == "more:create-bot-group" -> navController.navigate(botGroupEditorRoute(null)) { launchSingleTop = true }
+            id.startsWith("settings:page:") -> openSettingsTarget(pageKey = id.removePrefix("settings:page:"))
+            id.startsWith("settings:dialog:") -> {
+                val dialogKey = id.removePrefix("settings:dialog:")
+                val sectionKey =
+                    when (dialogKey) {
+                        "theme", "language", "syntaxTheme" -> "appearance"
+                        "sendBehavior", "toolCallDetail", "rateLimitDisplay" -> "chat"
+                        "archiveDays", "maxSessions" -> "sessions"
+                        else -> null
+                    }
+                openSettingsTarget(dialogKey = dialogKey, sectionKey = sectionKey)
+            }
+            id.startsWith("settings:section:") ->
+                openSettingsTarget(
+                    sectionKey = id.removePrefix("settings:section:").substringBefore(':'),
+                )
+        }
+    }
+
     val shellState =
         V1ShellState(
             home =
@@ -1797,6 +1843,7 @@ fun MCodeV1App(
             sidebarSortMode = V1SidebarSortMode.fromKey(preferences.drawerSortMode.key),
             sidebarManualOrder = preferences.drawerManualOrder,
             messageSearch = messageSearchState,
+            searchEntries = searchEntries,
         )
 
     val shellActions =
@@ -1817,6 +1864,7 @@ fun MCodeV1App(
             onChangeSidebarManualOrder = { order -> app.preferences.setDrawerManualOrder(order) },
             onNewChatInProject = { option -> startFreshChat(option.path, null) },
             onSearchMessages = { query -> searchMessages(query) },
+            onOpenSearchEntry = { entry -> openSearchEntry(entry) },
             onOpenMessageSearchHit = { hit ->
                 val recent = recentChats.firstOrNull { it.id == hit.sessionId }
                 if (recent != null) {
@@ -2287,6 +2335,14 @@ fun MCodeV1App(
                             archivedSessionIds.update { it - ids }
                             deletedSessionIds.update { it - ids }
                             app.preferences.markSessionsRestored(ids)
+                        },
+                        initialPageKey = settingsInitialPageKey,
+                        initialDialogKey = settingsInitialDialogKey,
+                        initialSectionKey = settingsInitialSectionKey,
+                        onInitialTargetConsumed = {
+                            settingsInitialPageKey = null
+                            settingsInitialDialogKey = null
+                            settingsInitialSectionKey = null
                         },
                         onArchiveDeleted = { ids ->
                             archivedSessionIds.update { it - ids }

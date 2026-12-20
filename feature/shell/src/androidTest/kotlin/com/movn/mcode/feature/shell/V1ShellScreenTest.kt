@@ -657,6 +657,65 @@ class V1ShellScreenTest {
         composeRule.runOnIdle { assertEquals(1, chatBacks) }
     }
 
+    @Test
+    fun searchOverlayFindsCategorizedShortcutsAndSettingsEntries() {
+        val actions = RecordingActions()
+        val entries =
+            listOf(
+                V1SearchEntry(
+                    id = "more:environment",
+                    category = V1SearchEntryCategory.MORE,
+                    title = "运行环境管理",
+                    subtitle = "本地运行时",
+                    keywords = "environment runtime",
+                ),
+                V1SearchEntry(
+                    id = "settings:dialog:theme",
+                    category = V1SearchEntryCategory.SETTINGS,
+                    title = "主题",
+                    subtitle = "外观：浅色、深色或跟随系统",
+                    keywords = "theme appearance dark",
+                ),
+                V1SearchEntry(
+                    id = "settings:page:voice",
+                    category = V1SearchEntryCategory.SETTINGS,
+                    title = "语音与唤醒词",
+                    subtitle = "TTS",
+                    keywords = "voice speech tts",
+                ),
+            )
+        val state = baseState(recentChats = testChats()).copy(searchEntries = entries)
+        setShellContent({ state }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        val searchCapsule = string(R.string.v1_more_search)
+        composeRule.onNodeWithText(searchCapsule).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("主题")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_section_settings)).assertExists()
+        composeRule.onNodeWithText("外观：浅色、深色或跟随系统", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("settings:dialog:theme"), actions.openedSearchEntries.map { it.id })
+        }
+
+        composeRule.onNodeWithText(searchCapsule).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("environment")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_section_more)).assertExists()
+        composeRule.onNodeWithText("运行环境管理").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(
+                listOf("settings:dialog:theme", "more:environment"),
+                actions.openedSearchEntries.map { it.id },
+            )
+        }
+    }
+
     private class RecordingActions(
         withCreateBot: Boolean = false,
         withCreateGroup: Boolean = false,
@@ -671,6 +730,7 @@ class V1ShellScreenTest {
         val openedBots = mutableListOf<String>()
         val openedBotSettings = mutableListOf<String>()
         val openedGroups = mutableListOf<String>()
+        val openedSearchEntries = mutableListOf<V1SearchEntry>()
         var createBotCalls = 0
         var createGroupCalls = 0
 
@@ -686,6 +746,7 @@ class V1ShellScreenTest {
                 onOpenBot = { openedBots += it },
                 onOpenBotSettings = { openedBotSettings += it },
                 onOpenBotGroup = { openedGroups += it },
+                onOpenSearchEntry = { openedSearchEntries += it },
                 onCreateBot = if (withCreateBot) ({ createBotCalls++ }) else null,
                 onCreateBotGroup = if (withCreateGroup) ({ createGroupCalls++ }) else null,
             )
