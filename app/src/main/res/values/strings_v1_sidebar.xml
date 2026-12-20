@@ -16,7 +16,6 @@
     <string name="v1_sidebar_delete_title">Delete chats?</string>
     <string name="v1_sidebar_delete_selected_body">%1$d chats will be permanently deleted.</string>
     <string name="v1_sidebar_archive">Archive</string>
-    <string name="v1_sidebar_inbox">Inbox</string>
     <string name="v1_sidebar_select">Select</string>
     <string name="v1_sidebar_move_up">Move up</string>
     <string name="v1_sidebar_move_down">Move down</string>
@@ -27,4 +26,6 @@
     <string name="v1_search_section_messages">Messages</string>
     <string name="v1_search_messages_searching">Searching messages…</string>
     <string name="v1_search_message_match_count">%1$d matches</string>
+    <string name="v1_add_project">Add project</string>
+    <string name="v1_pending_count">%1$d pending</string>
 </resources>

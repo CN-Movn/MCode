@@ -94,7 +94,6 @@ import com.yugahashimoto.andcode.feature.chat.ToolStatus
 import com.yugahashimoto.andcode.feature.chat.boundTextForDisplay
 import com.yugahashimoto.andcode.feature.chat.groupConversationTimeline
 import com.yugahashimoto.andcode.feature.chat.summarizeActivity
-import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -110,11 +109,6 @@ internal fun V1ChatTimeline(
     onOpenDeliveredFile: (TurnArtifactsRecord, DeliveredFile) -> Unit,
     onOpenSubagent: (SubagentMeta) -> Unit,
     onDismissTodo: (String) -> Unit,
-    onRespondToPermission: (String, PermissionResponse, Boolean) -> Unit,
-    onSelectQuestionAnswer: (String, Int, String) -> Unit,
-    onSubmitQuestion: (String) -> Unit,
-    onDismissQuestion: (String) -> Unit,
-    onCancelQuestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val timeline =
@@ -175,21 +169,6 @@ internal fun V1ChatTimeline(
                     fadeOutSpec = null,
                 )) { V1ProcessingRow(state) }
             }
-        }
-        items(state.pendingQuestions, key = { "v1-question-${it.request.id}" }) { question ->
-            V1QuestionCard(
-                question = question,
-                onAnswerSelected = onSelectQuestionAnswer,
-                onSubmit = onSubmitQuestion,
-                onDismiss = onDismissQuestion,
-                onCancel = onCancelQuestion,
-            )
-        }
-        items(state.permissions, key = { "v1-permission-${it.id}" }) { permission ->
-            V1PermissionCard(
-                permission = permission,
-                onRespond = onRespondToPermission,
-            )
         }
         item(key = "v1-bottom-space") { Spacer(Modifier.height(6.dp)) }
     }

@@ -54,6 +54,8 @@ interface UnreadSessionStore {
 
 data class RuntimeActivityState(
     val activeSessionIds: Set<String> = emptySet(),
+    val questionSessions: Map<String, String> = emptyMap(),
+    val failedSessionIds: Set<String> = emptySet(),
     val completedSessionIds: Set<String> = emptySet(),
     /** Sessions whose current run has ended; late stream events must not resurrect them. */
     val settledSessionIds: Set<String> = emptySet(),
@@ -239,6 +241,7 @@ class RuntimeActivityRepository(
             isActive = { sessionId -> sessionId in mutableState.value.activeSessionIds },
             onGaveUp = { target, sessionId, failure ->
                 if (!failure.alreadyLogged) appendLog(messages.eventError, failure.message, sessionId)
+                markFailed(sessionId)
                 onSessionError?.invoke(sessionId, failure.message, failure.name, target.id)
             },
         )
@@ -522,6 +525,7 @@ class RuntimeActivityRepository(
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
+                questionSessions = current.questionSessions.filterValues { it != sessionId },
                 settledSessionIds = current.settledSessionIds + sessionId,
                 mutedSessionIds = current.mutedSessionIds + sessionId,
             )
@@ -590,6 +594,7 @@ class RuntimeActivityRepository(
         for (sessionId in interrupted) {
             val parentId = parentOf(sessionId)
             if (parentId == null || parentId !in interrupted) {
+                markFailed(sessionId)
                 onSessionError?.invoke(sessionId, detail, RUNTIME_RESTARTED_ERROR_NAME, target.id)
             }
         }
@@ -618,9 +623,13 @@ class RuntimeActivityRepository(
     /** The chat that started [sessionId], as the event stream has told it; null when it is a chat of its own or not known yet. */
     fun parentOf(sessionId: String): String? = synchronized(parentLock) { parentIds[sessionId] }
 
+    private fun markFailed(sessionId: String) {
+        mutableState.update { it.copy(failedSessionIds = it.failedSessionIds + sessionId) }
+    }
+
     fun markSessionRead(sessionId: String) {
         mutableState.update { current ->
-            current.copy(completedSessionIds = current.completedSessionIds - sessionId)
+            current.copy(completedSessionIds = current.completedSessionIds - sessionId, failedSessionIds = current.failedSessionIds - sessionId)
         }
         persistUnread()
     }
@@ -651,6 +660,7 @@ class RuntimeActivityRepository(
             val removedIds = removedPermissionIds.toSet()
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
+                failedSessionIds = current.failedSessionIds - sessionId,
                 completedSessionIds = current.completedSessionIds - sessionId,
                 settledSessionIds = current.settledSessionIds - sessionId,
                 mutedSessionIds = current.mutedSessionIds - sessionId,
@@ -684,6 +694,7 @@ class RuntimeActivityRepository(
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds + sessionId,
+                failedSessionIds = current.failedSessionIds - sessionId,
                 completedSessionIds = current.completedSessionIds - sessionId,
                 settledSessionIds = current.settledSessionIds - sessionId,
                 mutedSessionIds = current.mutedSessionIds - sessionId,
@@ -698,6 +709,7 @@ class RuntimeActivityRepository(
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
                 mutedSessionIds = current.mutedSessionIds + sessionId,
+                questionSessions = current.questionSessions.filterValues { it != sessionId },
             )
         }
     }
@@ -718,6 +730,7 @@ class RuntimeActivityRepository(
                     } else {
                         current.completedSessionIds - sessionId
                     },
+                questionSessions = current.questionSessions.filterValues { it != sessionId },
                 settledSessionIds = current.settledSessionIds + sessionId,
             )
         }
@@ -763,6 +776,7 @@ class RuntimeActivityRepository(
             is OpenCodeEvent.SessionStatusChanged -> handleSessionStatusChanged(target, event)
             is OpenCodeEvent.SessionError -> handleSessionError(target, event)
             is OpenCodeEvent.QuestionAsked -> {
+                mutableState.update { it.copy(questionSessions = it.questionSessions + (event.request.id to event.request.sessionId)) }
                 activateSession(target, event.request.sessionId, force = true)
                 appendLog(messages.eventQuestion, event.request.questions.firstOrNull()?.question, event.request.sessionId)
                 onQuestionAsked?.invoke(
@@ -772,6 +786,7 @@ class RuntimeActivityRepository(
                 )
             }
             is OpenCodeEvent.QuestionReplied -> {
+                mutableState.update { it.copy(questionSessions = it.questionSessions - event.requestId) }
                 onQuestionResolved?.invoke(event.requestId)
             }
             is OpenCodeEvent.TurnFileChangesRecorded, is OpenCodeEvent.DeliverablesPresented -> Unit
@@ -838,6 +853,7 @@ class RuntimeActivityRepository(
             mutableState.update { current ->
                 current.copy(
                     activeSessionIds = current.activeSessionIds - sessionId,
+                    questionSessions = current.questionSessions.filterValues { it != sessionId },
                     settledSessionIds = current.settledSessionIds + sessionId,
                     mutedSessionIds = current.mutedSessionIds + sessionId,
                 )
@@ -870,6 +886,7 @@ class RuntimeActivityRepository(
                 ResumeFailure(message = event.message, name = event.name, alreadyLogged = true),
             )
         } else {
+            event.sessionId?.let(::markFailed)
             onSessionError?.invoke(event.sessionId, event.message, event.name, target.id)
         }
     }
@@ -898,6 +915,7 @@ class RuntimeActivityRepository(
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
                 completedSessionIds = current.completedSessionIds + sessionId,
+                questionSessions = current.questionSessions.filterValues { it != sessionId },
                 settledSessionIds = current.settledSessionIds + sessionId,
                 mutedSessionIds = current.mutedSessionIds - sessionId,
             )
@@ -917,6 +935,7 @@ class RuntimeActivityRepository(
             // double the log entry and the crash record.
             if (!muted) {
                 appendLog(messages.eventError, resume.errorMessage, sessionId)
+                markFailed(sessionId)
                 onSessionError?.invoke(sessionId, resume.errorMessage, resume.errorName, target.id)
             }
             return

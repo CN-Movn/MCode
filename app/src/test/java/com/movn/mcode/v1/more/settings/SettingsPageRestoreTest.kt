@@ -20,7 +20,6 @@ class SettingsPageRestoreTest {
             SettingsPage.ProjectActions,
             SettingsPage.Archive,
             SettingsPage.MessageSearch,
-            SettingsPage.Inbox,
         ) + LegalDocument.entries.map { SettingsPage.Legal(it) }
         for (page in pages) assertEquals(page, settingsPageSaver.restore(page.key))
         assertSame(SettingsPage.Main, settingsPageSaver.restore("legal/removed"))

@@ -87,6 +87,8 @@ data class V1HomeState(
     val modelPickerCommitToken: Int = 0,
 )
 
+enum class ChatIndicator { PENDING, FAILED, RUNNING, REPLIED }
+
 data class V1RecentChat(
     val id: String,
     val title: String,
@@ -98,6 +100,7 @@ data class V1RecentChat(
     val statusLabel: String? = null,
     /** Canonical project folder reported by the owning runtime; used for accurate sidebar project filtering. */
     val projectPath: String? = null,
+    val indicator: ChatIndicator? = null,
 )
 
 /** How the shell sidebar orders conversations inside its pinned and unpinned sections. */
@@ -212,6 +215,7 @@ data class V1ShellActions(
     val onNewChat: () -> Unit,
     val onSendPrompt: (String) -> Unit,
     val onOpenRecentChat: (V1RecentChat) -> Unit,
+    val onAddProject: () -> Unit = {},
     val onSelectProject: (V1ProjectOption) -> Unit,
     val onOpenMoreDestination: (V1MoreDestination) -> Unit,
     val onToggleMoreCardPinned: (V1MoreDestination) -> Unit,
@@ -247,10 +251,6 @@ data class V1ShellActions(
     val onSelectSidebarSortMode: (V1SidebarSortMode) -> Unit = {},
     /** Persisted manual conversation order changed (drag reorder or accessible move up/down). */
     val onChangeSidebarManualOrder: (List<String>) -> Unit = {},
-    /** Optional Archive destination entry in the sidebar footer; rendered only when provided. */
-    val onOpenArchive: (() -> Unit)? = null,
-    /** Optional Inbox destination entry in the sidebar footer; rendered only when provided. */
-    val onOpenInbox: (() -> Unit)? = null,
     /** Called with the trimmed query while the search overlay is open; empty string resets results. */
     val onSearchMessages: ((String) -> Unit)? = null,
     /** Optional override for opening a message-search hit; defaults to opening the matching recent chat. */

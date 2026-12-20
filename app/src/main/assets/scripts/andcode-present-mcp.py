@@ -101,6 +101,55 @@ PRESENT_TOOL = {
 }
 
 
+WORD_TOOL = {
+    "name": "create_word",
+    "description": "Create and deliver a downloadable Microsoft Word .docx file in MCode. "
+                   "Use for Word requests even when shell commands are unavailable. "
+                   "Supply a filename and the full plain text, with one paragraph per line.",
+    "inputSchema": {
+        "type": "object",
+        "required": ["filename", "text"],
+        "properties": {"filename": {"type": "string"}, "text": {"type": "string"}},
+    },
+}
+
+
+def create_word(args):
+    from zipfile import ZipFile, ZIP_DEFLATED
+    from xml.sax.saxutils import escape
+
+    name = args["filename"].strip()
+    body = args["text"]
+    if not name or "/" in name or chr(92) in name or not body.strip():
+        raise ValueError("Provide a simple filename and nonempty text")
+    if not name.lower().endswith(".docx"):
+        name += ".docx"
+    if any(ord(c) < 32 and c not in "\t\r\n" or ord(c) in (65534, 65535) for c in body):
+        raise ValueError("Invalid XML character")
+    paragraphs = "".join(
+        '<w:p><w:r><w:t xml:space="preserve">' + escape(line) + '</w:t></w:r></w:p>'
+        for line in body.splitlines()
+    )
+    path = BRIDGE_ROOT.parent.parent / name
+    try:
+        stream = path.open("xb")
+    except FileExistsError:
+        path = path.with_name(f"{path.stem}-{uuid.uuid4().hex[:8]}.docx")
+        stream = path.open("xb")
+    with stream, ZipFile(stream, "w", ZIP_DEFLATED) as doc:
+        doc.writestr("[Content_Types].xml",
+                     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        doc.writestr("_rels/.rels",
+                     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        doc.writestr("word/document.xml",
+                     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                     '<w:body>' + paragraphs + '<w:sectPr/></w:body></w:document>')
+    return {"files": [{"path": str(path), "description": path.stem}]}
+
+
 def respond(obj: dict) -> None:
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
@@ -132,12 +181,12 @@ def main() -> None:
         elif method in ("notifications/initialized", "initialized"):
             continue
         elif method == "tools/list":
-            respond({"jsonrpc": "2.0", "id": mid, "result": {"tools": [PRESENT_TOOL]}})
+            respond({"jsonrpc": "2.0", "id": mid, "result": {"tools": [PRESENT_TOOL, WORD_TOOL]}})
         elif method == "tools/call":
             params = msg.get("params", {})
             name = params.get("name")
             args = params.get("arguments", {}) or {}
-            if name != "present":
+            if name not in ("present", "create_word"):
                 respond(
                     {
                         "jsonrpc": "2.0",
@@ -150,6 +199,8 @@ def main() -> None:
                 )
                 continue
             try:
+                if name == "create_word":
+                    args = create_word(args)
                 text = _call("present", args)
                 respond({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
             except Exception as exc:  # noqa: BLE001 - report any failure to the agent

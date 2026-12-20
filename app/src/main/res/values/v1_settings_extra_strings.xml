@@ -55,8 +55,6 @@
     <string name="v1_diagnostics_row_subtitle">App, device, runtime process, storage and crash data with copy/share</string>
     <string name="v1_sessions_archive_row">Archive</string>
     <string name="v1_sessions_archive_subtitle">Restore or permanently delete archived chats</string>
-    <string name="v1_sessions_inbox_row">Inbox</string>
-    <string name="v1_sessions_inbox_subtitle">Approvals, running chats and finished chats across agents</string>
     <string name="v1_sessions_search_row">Search messages</string>
     <string name="v1_sessions_search_subtitle">Full-text search inside chat messages from every agent</string>
     <string name="v1_project_actions_row_subtitle">Global actions from .and-code/actions.json</string>
@@ -264,7 +262,7 @@
     <string name="v1_project_actions_saved">Global project actions saved.</string>
     <string name="v1_project_actions_save_failed">Could not save project actions.</string>
 
-    <!-- Archive / search / inbox screens -->
+    <!-- Archive / search screens -->
     <string name="v1_common_untitled_chat">Untitled chat</string>
     <string name="v1_common_close">Close</string>
     <string name="v1_common_back">Back</string>
@@ -307,26 +305,4 @@
     <string name="v1_message_search_match_count">%1$d matches</string>
     <string name="v1_message_search_clear">Clear search</string>
     <string name="v1_message_search_searching">Searching…</string>
-    <string name="v1_inbox_title">Inbox</string>
-    <string name="v1_inbox_section_needs_you">Needs you</string>
-    <string name="v1_inbox_section_running">Running</string>
-    <string name="v1_inbox_section_finished">Finished</string>
-    <string name="v1_inbox_empty_title">All caught up</string>
-    <string name="v1_inbox_empty_body">Approval requests, running chats and chats that finished while you were away from every agent gather here.</string>
-    <string name="v1_inbox_working">Working…</string>
-    <string name="v1_inbox_reply">Reply</string>
-    <string name="v1_inbox_reply_hint">Reply to this chat</string>
-    <string name="v1_inbox_mark_read">Mark read</string>
-    <string name="v1_inbox_mark_all_read">Mark all read</string>
-    <string name="v1_inbox_open_to_reply">Open chat to reply</string>
-    <string name="v1_inbox_failed_approval">Could not send your answer. Retry in the chat.</string>
-    <string name="v1_inbox_failed_stop">Could not stop the run.</string>
-    <string name="v1_inbox_failed_reply">Could not send the reply.</string>
-    <string name="v1_inbox_allow_once">Allow once</string>
-    <string name="v1_inbox_always_allow">Always allow</string>
-    <string name="v1_inbox_reject">Reject</string>
-    <string name="v1_inbox_answering">Sending answer…</string>
-    <string name="v1_inbox_stop">Stop</string>
-    <string name="v1_inbox_dismiss_error">Dismiss</string>
-    <string name="v1_inbox_send">Send</string>
 </resources>

@@ -335,7 +335,9 @@ class LocalOpenCodeAcpRuntime(
             startedAtMillis = nowMillis()
             readerJob.invokeOnCompletion { cause -> handleProcessEnded(created, cause) }
             try {
-                val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
+                val init = withTimeoutOrNull(60_000L) {
+                    client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
+                } ?: error("OpenCode ACP initialization timed out. Please retry.")
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
                 created.supportsSessionDelete = init.supportsSessionDelete
                 events.tryEmit(OpenCodeEvent.ServerConnected)
@@ -806,45 +808,52 @@ class LocalOpenCodeAcpRuntime(
         request: PromptRequest,
     ): Unit =
         withContext(Dispatchers.IO) {
-            val client = ensureClient()
-            ensureSessionAttached(sessionId)
-
-            // Cancel any stale in-flight turn on the same session so it cannot finish or clobber
-            // the new turn's live assistant message or emit a premature idle event.
-            activeTurns.remove(sessionId)?.let { previous ->
-                previous.job.cancel()
-                settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
+            // During session/load the reader sends all updates to the replay collector.
+            // Publish the live turn under the same lock before allowing another history read.
+            historyLoadLocks.computeIfAbsent(sessionId) { Mutex() }.withLock {
+                startPrompt(sessionId, request)
             }
-
-            val model = applySessionConfigForPrompt(client, sessionId, request)
-            recordUserPromptMessage(sessionId, request)
-
-            val blocks = buildPromptBlocks(request)
-            val turnId = idGenerator()
-            val beginEvents = translator.beginTurn(sessionId)
-            val assistantMsgId =
-                beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
-            val liveMessage =
-                LiveAssistantMessage(
-                    messageId = assistantMsgId,
-                    sessionId = sessionId,
-                    createdAt = nowMillis(),
-                    agent = request.agent?.takeIf(String::isNotBlank),
-                    initialModel = model,
-                )
-            liveAssistantMessages[sessionId] = liveMessage
-            beginEvents.forEach { events.tryEmit(it) }
-            events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_BUSY))
-
-            val job =
-                scope.launch(start = CoroutineStart.LAZY) {
-                    executePromptTurn(client, sessionId, blocks, turnId, liveMessage)
-                }
-            activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage)
-            refreshForegroundNeed()
-            job.start()
-            Unit
         }
+
+    private suspend fun startPrompt(sessionId: String, request: PromptRequest) {
+        val client = ensureClient()
+        ensureSessionAttached(sessionId)
+
+        // Cancel any stale in-flight turn on the same session so it cannot finish or clobber
+        // the new turn's live assistant message or emit a premature idle event.
+        activeTurns.remove(sessionId)?.let { previous ->
+            previous.job.cancel()
+            settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
+        }
+
+        val model = applySessionConfigForPrompt(client, sessionId, request)
+        recordUserPromptMessage(sessionId, request)
+
+        val blocks = buildPromptBlocks(request)
+        val turnId = idGenerator()
+        val beginEvents = translator.beginTurn(sessionId)
+        val assistantMsgId =
+            beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
+        val liveMessage =
+            LiveAssistantMessage(
+                messageId = assistantMsgId,
+                sessionId = sessionId,
+                createdAt = nowMillis(),
+                agent = request.agent?.takeIf(String::isNotBlank),
+                initialModel = model,
+            )
+        liveAssistantMessages[sessionId] = liveMessage
+        beginEvents.forEach { events.tryEmit(it) }
+        events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_BUSY))
+
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                executePromptTurn(client, sessionId, blocks, turnId, liveMessage)
+            }
+        activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage)
+        refreshForegroundNeed()
+        job.start()
+    }
 
     private fun recordUserPromptMessage(
         sessionId: String,

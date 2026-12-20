@@ -58,6 +58,7 @@ import com.movn.mcode.feature.shell.V1ModelOption
 import com.movn.mcode.feature.shell.V1MoreCardState
 import com.movn.mcode.feature.shell.V1MoreDestination
 import com.movn.mcode.feature.shell.V1ProjectOption
+import com.movn.mcode.feature.shell.ChatIndicator
 import com.movn.mcode.feature.shell.V1RecentChat
 import com.movn.mcode.feature.shell.V1SearchEntry
 import com.movn.mcode.feature.shell.V1ShellActions
@@ -84,7 +85,6 @@ import com.movn.mcode.v1.chat.v1RuntimeLabel
 import com.movn.mcode.v1.more.accounts.V1SubscriptionsRoute
 import com.movn.mcode.v1.more.agents.V1AgentsRoute
 import com.movn.mcode.v1.more.archive.V1ArchiveRoute
-import com.movn.mcode.v1.more.archive.V1InboxRoute
 import com.movn.mcode.v1.more.archive.V1MessageSearchRoute
 import com.movn.mcode.v1.more.environment.V1EnvironmentRoute
 import com.movn.mcode.v1.more.files.V1FilesRoute
@@ -150,7 +150,6 @@ private const val ROUTE_SCHEDULES = "v1/more/schedules"
 private const val ROUTE_SETTINGS = "v1/more/settings"
 private const val ROUTE_ARCHIVE = "v1/more/archive"
 private const val ROUTE_MESSAGE_SEARCH = "v1/more/search"
-private const val ROUTE_INBOX = "v1/more/inbox"
 
 private fun encodeArg(value: String?): String =
     if (value.isNullOrEmpty()) {
@@ -1642,7 +1641,7 @@ fun MCodeV1App(
     }
 
     val recentChats =
-        remember(recentSessions, context) {
+        remember(recentSessions, context, activityState, homeChatState.pendingQuestions, homeChatState.permissions) {
             recentSessions.take(30).map { session ->
                 val agentName = session.agent?.let { context.getString(it.displayNameRes) }
                 V1RecentChat(
@@ -1653,6 +1652,16 @@ fun MCodeV1App(
                     runtimeId = session.runtimeId,
                     directory = session.directory,
                     pinned = session.isPinned,
+                    indicator = when {
+                        activityState.permissions.any { it.sessionId == session.id } ||
+                            session.id in activityState.questionSessions.values ||
+                            homeChatState.permissions.any { it.sessionId == session.id } ||
+                            homeChatState.pendingQuestions.any { it.request.sessionId == session.id } -> ChatIndicator.PENDING
+                        session.isActive -> ChatIndicator.RUNNING
+                        session.id in activityState.failedSessionIds -> ChatIndicator.FAILED
+                        session.hasUnread -> ChatIndicator.REPLIED
+                        else -> null
+                    },
                     statusLabel =
                         when {
                             session.isActive -> context.getString(R.string.v1_shell_running)
@@ -1819,7 +1828,6 @@ fun MCodeV1App(
         when {
             id == "more:environment" -> navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true }
             id == "more:archive" -> navController.navigate(ROUTE_ARCHIVE) { launchSingleTop = true }
-            id == "more:inbox" -> navController.navigate(ROUTE_INBOX) { launchSingleTop = true }
             id == "more:message-search" -> navController.navigate(ROUTE_MESSAGE_SEARCH) { launchSingleTop = true }
             id == "more:create-bot" -> navController.navigate(botEditorRoute(null)) { launchSingleTop = true }
             id == "more:create-bot-group" -> navController.navigate(botGroupEditorRoute(null)) { launchSingleTop = true }
@@ -1874,6 +1882,7 @@ fun MCodeV1App(
             onNewChat = { startFreshChat(null, null, enterChat = false) },
             onSendPrompt = { prompt -> startFreshChat(null, prompt) },
             onOpenRecentChat = { chat -> openRecentChat(chat) },
+            onAddProject = { navController.navigate("$ROUTE_PROJECTS/add") },
             onSelectProject = { option -> homeChatViewModel.selectWorkspace(option.path.ifBlank { null }) },
             onSetSessionPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
             onRenameSession = { id, runtimeId, title -> renameSession(id, runtimeId, title) },
@@ -1997,8 +2006,6 @@ fun MCodeV1App(
                     homeOverviewApplyError = null
                 }
             },
-            onOpenArchive = { navController.navigate(ROUTE_ARCHIVE) { launchSingleTop = true } },
-            onOpenInbox = { navController.navigate(ROUTE_INBOX) { launchSingleTop = true } },
             onOpenMoreDestination = { destination ->
                 val route =
                     when (destination) {
@@ -2248,6 +2255,9 @@ fun MCodeV1App(
                     )
                 }
 
+                composable("$ROUTE_PROJECTS/add") {
+                    V1ProjectsRoute(app = app, onBack = popBack, addImmediately = true)
+                }
                 composable(ROUTE_PROJECTS) {
                     V1ProjectsRoute(
                         app = app,
@@ -2355,7 +2365,6 @@ fun MCodeV1App(
                         },
                         archivedSessionIds = archivedSessionIdSet,
                         deletedSessionIds = deletedSessionIdSet + supersededSessionIds,
-                        inboxVisibleSessionId = visibleChatSession,
                         onArchiveRestored = { ids ->
                             archivedSessionIds.update { it - ids }
                             deletedSessionIds.update { it - ids }
@@ -2409,18 +2418,6 @@ fun MCodeV1App(
                         },
                         hiddenSessionIds = deletedSessionIdSet + supersededSessionIds + botOwnedSessionIds,
                         archivedSessionIds = archivedSessionIdSet,
-                    )
-                }
-                composable(ROUTE_INBOX) {
-                    V1InboxRoute(
-                        app = app,
-                        onBack = popBack,
-                        onOpenSession = { sessionId, title, runtimeId ->
-                            openSessionByDeepLink(sessionId, runtimeId, title, null)
-                        },
-                        visibleSessionId = visibleChatSession,
-                        hiddenSessionIds =
-                            deletedSessionIdSet + supersededSessionIds + archivedSessionIdSet + botOwnedSessionIds,
                     )
                 }
             }

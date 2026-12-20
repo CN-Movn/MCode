@@ -21,6 +21,7 @@ import java.io.File
 @Composable
 fun V1ProjectsRoute(
     app: AndCodeApplication,
+    addImmediately: Boolean = false,
     onBack: () -> Unit,
     onOpenChat: (workspacePath: String?) -> Unit = {},
     onOpenFiles: (workspacePath: String) -> Unit = {},
@@ -68,6 +69,9 @@ fun V1ProjectsRoute(
         }
     }
 
+    LaunchedEffect(addImmediately) {
+        if (addImmediately && !workspaceState.folderPicker.visible) workspaceViewModel.openFolderPicker()
+    }
     val picker = workspaceState.folderPicker
     if (picker.visible) {
         V1FolderPickerScreen(

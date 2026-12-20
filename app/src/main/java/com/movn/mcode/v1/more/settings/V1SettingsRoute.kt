@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
@@ -83,7 +82,6 @@ import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
 import com.movn.mcode.v1.more.archive.V1ArchiveRoute
-import com.movn.mcode.v1.more.archive.V1InboxRoute
 import com.movn.mcode.v1.more.archive.V1MessageSearchRoute
 import com.movn.mcode.v1.more.archive.v1OpenSessionViaDeepLink
 import com.yugahashimoto.andcode.AndCodeApplication
@@ -127,8 +125,6 @@ internal sealed class SettingsPage(val key: String) {
 
     data object MessageSearch : SettingsPage("message-search")
 
-    data object Inbox : SettingsPage("inbox")
-
     data class Legal(val document: LegalDocument) : SettingsPage("legal/${document.name}")
 }
 
@@ -145,7 +141,6 @@ internal fun settingsPageFromKey(key: String?): SettingsPage? =
         SettingsPage.ProjectActions.key -> SettingsPage.ProjectActions
         SettingsPage.Archive.key -> SettingsPage.Archive
         SettingsPage.MessageSearch.key -> SettingsPage.MessageSearch
-        SettingsPage.Inbox.key -> SettingsPage.Inbox
         else ->
             LegalDocument.entries.firstOrNull { "legal/${it.name}" == key }
                 ?.let { SettingsPage.Legal(it) }
@@ -205,7 +200,6 @@ fun V1SettingsRoute(
     onOpenSession: ((runtimeId: String?, sessionId: String, title: String?, directory: String?) -> Unit)? = null,
     archivedSessionIds: Set<String> = emptySet(),
     deletedSessionIds: Set<String> = emptySet(),
-    inboxVisibleSessionId: String? = null,
     onArchiveRestored: (Set<String>) -> Unit = {},
     onArchiveDeleted: (Set<String>) -> Unit = {},
     initialPageKey: String? = null,
@@ -311,17 +305,6 @@ fun V1SettingsRoute(
                     },
                     hiddenSessionIds = deletedSessionIds,
                     archivedSessionIds = archivedSessionIds,
-                )
-            }
-            SettingsPage.Inbox -> {
-                V1InboxRoute(
-                    app = app,
-                    onBack = { page = SettingsPage.Main },
-                    onOpenSession = { sessionId, title, runtimeId ->
-                        openSession(runtimeId, sessionId, title, null)
-                    },
-                    visibleSessionId = inboxVisibleSessionId,
-                    hiddenSessionIds = deletedSessionIds + archivedSessionIds,
                 )
             }
             is SettingsPage.Legal -> {
@@ -681,14 +664,6 @@ private fun V1SettingsMain(
                             title = stringResource(R.string.v1_sessions_archive_row),
                             subtitle = stringResource(R.string.v1_sessions_archive_subtitle),
                             onClick = { onOpenPage(SettingsPage.Archive) },
-                        )
-                        V1SettingsDivider()
-                        V1SettingsRow(
-                            icon = Icons.Rounded.Inbox,
-                            iconTint = colors.categoryScheduled,
-                            title = stringResource(R.string.v1_sessions_inbox_row),
-                            subtitle = stringResource(R.string.v1_sessions_inbox_subtitle),
-                            onClick = { onOpenPage(SettingsPage.Inbox) },
                         )
                         V1SettingsDivider()
                         V1SettingsRow(

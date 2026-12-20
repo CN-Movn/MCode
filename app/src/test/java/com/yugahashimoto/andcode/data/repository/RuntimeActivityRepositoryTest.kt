@@ -740,7 +740,7 @@ class RuntimeActivityRepositoryTest {
                     remoteFactory = { error("unused") },
                 )
             val asked = mutableListOf<Pair<QuestionRequest, String>>()
-            RuntimeActivityRepository(
+            val repository = RuntimeActivityRepository(
                 registry = registry,
                 scope = TestScope(dispatcher),
                 onQuestionAsked = { request, _, runtimeId -> asked += request to runtimeId },
@@ -758,6 +758,10 @@ class RuntimeActivityRepositoryTest {
             )
             advanceUntilIdle()
 
+            assertEquals(mapOf("q-1" to "ses_1"), repository.state.value.questionSessions)
+            target.eventFlow.emit(OpenCodeEvent.QuestionReplied("ses_1", "q-1"))
+            advanceUntilIdle()
+            assertTrue(repository.state.value.questionSessions.isEmpty())
             assertEquals(listOf("q-1"), asked.map { it.first.id })
             // The notification needs the runtime to open the right chat, so it travels with the ask.
             assertEquals(listOf(target.id), asked.map { it.second })
@@ -869,6 +873,9 @@ class RuntimeActivityRepositoryTest {
 
             assertTrue(completed.isEmpty())
             assertTrue(repository.state.value.mutedSessionIds.isEmpty())
+            assertEquals(setOf("ses_1"), repository.state.value.failedSessionIds)
+            repository.markSessionRead("ses_1")
+            assertTrue(repository.state.value.failedSessionIds.isEmpty())
         }
 
     @Test

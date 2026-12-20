@@ -192,6 +192,8 @@ class V1ShellScreenTest {
 
         composeRule.onNodeWithText(string(R.string.v1_app_name)).assertExists()
         composeRule.onNodeWithText(chatsHeader).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_card_projects)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_add_project)).assertExists()
         composeRule.onNodeWithText(string(R.string.v1_drawer_recent)).assertExists()
         composeRule.onNodeWithText(string(R.string.v1_tab_home)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.v1_tab_bots)).assertDoesNotExist()

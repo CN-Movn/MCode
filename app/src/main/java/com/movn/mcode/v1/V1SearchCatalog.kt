@@ -56,13 +56,6 @@ internal fun buildV1SearchEntries(context: Context): List<V1SearchEntry> {
         "archive archived 归档 已归档 会话 聊天 恢复 永久删除",
     )
     add(
-        "more:inbox",
-        V1SearchEntryCategory.MORE,
-        context.getString(R.string.v1_sessions_inbox_row),
-        context.getString(R.string.v1_sessions_inbox_subtitle),
-        "inbox 收件箱 通知 待批准 运行中 已完成",
-    )
-    add(
         "more:message-search",
         V1SearchEntryCategory.MORE,
         context.getString(R.string.v1_sessions_search_row),
@@ -203,13 +196,6 @@ internal fun buildV1SearchEntries(context: Context): List<V1SearchEntry> {
         context.getString(R.string.v1_sessions_archive_row),
         context.getString(R.string.v1_sessions_archive_subtitle),
         "archive sessions 归档 已归档 会话 恢复 删除",
-    )
-    add(
-        "settings:page:inbox",
-        V1SearchEntryCategory.SETTINGS,
-        context.getString(R.string.v1_sessions_inbox_row),
-        context.getString(R.string.v1_sessions_inbox_subtitle),
-        "inbox 收件箱 通知 待批准 会话",
     )
     add(
         "settings:page:message-search",

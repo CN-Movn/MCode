@@ -567,6 +567,45 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `first live reply waits for history replay on the same session`() =
+        runBlocking {
+            val replayStarted = CountDownLatch(1)
+            val prompted = CountDownLatch(1)
+            lateinit var finishReplay: () -> Unit
+            val backend = createBackend { method, id, _, send ->
+                when (method) {
+                    "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                    "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_first") }))
+                    "session/load" -> {
+                        finishReplay = { send(rpcResult(id, buildJsonObject {})) }
+                        replayStarted.countDown()
+                    }
+                    "session/prompt" -> {
+                        prompted.countDown()
+                        send(sessionUpdateText("ses_first", "agent_message_chunk", "hello"))
+                        send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                    }
+                }
+            }
+            backend.createSession(title = "First", directory = "/workspace/app")
+            val replay = async(Dispatchers.IO) { backend.listMessages("ses_first") }
+            assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
+            val turn = async(Dispatchers.IO) {
+                sendAndAwaitIdle(backend, "ses_first", PromptRequest(text = "hi"))
+            }
+            try {
+                assertFalse(prompted.await(300, TimeUnit.MILLISECONDS))
+            } finally {
+                finishReplay()
+            }
+            withTimeout(5_000) {
+                replay.await()
+                turn.await()
+            }
+            assertTrue(backend.listMessages("ses_first").any { message -> message.parts.any { it.text == "hello" } })
+        }
+
+    @Test
     fun `history loads for different sessions do not block each other`() =
         runBlocking {
             val slowLoadStarted = CountDownLatch(1)

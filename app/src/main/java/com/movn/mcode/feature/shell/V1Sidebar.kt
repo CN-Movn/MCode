@@ -45,7 +45,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
@@ -255,6 +255,17 @@ internal fun V1Sidebar(
                 color = colors.textPrimary,
                 modifier = Modifier.padding(start = 10.dp, top = 2.dp, bottom = 4.dp),
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.v1_card_projects), style = MCode.typography.title3,
+                    color = colors.textPrimary, modifier = Modifier.weight(1f))
+                SidebarActionIcon(Icons.Rounded.Add, stringResource(R.string.v1_add_project), onClick = {
+                    onClose()
+                    actions.onAddProject()
+                })
+            }
             if (optionList.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 SidebarProjectFilterRow(
@@ -421,36 +432,6 @@ internal fun V1Sidebar(
                 }
             }
             Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                if (actions.onOpenArchive != null || actions.onOpenInbox != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        actions.onOpenArchive?.let { open ->
-                            SidebarFooterLink(
-                                icon = Icons.Rounded.Archive,
-                                label = stringResource(R.string.v1_sidebar_archive),
-                                onClick = {
-                                    onClose()
-                                    open()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        actions.onOpenInbox?.let { open ->
-                            SidebarFooterLink(
-                                icon = Icons.Rounded.Inbox,
-                                label = stringResource(R.string.v1_sidebar_inbox),
-                                onClick = {
-                                    onClose()
-                                    open()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -468,7 +449,7 @@ internal fun V1Sidebar(
                             }
                         },
                         leadingIcon = Icons.Rounded.Edit,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
                     )
                     MFloatingIconButton(
                         icon = Icons.Rounded.Search,
@@ -782,41 +763,6 @@ private fun SidebarSectionLabel(
 }
 
 @Composable
-private fun SidebarFooterLink(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MCode.colors
-    Row(
-        modifier =
-            modifier
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.surfaceMuted)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            style = MCode.typography.footnote,
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 private fun SidebarChatSection(
     sessions: List<V1RecentChat>,
     allVisibleIds: List<String>,
@@ -1115,6 +1061,16 @@ private fun SidebarChatRow(
                 }
                 Column(modifier = Modifier.weight(1f).padding(vertical = 2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        chat.indicator?.let { indicator ->
+                            val tint = when (indicator) {
+                                ChatIndicator.PENDING -> 0xFFF2B600
+                                ChatIndicator.FAILED -> 0xFFE5484D
+                                ChatIndicator.RUNNING -> 0xFF93969C
+                                ChatIndicator.REPLIED -> 0xFF26AD63
+                            }
+                            Box(Modifier.size(8.dp).background(androidx.compose.ui.graphics.Color(tint), CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                        }
                         if (chat.pinned && !selectionMode) {
                             Icon(
                                 imageVector = Icons.Rounded.PushPin,

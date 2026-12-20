@@ -411,8 +411,6 @@ fun V1ChatRoute(
     val totalListItems =
         visibleTimelineCount +
             (if (hasProcessingRow) 1 else 0) +
-            chatState.pendingQuestions.size +
-            chatState.permissions.size +
             1
     val loadingHistory =
         chatState.isLoadingHistory &&
@@ -860,11 +858,6 @@ fun V1ChatRoute(
                                 },
                                 onOpenSubagent = chatViewModel::openSubagent,
                                 onDismissTodo = chatViewModel::dismissTodoBar,
-                                onRespondToPermission = chatViewModel::respondToPermission,
-                                onSelectQuestionAnswer = chatViewModel::selectQuestionAnswer,
-                                onSubmitQuestion = chatViewModel::submitQuestion,
-                                onDismissQuestion = chatViewModel::dismissQuestion,
-                                onCancelQuestion = chatViewModel::cancelQuestion,
                             )
                     }
                     V1BackToBottomButton(
@@ -881,6 +874,41 @@ fun V1ChatRoute(
                     )
                 }
 
+                val pendingCount = chatState.pendingQuestions.size + chatState.permissions.size
+                if (pendingCount > 0) {
+                    var showPending by remember(chatState.sessionId) { mutableStateOf(false) }
+                    androidx.compose.material3.TextButton(
+                        onClick = { showPending = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.v1_pending_count, pendingCount))
+                    }
+                    if (showPending) {
+                        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showPending = false }) {
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            ) {
+                                chatState.permissions.forEach { permission ->
+                                    item(key = "permission-${permission.id}") {
+                                        V1PermissionCard(permission, onRespond = chatViewModel::respondToPermission)
+                                    }
+                                }
+                                chatState.pendingQuestions.forEach { question ->
+                                    item(key = "question-${question.request.id}") {
+                                        V1QuestionCard(
+                                            question = question,
+                                            onAnswerSelected = chatViewModel::selectQuestionAnswer,
+                                            onSubmit = chatViewModel::submitQuestion,
+                                            onDismiss = chatViewModel::dismissQuestion,
+                                            onCancel = chatViewModel::cancelQuestion,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 V1ChatComposerArea(
                     state = chatState,
                     input = input,
