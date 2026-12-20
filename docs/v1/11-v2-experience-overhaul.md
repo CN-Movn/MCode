@@ -1,7 +1,7 @@
-# 11 · v1.0 第二轮体验重构（Onboarding / Composer / More / 迁移与 Orca 攻坚）
+# 11 · v1.0 第二轮体验重构（Onboarding / Composer / More / 迁移与加固）
 
 > 日期：2026-12-20；分支：`CN-Movn/develop/v1.0`；基线：上一轮 `e639b11`。
-> 本轮在正式 `MCodeV1App` 上继续推进首次引导、渐进式输入框、一屏 More、侧边栏会话管理、旧版设置/归档迁移、Bot 多实例健壮性与 Orca 产品化适配。**未验证项与外部阻塞单独列在 §6，不将未完成内容标记为通过；R1 仍未通过。**
+> 本轮在正式 `MCodeV1App` 上继续推进首次引导、渐进式输入框、一屏 More、侧边栏会话管理、旧版设置/归档迁移与 Bot 多实例健壮性。**未验证项与外部阻塞单独列在 §8，不将未完成内容标记为通过。Orca Runtime 集成路线已按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止，原生 Runtime 为唯一正式架构。**
 
 ## 1. 首次启动 Onboarding（新 UI，真实业务）
 
@@ -45,7 +45,7 @@
 - GitHub 设备流登录/断开、模型可见性开关、项目 actions JSON 编辑与校验、语法高亮主题偏好。
 - 新路由：`V1ArchiveRoute`（真实 runtime 归档会话列举、搜索、多选恢复/永久删除、确认与结果提示）、`V1MessageSearchRoute`（全文搜索 + 包含归档开关）、`V1InboxRoute`（真实待审批/运行中/已完成未读聚合、允许/始终允许/拒绝、停止、打开回复、全部已读）。根 `MCodeV1App` 已接入三条路由及 `V1SettingsRoute` 会话打开/归档回调，侧边栏提供入口。
 
-## 5. Bots 多实例健壮性与 Orca 产品化攻坚
+## 5. Bots 多实例健壮性与架构收口
 
 ### 5.1 Bots 持久化/隔离/定时执行修复
 
@@ -53,10 +53,9 @@
 - `ScheduleExecutionService` / `BotScheduleExecution`：Bot 当前 Agent 变化后不再回退旧 `schedule.runtimeId`（否则可能在错误 Agent 上运行）；Bot 实时模型选择优先于调度快照；启动后 Bot 被删除也不会丢失已捕获上下文；会话创建即关联，失败/中止也记录；完成/错误/审批/提问/定时错过通知携带 Bot 与调度名并生成 Bot 深链。
 - 根接线：`RuntimeNotificationHelper` 增加可选 `botId` 与 `EXTRA_BOT_ID`；`MainActivity`/`ChatDeepLink` 读取并消费 Bot 深链；`MCodeV1App` 优先路由到 `openBotConversation`，并将 Bot 上下文提供者生命周期绑定到 `chatViewModel + botId + selectedRuntime`，避免切换运行环境后丢失或残留隐藏上下文；`AndCodeApplication` 普通运行时通知也会解析会话归属 Bot。
 
-### 5.2 Orca 核心能力产品化攻坚（R1 仍未通过）
+### 5.2 Runtime 路线收口（Orca 集成已终止）
 
-详见 [10-orca-integration-attack.md](10-orca-integration-attack.md)。本轮新增 `OrcaRuntimeProfile`、`OrcaRuntimeSupervisor`（`RuntimeSupervisorPort` + 租约）、`OrcaAccountCenterAdapter`（真实 `accounts.list` 归一化三平台额度/未登录态）、`OrcaAgentRuntimeAdapter`（`AgentRuntimePort`、真实 `agentSession.agents`/会话/发送/取消/审批/提问/事件翻译/fingerprint）、`OrcaConnectionManager`（退避重连/订阅重放/能力声明）、`OrcaRuntimeBackend`（组合根 + 产品 `RuntimeGateway` 注册）；协议层补齐 AES-256-GCM、二进制帧、v2 auth `clientCapabilities` 与最小方法集。`runtime:orca` JVM 测试增至 59 项并全部通过，真实 Orca 1.4.315 loopback 仪器测试验证了 AES-GCM、health/agents/accounts 与网关注册。
-- 仍未关闭：真实服务端复测启动约 30s（R0 曾 20–21s）、空闲 PSS 约 517.5 MiB（超 ≤350 MB 预算）、真实三 Agent 本体/凭据 E2E 缺失、MCode MCP 桥冲突未验证、Relay/legacy/device-key/压缩帧/真实服务端自动重连与二进制终端未完成。**`ORCA_PRIMARY` 未启用，默认仍为原生 Runtime 适配器；本轮只把 Orca 变成可显式启用的产品化后端候选，不宣称 Orca 已完成默认集成。**
+按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止 Orca Runtime 集成路线并完成当前树清理：删除 `runtime:api`、`runtime:orca` 模块及其测试/依赖，移除 `core:model` 中仅供双 Runtime/Orca 使用的模型与 `SecretRedactor` 的 Orca 专属 pairing 规则，删除 Orca 专属文档与 R1/集成验收项；历史研究与实验成果保留在 Git `6fbab60` 及之前提交中。MCode 原生三 Agent（OpenCode/Codex/Antigravity）+ 远程 OpenCode、Bots/群聊、定时任务与通知等正式能力保持不变并继续验证。
 
 ## 6. 验证记录
 
@@ -66,12 +65,12 @@
 
 | 验证 | 结果 |
 | --- | --- |
-| `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"` | **BUILD SUCCESSFUL**；最终 APK `40,484,440` 字节，SHA-256 `08C6370853F4054E9A7B4D92A25AAFB61CDF0CC97876AB57E5C143FDA7A42307` |
-| `verifyV1ModuleBoundaries` | **23 passed, 0 failed（PASS）** |
-| 单测（定向过滤） | 共 **272 passed, 0 failed**：`core:common` 5、`core:designsystem` 7、`runtime:api` 12、`runtime:orca` 59、`feature:shell` 30、`app`（`com.movn.mcode.v1.*` + 调度 + `OnboardingGateTest`）159 |
+| `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"` | **BUILD SUCCESSFUL**；v2 历史 APK `40,484,440` 字节，SHA-256 `08C6370853F4054E9A7B4D92A25AAFB61CDF0CC97876AB57E5C143FDA7A42307`（清理后构建指标见 08 §10） |
+| `verifyV1ModuleBoundaries` | **19 passed, 0 failed（PASS；清理后覆盖 7 个真实模块）** |
+| 单测（定向过滤） | 原生项共 **201 passed, 0 failed**：`core:common` 5、`core:designsystem` 7、`feature:shell` 30、`app`（`com.movn.mcode.v1.*` + 调度 + `OnboardingGateTest`）159（原双 Runtime 71 项随 ADR-0006 清理移除） |
 | `:feature:shell:connectedDebugAndroidTest` | **13 tests, 0 failed**（Pixel_8_API37） |
 | `:app:connectedFdroidDebugAndroidTest` | **1 test, 0 failed**（更新后的 `V1ProductSmokeTest`：新安装首先进入新 Onboarding 或已完成时进入新 Shell，三 Tab/10 卡存在，无旧预览/占位文本） |
-| `:app:compileFdroidDebugAndroidTestKotlin`、`:runtime:orca:compileDebugAndroidTestKotlin` | 均通过（Orca 真机/模拟器 live 测试由子流程在重建 POC 上实际执行：`OrcaProductLiveLoopbackTest` 2 项/`OrcaR1LiveClientTest` 1 项通过；Orca 设备实验文件已清理） |
+| `:app:compileFdroidDebugAndroidTestKotlin`、`:feature:shell:compileDebugAndroidTestKotlin` | 均通过（Orca 仪器测试随 ADR-0006 清理移除） |
 | 全量旧 app 单测基线 | 运行 `:app:testFdroidDebugUnitTest` 全量：2809 项，76 失败、51 跳过；失败集中于 Windows 下符号链接/权限、PTY/进程、路径分隔符与少量既有时间敏感测试（与既有文档“Windows 单测基线不净”一致），未通过删测试/降断言掩盖；本轮新增测试全部通过 |
 
 ### 6.2 真实模拟器运行证据（截图/UI 树见 `v1-evidence-20261220-v2\`）
@@ -97,13 +96,13 @@
 ```powershell
 $env:JAVA_HOME='D:\Program\Android\jdk-17'
 $env:Path="C:\Users\14500\AppData\Local\Temp\opencode\python312;$env:Path"
-.\gradlew.bat verifyV1ModuleBoundaries :core:common:test :core:designsystem:testDebugUnitTest `
-  :runtime:api:test :runtime:orca:testDebugUnitTest :feature:shell:testDebugUnitTest `
+.\gradlew.bat verifyV1ModuleBoundaries :core:common:test :core:designsystem:test `
+  :core:model:test :feature:shell:test `
   :app:testFdroidDebugUnitTest --tests "com.movn.mcode.v1.*" `
   --tests "com.yugahashimoto.andcode.feature.schedule.*" `
   --tests "com.yugahashimoto.andcode.data.schedule.*" `
   --tests "com.yugahashimoto.andcode.OnboardingGateTest" `
-  :app:compileFdroidDebugAndroidTestKotlin :runtime:orca:compileDebugAndroidTestKotlin `
+  :app:compileFdroidDebugAndroidTestKotlin :feature:shell:compileDebugAndroidTestKotlin `
   :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true" --console=plain
 .\gradlew.bat :feature:shell:connectedDebugAndroidTest --console=plain
 .\gradlew.bat :app:connectedFdroidDebugAndroidTest "-Pandcode.fdroidBuild=true" --console=plain
@@ -120,7 +119,7 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
   2. Codex：在订阅/Onboarding 中完成 ChatGPT 账号浏览器 OAuth 或 OpenAI API Key 登录，验证 Codex 安装、登录、模型选择、快速模式与真实回合。
   3. Antigravity：在订阅/Onboarding 中完成 Google 账号授权码登录，验证 Antigravity 安装、认证、会话与额度。
   - 当前最终设备为全新安装且未连接任何提供商，因此本轮未声称任何真实模型对话/工具调用闭环在最终设备通过；上一轮在旧数据上的 OpenCode/Bot 真实对话证据保留在 `v1-evidence-20261220\`（该数据已被旧 connected test 清理）。
-- **R1 仍未通过**：Orca 启动约 30s、空闲 PSS 约 517.5 MiB，超过 R1 预算；真实三 Agent E2E（缺 Agent 本体与凭据）、ARM64 真机、Relay/legacy/device-key/压缩帧、生命周期/功耗/外联审计未完成。`OrcaRuntimeBackend` 已存在并可显式注册 Gateway，但 `ORCA_PRIMARY` 未启用，产品默认仍为原生 Runtime。详见 `10-orca-integration-attack.md` 与 `06-risk-register.md`。
+- **原生 Runtime 真实闭环待完成**：真实三 Agent 凭据 E2E（OpenCode/Codex/Antigravity 登录→模型→工具→审批→恢复）、ARM64 真机、生命周期/功耗/外联审计尚未全部完成；Orca Runtime 集成路线已按 ADR-0006 正式终止并清理，当前产品仅使用原生 Runtime（详见 `06-risk-register.md`、`08`）。
 - **Onboarding 限制**：真实设备验证覆盖了 OpenCode 安装/完成引导/重启恢复/设置向导重入与认证弹窗；Codex/Antigravity 选择与安装进度 UI 仅通过编译/单测与既有控制器逻辑验证，未在最终设备完整下载安装并登录；未输入真实 API Key/浏览器 OAuth；Onboarding 的真安装测试为人工/UIAutomator 驱动，尚无独立 Compose 仪器测试文件。
 - **Composer/UI 限制**：多账号切换无真实后端 API，统一模型选择器只呈现真实 Provider 连接与当前账号状态，不伪造多账号；Home/Chat 麦克风语音输入按钮未接线（旧语音设置与 TTS/唤醒词页面已迁移但 Chat 语音输入仍隐藏）；扩展菜单附件入口在 Home 通过系统文件选择器实测未覆盖所有 MIME/失败分支。
 - **旧能力迁移剩余**：语音助手 runtime/model/workspace 覆盖项未做成可编辑选择器（已存值保留并沿用）；ADB 实机配对/断线自动重连、Android 无障碍/通知监听/悬浮窗权限、唤醒词真实模型下载与麦克风识别、GitHub 设备流完整登录、Codex/Antigravity 真实账号流程仅完成新 UI 接线与编译/单测，未在当前最终设备逐项实测；旧版完整迁移矩阵的每项设备回归仍需继续签核。

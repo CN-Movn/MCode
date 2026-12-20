@@ -1,7 +1,7 @@
 # 01 · 基线冻结与现有源码审查
 
 > 审查对象：本地仓库 `CN-Movn/develop/v1.0`，HEAD `fea57f85d5cfc3c801b6f760559336200fa3afd6`（tag `v0.1.6`，2026-12-20）。  
-> 对照上游：AndCode `e3c2f9c`（2026-12-20 抓取）、Orca `3fce57ab`（源码）与 Release `v1.4.315`（实测，见文档 02）。  
+> 对照上游：AndCode `e3c2f9c`（2026-12-20 抓取）；Orca Runtime 集成路线已按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止，相关研究只保留在 Git 历史（调整前基线 `6fbab60`）中，不再作为当前架构前提。  
 > 方法：逐目录阅读 `app/` 源码、构建脚本、manifest、测试与现有文档，并实际执行基线构建/单测（结果见文档 08）。
 
 ## 1. 基线事实
@@ -76,7 +76,7 @@ Manifest 声明的主要系统组件：
 - `AndCodeAccessibilityService`、`AndCodeNotificationListenerService`、`floatingTodoOverlay`、`WakeWordService`、语音交互/识别/TTS 服务、桌面小组件、QuickInputActivity。
 - 权限包括 `MANAGE_EXTERNAL_STORAGE`（仅 github/fdroid 构建，用于 bind 真实文件夹）、麦克风、相机、`POST_NOTIFICATIONS`、精确闹钟、`SYSTEM_ALERT_WINDOW`、WakeLock 等；`play` flavor 按商店要求剥离受限权限/服务。
 - 当前**没有常驻的 Agent 运行时守护进程**：OpenCode ACP 按需启动；Codex app-server 常驻于应用进程生命周期内；Antigravity 按回合/会话启停。后台任务通过 `RuntimeWorkTracker` 租约 + WakeLock 保持，会话结束释放。
-- 这对 v1.0 是重要基线：引入 Orca Server 会把“无常驻守护进程”变成“CLI 监督进程 + 服务端 + 终端守护进程 + PTY host”的常驻拓扑，必须重新设计生命周期与功耗策略。
+- 这对 v1.0 是重要基线：官方已确认仅保留原生 Runtime 的按需进程与租约模型，不引入外部常驻服务端/守护进程拓扑（相关集成路线已按 ADR-0006 终止）。
 
 ## 3. 现有功能清单（源码级）
 
@@ -156,7 +156,7 @@ Manifest 声明的主要系统组件：
 | ChatGPT Mobile 风格三 Tab + 侧边栏 | 无底部导航；聊天页承载几乎所有入口；设置单页长滚动；Mist Glass 多主题 | 前端信息架构与设计系统级重构 |
 | Bots（Dots 形态） | **完全不存在**（`rg -i "\bbots?\b"` 在 `app/src/main` 无命中） | 全新领域、存储、调度、UI |
 | 统一账号与订阅中心 | 仅单账号登录 + 零散限额指示器；无账户资料/切换/重置时间汇总 | 新领域 + 多后端适配 + 真实性约束 |
-| Git / Worktree 管理 | 仅工作区 Git 只读解析、PR 状态卡片；无 Worktree 列表/创建/切换/删除，无提交/推送 UI | 新能力，可复用 Orca 或原生实现 |
+| Git / Worktree 管理 | 仅工作区 Git 只读解析、PR 状态卡片；无 Worktree 列表/创建/切换/删除，无提交/推送 UI | 新能力，基于原生 Git/Worktree 实现 |
 | 多 Agent 并行/任务调度 | 单会话手动切换 Agent；无并行编排、无角色/DAG/Handoff 调度 | 新能力 |
 | 项目/文件/交付/工具集中管理 | 能力散落在抽屉、工作区、设置与聊天卡片中 | 重组入口 + 交付库聚合 |
 | Skills / Plugins | 仅 MCP 与 OpenCode 技能/命令发现 | 统一管理与能力声明 |
@@ -168,9 +168,9 @@ Manifest 声明的主要系统组件：
 1. **巨型 Composable 与状态耦合**：`AndCodeApp.kt`、`ChatHomeScreen.kt`、`SettingsScreenV2.kt`、`AppDrawerRows.kt` 均为千行级文件；流式输出时屏幕级状态变化容易导致大范围重组，新 UI 必须按状态持有者与稳定 key 拆层，并保留/扩展性能测试。
 2. **Runtime 抽象泄漏**：`RuntimeTarget` 继承 `OpenCodeBackend`，事件与消息模型以 OpenCode 命名；添加多后端、账号、Worktree、事件流会被迫修改 UI 与 Repository。v1 需要能力驱动的独立端口和领域事件模型，现有适配器可用包装层过渡。
 3. **文档与代码漂移**：仓库根 `docs/LOCAL_RUNTIME.md` 仍描述常驻 `opencode serve --port 4097` 与早期更新流程；`docs/ACP.md` 仍把“添加 ACP RuntimeTarget、自定义 ACP Agent 配置”列为下一步；实际 `LocalOpenCodeAcpRuntime` 已使用 `opencode acp` 且本地安装以 GitHub 官方 musl release 为准。`docs/CODEX.md`、`docs/ANTIGRAVITY.md` 也有“待实机验证”项。v1 文档必须标注适用版本并以源码为准，避免后续会话误判。
-4. **代码继承残留**：本地包内保留 Claude 命名文件与注释，但 `LocalAgent` 不注册 Claude；Orca 研究显示有大量更多 Agent 适配，v1.0 是否扩展 Agent 列表不在本轮范围，默认保持 OpenCode/Codex/Antigravity 三个现有可用 Agent，避免“菜单有、功能无”。
+4. **代码继承残留**：本地包内保留 Claude 命名文件与注释，但 `LocalAgent` 不注册 Claude；v1.0 不把未注册残留视为现有功能，Agent 范围保持 OpenCode/Codex/Antigravity 三个已实测可用的原生 Agent，不新增“菜单有、功能无”的入口。
 5. **偏好膨胀与无数据库**：单一 `SecureSettingsRepository` 承载 87 个键并继续增长；Bots、账号快照、交付库、Worktree 索引、迁移版本需要结构化持久化。引入 Room/SQLite 时必须保留加密偏好中的密钥职责（敏感凭据仍用 Keystore/加密存储），不要把密钥迁入普通数据库。
-6. **无常驻服务模型 vs Orca 常驻拓扑**：当前电量/生命周期策略围绕“按需进程 + 工作租约”设计；Orca 会带来多个常驻 Node/终端进程。v1 必须把 Runtime 生命周期作为一等设计，而不是在 `AndCodeApplication` 里简单 `startProcess`。
+6. **常驻服务拓扑已否决**：当前电量/生命周期策略围绕“按需进程 + 工作租约”设计；外部常驻服务端/监督进程拓扑已被评估并正式终止（ADR-0006）。v1 继续把 Runtime 生命周期作为一等设计，通过租约、前台服务与 WakeLock 控制后台工作，不在 `AndCodeApplication` 里简单 `startProcess`。
 7. **上游基线差异**：AndCode 上游在 2026-12-20 已到 `e3c2f9c`（含更多后续提交与文档修复），MCode 是独立衍生分支，不能整包合并上游；代码复用需按文件核对许可证与 MCode 包名/权限/flavor 差异。
 
 ## 6. 不可回退约束（从基线与发布形态提取）
@@ -178,6 +178,6 @@ Manifest 声明的主要系统组件：
 - 保持 `applicationId = com.movn.mcode`、发布签名路径、`versionCode` 单调递增；保留 `github`/`fdroid`/`play` 三个 flavor 及其 Firebase/权限差异（F-Droid 不引入 GMS/Firebase）。
 - `minSdk 26`、ABI `arm64-v8a` + `x86_64`；不新增未评估的 ABI 依赖；不把大型运行时二进制/Agent 本体直接塞进 APK（延续按需下载 + 校验 + 许可证声明模式）。
 - 不破坏现有用户数据：加密偏好键名、rootfs 相对路径（`files/runtime/environment/rootfs`、`antigravity-rootfs`、`workspace`、`opencode-acp-messages.json`、`codex-*`、快照与定时任务等）在迁移期保持可读；`allowBackup=false` 必须保留。
-- 所有第三方代码/二进制遵守许可证并更新 `THIRD_PARTY_NOTICES.md`、`THIRD_PARTY_LICENSES/` 与法律文档；不使用 Orca 品牌标识作为 MCode 产品标识。
-- 不降低现有安全默认值：全权限模式、设备控制 MCP、访客浏览器 Agent 控制、悬浮窗、无障碍等保持默认关闭/显式授权；本地服务只绑定回环地址；日志不输出令牌/授权码/pairing URL。
+- 所有第三方代码/二进制遵守许可证并更新 `THIRD_PARTY_NOTICES.md`、`THIRD_PARTY_LICENSES/` 与法律文档；不使用外部产品品牌标识作为 MCode 产品标识。
+- 不降低现有安全默认值：全权限模式、设备控制 MCP、访客浏览器 Agent 控制、悬浮窗、无障碍等保持默认关闭/显式授权；本地服务只绑定回环地址；日志不输出令牌/授权码/配对口令。
 - 不把演示/模拟数据带入产品构建；真实接口不提供的数据显示“未提供/不支持”，不得伪造额度、套餐、重置时间或成功状态。

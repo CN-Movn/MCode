@@ -2,23 +2,21 @@
 
 > 基线：MCode `v0.1.6`（`fea57f8`）。目标：MCode `v1.0.0`。  
 > 迁移方式图例：**保留**＝现有实现基本复用（可能换入口/封装）；**适配**＝包一层端口/新 UI 或新数据映射，核心逻辑保留；**重做 UI**＝功能逻辑保留、界面按 UI 2.0 重建；**新开发**＝基线没有的能力；**替换**＝按新架构替换实现且旧能力/数据须迁移验证。  
-> 状态：`[x]` 本轮设计已覆盖；`[ ]` 待开发/待验证；`[~]` 依赖路线确认或 R1。
+> 状态：`[x]` 本轮设计已覆盖；`[ ]` 待开发/待验证；`[~]` 部分实现、待真实凭据/真机矩阵验证。
 
 ## 1. 本地 Runtime 与 Agent 管理
 
 | ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RT-01 | 内嵌 PRoot 启动与进程清理 | `EmbeddedCommandSuite`、`GuestProotCommand`、`ProcessTree`、`--kill-on-exit` | `:runtime:local` | 保留/适配 | 不改 rootfs 路径 | 仪器测试启动/退出/孤儿进程；R0 已验证同源 PRoot 可运行 Orca | [x] 设计 |
+| RT-01 | 内嵌 PRoot 启动与进程清理 | `EmbeddedCommandSuite`、`GuestProotCommand`、`ProcessTree`、`--kill-on-exit` | `:runtime:local` | 保留/适配 | 不改 rootfs 路径 | 仪器测试启动/退出/孤儿进程；真实 PRoot 运行与清理验证 | [x] 设计 |
 | RT-02 | Alpine 主环境安装/修复/删除、空间/ABI 校验 | `LocalRuntimeInstaller`、`LocalRuntimeManager`、`DebianRootfsInstaller`、`VerifiedRuntimeDownloader`、`RuntimeArchive` | `:runtime:local` + 环境页 | 保留 + 重做 UI | 保留 `files/runtime` 布局与 metadata/回滚 journal | 安装失败/断网/SHA 不符/空间不足/回滚/删除残留测试 | [ ] |
-| RT-03 | OpenCode 本地（ACP stdio） | `LocalOpenCodeAcpRuntime`、`LocalRuntimeProcessLauncher`、`LocalOpenCodeBackend` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `opencode-acp-messages.json` 与 auth.json 同步 | 安装/登录/流式/工具/取消/重连/安装更新 E2E | [ ] |
-| RT-04 | Codex 本地（app-server JSON-RPC） | `CodexRuntime`、`CodexTarget`、`CodexJsonRpcClient`、`CodexItemParser`、`CodexSandboxLauncher` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `codex-messages.json`、`codex-usage/`、`/root/.codex` | 安装/登录（OAuth 后台网络）/线程/事件/审批/恢复 | [ ] |
-| RT-05 | Antigravity 本地（Debian PTY + CLI） | `AntigravityRuntime`、`AntigravitySandboxLauncher`、`AntigravityAuthCoordinator`、`AntigravityMcp` | `:runtime:agents` + 原生回退 | 适配为端口 | 保留 `antigravity-rootfs`、guest `/.gemini` 与消息存储 | 安装/登录/回合/问题/权限/恢复/额度 | [ ] |
+| RT-03 | OpenCode 本地（ACP stdio） | `LocalOpenCodeAcpRuntime`、`LocalRuntimeProcessLauncher`、`LocalOpenCodeBackend` | 原生 Runtime 适配器 | 适配为端口 | 保留 `opencode-acp-messages.json` 与 auth.json 同步 | 安装/登录/流式/工具/取消/重连/安装更新 E2E | [ ] |
+| RT-04 | Codex 本地（app-server JSON-RPC） | `CodexRuntime`、`CodexTarget`、`CodexJsonRpcClient`、`CodexItemParser`、`CodexSandboxLauncher` | 原生 Runtime 适配器 | 适配为端口 | 保留 `codex-messages.json`、`codex-usage/`、`/root/.codex` | 安装/登录（OAuth 后台网络）/线程/事件/审批/恢复 | [ ] |
+| RT-05 | Antigravity 本地（Debian PTY + CLI） | `AntigravityRuntime`、`AntigravitySandboxLauncher`、`AntigravityAuthCoordinator`、`AntigravityMcp` | 原生 Runtime 适配器 | 适配为端口 | 保留 `antigravity-rootfs`、guest `/.gemini` 与消息存储 | 安装/登录/回合/问题/权限/恢复/额度 | [ ] |
 | RT-06 | 远程 OpenCode 连接（局域网/Tailscale/反代） | `RemoteOpenCodeBackend`、`RemoteRuntimeTarget`、`OpenCodeV2*`、`OpenCodeUrl` | 原生适配器 + 连接管理 | 保留/适配 + 重做 UI | 加密偏好中连接配置继续可读 | V1/V2 协议探测、REST/SSE、握手、对话中途切换本地/远程 | [ ] |
-| RT-07 | 运行时更新/回滚/诊断日志/指标 | `LocalRuntimeUpdateEngine`、`LocalRuntimeUpdater`、`LocalRuntimeDiagnostics`、`LocalRuntimeService` | 环境页 + RuntimeSupervisorPort | 保留 + 重做 UI | 保留 journal/metadata.rollback | 中断恢复、回滚、日志脱敏、进程 RSS/PID 诊断 | [ ] |
+| RT-07 | 运行时更新/回滚/诊断日志/指标 | `LocalRuntimeUpdateEngine`、`LocalRuntimeUpdater`、`LocalRuntimeDiagnostics`、`LocalRuntimeService` | 环境页 + 原生运行时生命周期管理 | 保留 + 重做 UI | 保留 journal/metadata.rollback | 中断恢复、回滚、日志脱敏、进程 RSS/PID 诊断 | [ ] |
 | RT-08 | ADB 无线调试/配对持久化/自动重连 | `AdbConnectionManager`、`AdbConnectionStore`、`AdbSettingsScreen` | 环境页/Android 控制设置 | 保留 + 重做 UI | 端口加密偏好与 `/root/.android` 保留 | 配对/连接/断线自动重连/30s 健康检查 | [ ] |
 | RT-09 | 设备存储全文件绑定/SAF 导入/FUSE 约束提示 | `DeviceStorage`、`SafWorkspaceImporter`、`WorkspaceFolders` | 环境页/项目选择 | 保留 | 授权状态与路径不变 | 权限前后重启 runtime、`/sdcard` 与 `/workspace` 路径行为 | [ ] |
-| RT-10 | Orca Headless Server 集成（条件性） | 基线无；R0 已服务端级实测；见文档 02 | `:runtime:orca`，R1 通过后为默认主后端 | 新开发 | 独立 profile 目录 + `backendInstanceId`；不覆盖原生数据 | R1 全部门槛：Kotlin RPC/真实 Agent/ARM64/生命周期/内存/功耗 | [~] 待路线确认 + R1 |
-| RT-11 | 运行引擎选择与原生回退 | 基线无（单注册表） | 设置/Agent 页 + RuntimeGateway | 新开发 | 会话绑定后端，旧原生会话继续可打开 | Orca 不可用/失败时新会话走原生；不静默重放运行中会话 | [~] |
 
 ## 2. 主页会话与消息
 
@@ -65,14 +63,14 @@
 | WS-02 | 代码查看器/编辑/语法高亮/保存冲突 | `CodeViewerScreen/ViewModel`、`CodeViewerEditingInstrumentedTest`、语法主题 | `feature:workspace` | 保留核心 + 重做 UI | 文件路径不变 | 只读/可编辑能力位、保存失败/大文件/旋转/主题 | [ ] |
 | WS-03 | 内嵌 Linux Terminal（ANSI/特殊键/开发端口/进程清理） | `TerminalScreen`、`TerminalViewModel`、`AnsiTerminalEmulator`、`DevServer*`、`ProcessTree` | 终端卡 + `feature:workspace` | 保留核心 + 重做 UI | 终端工作目录/偏好保留 | PTY 输入输出/Ctrl+C/缩放/滚动/端口 chip/退出清理 | [ ] |
 | WS-04 | 访客浏览器/本地预览/可选 Agent 控制 | `GuestBrowserScreen`、`PreviewUrl*`、`WorkspaceChangeWatcher`、`StaticAssetInterceptor` | 工作区/文件预览 | 保留 + 重做 UI 入口 | 开关偏好迁移（默认仍关闭） | URL 白名单/本地端口/预览刷新/权限开关/无控制权 | [ ] |
-| WS-05 | Git 只读状态/diff/numstat（现有） | `WorkspaceGit`、`SessionPullRequestDiscovery`、工作区工具栏 | 迁移到 `WorktreePort` + Git 中心 | 适配/保留解析 | 无独立数据 | 解析夹具、renames、多仓库、无仓库空态 | [ ] |
+| WS-05 | Git 只读状态/diff/numstat（现有） | `WorkspaceGit`、`SessionPullRequestDiscovery`、工作区工具栏 | 原生 Git/Worktree 能力 + Git 中心 | 适配/保留解析 | 无独立数据 | 解析夹具、renames、多仓库、无仓库空态 | [ ] |
 | WS-06 | 项目动作（.and-code/actions.json 全局/项目级） | `ProjectActions*`、`ProjectActionRunner`、`ProjectActionRunnerTest` | 项目详情 + 设置 | 保留核心 + 重做 UI | 动作文件/偏好格式保持兼容 | 命令注入一次性保护、确认/信任、超时/停止/输出 | [ ] |
 
 ## 5. 交付成果与 Turn Artifacts
 
 | ID | 能力 | 基线实现/证据 | v1.0 目标归宿 | 方式 | 数据兼容 | 回归验证 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AR-01 | 每轮文件变更追踪（新增/修改/删除/行数/patch） | `TurnArtifactEventInterpreter`、`TurnArtifactsRepository`、v0.1.5 `completedAt` 修复 | 领域 `ArtifactPort` + 会话摘要 | 适配 + 重做 UI | 旧 TurnArtifacts 记录导入新索引，快照文件保留 | 事件归属具体 turn、无 completedAt、无变更不显示、跨后端 | [ ] |
+| AR-01 | 每轮文件变更追踪（新增/修改/删除/行数/patch） | `TurnArtifactEventInterpreter`、`TurnArtifactsRepository`、v0.1.5 `completedAt` 修复 | MCode 交付领域 + 会话摘要 | 适配 + 重做 UI | 旧 TurnArtifacts 记录导入新索引，快照文件保留 | 事件归属具体 turn、无 completedAt、无变更不显示、跨后端 | [ ] |
 | AR-02 | 成果交付卡片与不可变文件快照 | `PresentBridge`、`ArtifactSnapshotStore`、`TurnArtifactsCards`、v0.1.6 `FileTypeIcon` | `MDeliveryCard` + 文件/交付库 | 保留核心 + 重做 UI | 快照目录/snapshotId/sha256 原样可读 | `present` 工具→快照→卡片→预览、路径安全、超限、部分失败回滚快照 | [ ] |
 | AR-03 | 文件预览/保存/分享/定位 | `ChatFilePreviewDialog`、`CodeViewerScreen`、`WorkspaceFileExport`、`ChatImageViewer` | 全屏预览 + 交付库 | 保留核心 + 重做 UI | 快照、MIME、原路径映射 | 图片/PDF/文本/代码/视频、分享 Intent、保存到设备、文件已删除提示 | [ ] |
 | AR-04 | 跨会话/跨 Bot 的交付库聚合 | 基线仅聊天内卡片 | 文件卡“交付成果”页 | 新开发 | 以既有快照与 TurnArtifacts 为数据源，不复制文件 | 列表/搜索/筛选/预览/分享/定位/空态/重建索引幂等 | [ ] |
@@ -83,7 +81,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SC-01 | 定时任务（一次性/cron/启停/立即运行/重试/看门狗/防陈旧） | `feature/schedule`、`ScheduleRepository`、`ScheduleRetryPolicy`、`ScheduleRunWatchdog` | 统一 Schedule v2（会话/Bot 目标）+ 已安排页 | 适配 + 重做 UI | 旧 JSON 导入 Room，保留 ID/运行记录；旧调度停用防双触发 | 时区/DST/cron 边界、精确闹钟不可用降级、失败/跳过记录 | [ ] |
 | SC-02 | 定时任务后台执行（Alarm + FGS + 重启重排） | `ScheduleAlarmReceiver`、`ScheduleExecutionService`、`ScheduleManager`、`BOOT_COMPLETED` | 统一调度服务（支持 Bot/会话） | 适配 | 现有闹钟请求码/记录迁移 | 漏触发/重复触发防护、开机重排、Doze/OEM、前台服务通知 | [ ] |
-| SC-03 | 内置 MCP 桥（日程/设置/present） | `ScheduleBridge`、`AgentSettingsBridge`、`PresentBridge`、`AgentSettingsCatalog` | 文件桥保留 + 适配 Orca 启动环境 | 适配 | guest 内桥目录/配置路径保持或无损迁移 | 前台/租约门控轮询、90s 过期、写入校验、只读自扩权项、Orca 会话可用性 | [ ] |
+| SC-03 | 内置 MCP 桥（日程/设置/present） | `ScheduleBridge`、`AgentSettingsBridge`、`PresentBridge`、`AgentSettingsCatalog` | 文件桥保留 + 适配原生 Runtime 环境 | 适配 | guest 内桥目录/配置路径保持或无损迁移 | 前台/租约门控轮询、90s 过期、写入校验、只读自扩权项、原生 Runtime 会话可用性 | [ ] |
 | SC-04 | MCP 注册/修复/认证/移除（OpenCode/Antigravity/Codex） | `McpScreen/ViewModel`、`AgentMcpConfig`、`CodexMcp`、`AntigravityMcp` | MCP/技能页 + Agent 详情 | 保留核心 + 重做 UI | 现有 JSON/TOML 配置兼容 | 各 Agent 添加/移除/保留已有、Codex reload、OAuth、内置不可删、错误 | [ ] |
 | SC-05 | 通知（完成/错误/权限/提问/卡顿）与通知动作 | `RuntimeNotificationHelper`、`PermissionActionReceiver` | 统一通知中心 + Bot 通知 | 适配 + 重做 UI | 渠道 ID 迁移策略、Deep Link 新路由 | 各类型通知、权限拒绝、动作回传、点击直达、取消/去重 | [ ] |
 | SC-06 | Inbox（待处理事项聚合） | `feature/inbox` | 可并入通知/主页待处理入口或保留二级页 | 保留或重做 UI | 由真实事件重建 | 权限/提问/完成/错误分类、已读/清除、Deep Link | [ ] |
@@ -101,12 +99,12 @@
 | AC-02 | Codex 登录（ChatGPT OAuth 回调、设备码、API Key）与后台联网 | `CodexAuthCoordinator`/`CodexSignInViewModel`、`CodexKeepAliveService`、`ProviderAuthDialog` | 订阅账号管理 + Agent 详情 | 保留流程 + 重做 UI | `/root/.codex` 与 Keystore 账号配置兼容 | OAuth 浏览器回调、取消释放端口、后台网络、API Key、登出 | [ ] |
 | AC-03 | Antigravity OAuth（PTY URL 解析/回填 code/脱敏） | `AntigravityAuthCoordinator`、`AntigravityAuthParser`、`AntigravityGuestSettings` | 订阅账号管理 + Agent 详情 | 保留流程 + 重做 UI | `/.gemini` token 与设置修复保持 | 登录成功/取消/超时/code 不泄漏/登出校验 | [ ] |
 | AC-04 | 统一订阅中心（真实源归一化展示） | 基线无；设计见 03/04 与 ADR-0004 | `feature:accounts` | 新开发 | 账号与额度快照可重建缓存；不存 secret | 三平台真实接口契约测试、未提供/过期/错误/未登录态无假数据 | [ ] |
-| AC-05 | Codex 多账号（隔离 home、额度、切换影响提示） | 基线无（单账号）；Orca `codex-accounts` 可参考/复用 | AccountCenterPort（Orca 或原生实现） | 新开发/适配 | 新账号元数据 Room；token 留在后端 home | 添加/切换/重命名/移除/额度按账号/运行中会话影响/API Key 账号无订阅窗口 | [~] 依赖路线 |
-| AC-06 | Antigravity 账号保存/共享登录切换与影响提示 | 基线无（单账号）；Orca 有保存/选择语义 | AccountCenterPort | 新开发/适配 | 账号配置与 token 文件由适配器管理 | 保存当前/切换/移除/新会话生效提示/不宣称并行/额度对应激活账号 | [~] 依赖路线 |
-| AC-07 | OpenCode Go 额度与多 Provider 凭据管理 | `OpenCodeGoUsage`、`OpenCodeGoAuth`、`LocalRuntimeTarget.refreshRateLimits` | AccountCenterPort | 适配 + 扩展 | 现有 OpenCode Go key 读取兼容 | 真实 usage 接口解析 rolling/weekly/monthly、401/格式变更→错误、其他 Provider 显示不支持 | [ ] |
+| AC-05 | Codex 多账号（隔离 home、额度、切换影响提示） | 基线无（单账号）；可基于现有 Codex app-server 能力扩展 | 原生订阅账号管理 | 新开发 | 新账号元数据 Room；token 留在后端 home | 添加/切换/重命名/移除/额度按账号/运行中会话影响/API Key 账号无订阅窗口 | [ ] 待原生实现 |
+| AC-06 | Antigravity 账号保存/共享登录切换与影响提示 | 基线无（单账号）；共享登录语义由 Antigravity CLI 决定 | 原生订阅账号管理 | 新开发/适配 | 账号配置与 token 文件由适配器管理 | 保存当前/切换/移除/新会话生效提示/不宣称并行/额度对应激活账号 | [ ] 待原生实现 |
+| AC-07 | OpenCode Go 额度与多 Provider 凭据管理 | `OpenCodeGoUsage`、`OpenCodeGoAuth`、`LocalRuntimeTarget.refreshRateLimits` | 原生订阅账号管理 | 适配 + 扩展 | 现有 OpenCode Go key 读取兼容 | 真实 usage 接口解析 rolling/weekly/monthly、401/格式变更→错误、其他 Provider 显示不支持 | [ ] |
 | AC-08 | 额度重置倒计时/过期刷新/手动刷新与可见时刷新 | `RateLimitTimestamps`、`RateLimitIndicator` | `feature:accounts` | 重做 + 新逻辑 | 快照 `fetchedAt`/`resetsAt` | 有/无重置时间、倒计时更新、过期不自动清零、刷新失败保留旧值标注 | [ ] |
-| AC-09 | 运行时状态独立展示与异常引导 | `RuntimeState`/诊断界面 | 订阅页运行状态横幅 + 环境页 | 新开发 | 由 RuntimeHealth 实时驱动 | 未安装/启动中/损坏/守护异常/网络异常提示与动作 | [~] |
-| AC-10 | Codex reset credits / 自动切换账号（如后端真实支持） | 基线无；Orca 有 reset credit 与自动切换 | 账号管理增强 | 视 R1 后端能力，不承诺 | — | 若实现需幂等/真实结果；否则 UI 不展示入口 | [ ] 可选 |
+| AC-09 | 运行时状态独立展示与异常引导 | `RuntimeState`/诊断界面 | 订阅页运行状态横幅 + 环境页 | 新开发 | 由真实 RuntimeState/健康状态实时驱动 | 未安装/启动中/损坏/守护异常/网络异常提示与动作 | [~] |
+| AC-10 | Codex reset credits / 自动切换账号（如官方接口真实支持） | 基线无 | 账号管理增强 | 原生实现可选 | — | 若实现需幂等/真实结果；否则 UI 不展示入口 | [ ] 可选 |
 
 ## 8. 产品外壳、新能力与设置
 
@@ -118,25 +116,25 @@
 | UI-04 | 更多页 2 列卡片/长按置顶/拖拽排序/底部搜索与语音 | 基线无 | `feature:more` | 新开发 | 卡片顺序/置顶 Room/DataStore | 各入口可达、置顶/排序持久化、统一搜索分组/空态/语音权限 | [ ] |
 | UI-05 | 统一搜索（会话/Bot/项目/文件/交付/工具） | 基线仅有抽屉聊天搜索/消息搜索 | `feature:shell` 搜索用例 | 新开发并复用旧索引 | 旧会话搜索能力不降级 | 多类型查询、结果直达、输入法搜索键、语音输入 | [ ] |
 | BT-01 | Bots 领域模型/CRUD/置顶/排序/头像/校验 | 基线无 Bot 实现 | 领域 + `:core:database` + `feature:bots` | 新开发 | 新表；不影响旧数据 | 创建/编辑/删除/置顶/拖拽/头像回退/重名/校验/运行中保护 | [ ] |
-| BT-02 | Bot 独立会话/上下文组装与切换 | 基线无 | BotExecution + AgentRuntimePort | 新开发 | ConversationRef 映射 | 多 Bot 同 Agent 不同配置、会话隔离、配置变更生效提示、历史列表 | [ ] |
+| BT-02 | Bot 独立会话/上下文组装与切换 | 基线无 | 原生 Runtime 会话 + MCode 覆盖层 | 新开发 | ConversationId 映射 | 多 Bot 同 Agent 不同配置、会话隔离、配置变更生效提示、历史列表 | [ ] |
 | BT-03 | Bot 持久化记忆（MEMORY.md/版本历史/恢复/注入上下文） | 基线无 | Bot 目录文件桥 + Room revisions | 新开发 | 文件+版本表；备份/迁移 | 编辑保存、版本恢复、Agent 写入、新会话注入、隔离/路径安全 | [ ] |
 | BT-04 | Bot 定时任务/后台运行/主动通知 | 基线仅会话级 Schedule | 统一 Schedule v2 + 通知 + Deep Link | 新开发（复用调度核心） | 旧 Schedule 迁移后兼容 | 到点执行/后台 FGS/审批等待/失败通知/点击直达/Doze/权限拒绝 | [ ] |
 | ST-01 | 应用设置/外观/聊天行为/语言/通知/隐私开关 | `SettingsScreenV2`、`AppPreferencesRepository` | 设置页（新分组） | 重做 UI + 迁移 | 旧偏好键全部可读，主题映射 | 每个旧设置项仍可到达并生效；外观/字号/语言/隐私开关 | [ ] |
 | ST-02 | Agent 指令/系统提示预设/模型可见性/自定义 Provider/GitHub 设置 | `SystemPromptScreen`、`AgentSettings*`、`ModelVisibilityScreen`、`GitHubSettingsScreen` | Agent 详情 + 设置子页 | 重做 UI + 保留核心 | 旧 JSON/偏好兼容 | 保存/应用/从 Agent 管理可达/不丢功能 | [ ] |
-| ST-03 | 法务/隐私/开源许可/支持/诊断 | `LegalScreen`、`LegalDocumentScreen`、`DiagnosticsSheet`、`compliance` 测试 | 设置 + 环境页 | 重做 UI + 更新内容 | 文档资产合规测试 | 许可清单与第三方声明覆盖 Orca/Node/新增依赖；隐私文案与真实行为一致 | [ ] |
+| ST-03 | 法务/隐私/开源许可/支持/诊断 | `LegalScreen`、`LegalDocumentScreen`、`DiagnosticsSheet`、`compliance` 测试 | 设置 + 环境页 | 重做 UI + 更新内容 | 文档资产合规测试 | 许可清单与第三方声明覆盖现有依赖与新增依赖；隐私文案与真实行为一致 | [ ] |
 | ST-04 | 分发 flavor（github/fdroid/play）与发布合规 | `app/build.gradle.kts`、`src/play`、`src/fdroid/firebase` | 保持 | 保留 | 签名/包名/版本码 | 三 flavor 构建、权限差异、F-Droid 无 GMS、APK 命名/安装升级 | [ ] |
 
 ## 9. 明确不做 / 后续版本（避免误期与范围蔓延）
 
 | 项目 | 处理 | 理由 |
 | --- | --- | --- |
-| Orca Mobile RN/Web UI 移植 | 不做 | 与 Compose 目标冲突；仅参考产品语义与协议 |
-| Orca Cloud / Relay / 云连接器（Slack/GitHub/Linear/Discord/Google） | v1.0 不接入 | 本地优先；需单独隐私/账号/后端论证；Bot 连接器不属于本轮需求 |
-| 云端 VM、SSH 主机、WSL、桌面 computer-use/browser sidecar | 不做 | Orca 桌面平台能力，Android 本地 ADE 不需要 |
+| 外部 RN/Web UI 移植 | 不做 | 与 Compose 目标冲突；仅参考产品语义与交互设计 |
+| 外部云连接器（Slack/GitHub/Linear/Discord/Google 等） | v1.0 不接入 | 本地优先；需单独隐私/账号/后端论证；Bot 连接器不属于本轮需求 |
+| 云端 VM、SSH 主机、WSL、桌面 computer-use/browser sidecar | 不做 | 桌面平台能力，Android 本地 ADE 不需要 |
 | 新增 Claude 等其他本地 Agent 为正式支持 | 不在 v1.0 范围 | 基线仅支持 OpenCode/Codex/Antigravity；避免“菜单有、实未验证” |
 | 未注册的 Claude 残留代码 | 迁移时清理或明确标为内部共享存储工具，不暴露入口 | 减少混淆；清理前确认无现存引用 |
 | 主题商店/动态取色/旧 7 套主题 | v1.0 不保留为产品主题（已确认） | 统一为浅/深/跟随系统；旧偏好按文档 03 映射 |
-| “自动记忆整理/主动 Look around 建议”等 Orca Bot 额外智能行为 | 非 v1.0 必需，可后续评估 | 需求只要求持久记忆、定时任务与主动通知；避免额外消耗额度 |
+| “自动记忆整理/主动建议”等额外智能行为 | 非 v1.0 必需，可后续评估 | 需求只要求持久记忆、定时任务与主动通知；避免额外消耗额度 |
 | 账号额度估算/价格估算/伪造套餐 | 禁止 | 违背真实数据约束 |
 
 ## 10. 迭代 2 · v2 体验重构补丁状态（2026-12-20，详见 11 与证据目录 `v1-evidence-20261220-v2`）
@@ -151,7 +149,6 @@
 | RT-05 | Antigravity 安装/登录入口在新 Onboarding 与 Subscriptions 接入既有控制器 | 编译/状态机测试/UI 呈现，未在最终设备完成安装与 OAuth | [~] |
 | RT-07 | 环境页真实诊断/更新/回滚入口；新增诊断报告页 | 模拟器环境页真实版本/占用/PID/RSS/工具显示；诊断页编译与单测 | [~] 未做 destructive 更新回滚实测 |
 | RT-08 | 新无线 ADB 设置页（发现/配对/连接/断开/手动端口）接入 `AdbConnectionManager` | 编译/单测；未在实机完成配对与自动重连 | [~] |
-| RT-10 | `OrcaRuntimeBackend` + 三个产品端口适配器 + AES-GCM/重连/二进制帧/能力声明；可显式注册 RuntimeGateway | `runtime:orca` 59 单测、真实 1.4.315 loopback 仪器测试、报告 10；R1 未通过 | [~] R1 未通过，未启用默认 |
 | CH-09 | Home/Chat/Bots Composer 扩展菜单接入真实附件入口，Home 选择后进入 Chat 加载附件 | 编译/单测；Chat 原有附件链路保留；未逐 MIME 设备回归 | [~] |
 | CH-10 | 新语音/TTS/连续对话/唤醒词/Barge-in/模型下载设置页接入真实服务与偏好 | 编译/新增设置/归档单测；未见设备级录音/唤醒测试 | [~] Chat 麦克风输入未接线、助手覆盖选择器未迁移 |
 | CH-14 | 统一模型选择器保留并接通会话级 provider/model/agent/reasoning/Fast 持久化 | 模型选择器 7 项逻辑单测 + 模拟器 Sheet 展示 | [~] 无真实凭据切换回归 |
@@ -191,10 +188,10 @@
 | AC-01 / OpenCode 认证卡 | 认证卡仅「Sign in to OpenCode / Set up later」两按钮；`preferredOpenCodeGoAuthMethodIndex` 直连 `SettingsViewModel.openProviderAuth("opencode-go")`，成功刷新真实 provider/model 与限额 | 测试 AVD 点击后直接出现真实「Sign in to OpenCode / API key / Continue / Cancel」弹窗（`05`、`06`）；真实设备保留 OpenCode Go 已连接与真实模型目录（`36`） | [x] UI/能力复用；未输入真实 key/OAuth |
 | AC-02 / AC-03 / 三 Agent 统一登录 | Codex/Antigravity 认证卡复用统一 `AuthCardHeader` 与两按钮交互、既有控制器流程 | 编译 + Onboarding/品牌 UI；测试 AVD 只选 OpenCode 故未实际进入 Codex/Antigravity 安装登录；真实设备三 Agent 均 Connected（`36`） | [~] 真实 OAuth/授权码登录待用户凭据 |
 | UI-01 / Application Shell 持久化 | 移除 `ROUTE_CHAT`，Home/Bots/群聊在 `V1ShellScreen` slot 内；双聊天上下文由 Activity VMStore 持有；`SaveableStateHolder` 保留 Tab/草稿/滚动；修复 `selectShellTab` 陈旧捕获 bug | Shell 52 单测 + 17 Connected Compose 测试；测试 AVD Chat 草稿跨 Tab 保留（`16`→`18`）、群聊草稿跨 Tab 保留（`22`→`23`）、底栏常驻；真实设备 Home/Bots/More 与数据保留（`30`、`31`、`40`、`41`） | [x] |
-| UI-02 / 设计系统与品牌 | 单色 Token/Material 全槽位映射、按钮按压态；官方品牌 `AgentBrandIcon/Badge` 全页面统一（Onboarding/ModelPicker/Agents/Subscriptions/ProviderConnect/Bot 编辑/MCP/环境/项目/Chat 空态/群聊回退） | designsystem 23 单测 + Legal 16 + 边界 23；测试 AVD 深色 Welcome（`27`）；真实设备三 Agent 品牌行（`36`、`37`）；商标/许可限制见 12 | [x] 固定色槽位限制已登记 |
+| UI-02 / 设计系统与品牌 | 单色 Token/Material 全槽位映射、按钮按压态；官方品牌 `AgentBrandIcon/Badge` 全页面统一（Onboarding/ModelPicker/Agents/Subscriptions/ProviderConnect/Bot 编辑/MCP/环境/项目/Chat 空态/群聊回退） | designsystem 23 单测 + Legal 16 + 边界 19（清理后 7 个真实模块）；测试 AVD 深色 Welcome（`27`）；真实设备三 Agent 品牌行（`36`、`37`）；商标/许可限制见 12 | [x] 固定色槽位限制已登记 |
 | UI-03 / CH-09 / Composer | 加号仅真实附件选择，删除混合扩展面板；`MProgressiveComposer` 纯状态机、未聚焦不强制展开、有内容保留、运行中 Stop 不跳模型；模型/工作区入口独立 | designsystem 23 + Shell 52/17；测试 AVD 加号直开 DocumentsUI（`12`）、聚焦展开/键盘/底栏隐藏（`11`、`16`）、草稿保留（`18`）；真实设备折叠仅“添加附件”（`30`、`35`） | [x] |
 | CH-14 / UI 模型选择器 | 事务本地 draft + 右下角固定确认、`onPreviewRuntime` 只预览不切换、`applying/applyError`、失败保留草稿；Home/Chat 根均接 `onConfirm`；运行中拒绝切换 | `V1ModelPickerTransactionTest` 16 + Logic 7 + Mapping 5 + ChatSessionController 8；测试 AVD Home/Chat 事务 Sheet 与确认/取消（`13`、`14`、`17`、`19`）；真实设备真实 OpenCode Go 模型目录、Codex 预览不切换、取消不改配置（`36`–`39`） | [x] |
 | CH-15 / 会话连续性 | `V1ChatModelConfig` 原子应用/回滚；`V1ChatSessionController` 交接消息/标题/目录/草稿/附件/图片/待替换链；根 `consumeAndApply` 同步 prefs；`SessionChainTracker.onDeleteSuperseded` 清理旧 session/effort/continuity/draft/search/cache | `V1ChatSessionControllerTest` 8 + `ChatViewModelModelConfigTest` 7 + `ChatSessionSwitchTest` 15 + `SessionHandoffTest` 10 全部通过；测试 AVD 同 Runtime 确认不新建会话且保留草稿（`19`）；真实设备仅预览+取消（`37`–`39`） | [x] 核心/根接线；跨 Runtime 真实发送待凭据环境 |
 | BT-01 / BT-02 / BT-04 / 群聊 | Bots 单按钮 `+` 菜单（创建 Bot/创建群聊），列表内重复入口删除；新增完整多 Bot 群聊领域/`groups.json` 原子持久化与备份/`@` 提及/广播/顺序并行编排/真实 Runtime 执行器/编辑器/聊天 UI；群聊嵌入 Bots Shell slot，退出回列表 | Bots/群聊 59 单测 + 调度 61 测试；测试 AVD 单 `+` 菜单（`20`、`21`）、创建 Alpha/Beta 与 `Team` 群聊、Shell 内群聊/底栏/草稿跨 Tab/返回列表（`22`–`24`）；真实设备保留 `测试` Bot 与菜单（`31`、`32`） | [~] 功能/UI/编排/持久化通过；真实凭据多 Bot 运行与交互审批未实测 |
 | UI-04 / More | 保持一屏 10 卡并重做 44dp 图标色块/单行状态/24dp 圆角/按压反馈/精简头部 | `V1MoreLayoutTest` 11 + Shell 52/17；测试 AVD 1080×2400 一屏 10 卡（`10`）；真实设备 10 卡与真实摘要全部可见（`34`） | [x] |
-| ST-01 / 回归体系 | 定向 415 项单测全绿；边界 23；Shell 仪器 17、App 冒烟 1；修正陈旧 SessionHandoff 期望与 Espresso 窗口焦点测试依赖；最终保留数据 `adb install -r` 验证旧数据完好 | 证据目录 `v1-evidence-20261220-v3`（截图/UI 树/测试摘要/真实设备前后清单）；`31`、`33`、`40`、`41`；未在 5554 运行 connected test | [x] 旧 Windows 全量基线 76 项既有失败继续披露 |
+| ST-01 / 回归体系 | 原生定向 344 项单测全绿；边界 19（覆盖 7 个真实模块）；Shell 仪器 17、App 冒烟 1；修正陈旧 SessionHandoff 期望与 Espresso 窗口焦点测试依赖；最终保留数据 `adb install -r` 验证旧数据完好 | 证据目录 `v1-evidence-20261220-v3`（截图/UI 树/测试摘要/真实设备前后清单）；`31`、`33`、`40`、`41`；未在 5554 运行 connected test | [x] 旧 Windows 全量基线 76 项既有失败继续披露（清理后全量 75 failed，未新增受影响面失败） |

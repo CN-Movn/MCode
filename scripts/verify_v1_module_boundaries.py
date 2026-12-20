@@ -5,17 +5,17 @@ This script uses only the Python standard library and is designed to run on
 Windows and POSIX hosts. It prints PASS/FAIL checks for:
 
 1. Required v1.0 Gradle modules being registered in settings.gradle.kts.
-2. Project dependency declarations in each new module's build.gradle.kts
-   matching an explicit per-module allowlist (all configurations, including
+2. Project dependency declarations in each module's build.gradle.kts matching
+   an explicit per-module allowlist (all configurations, including
    api/implementation/testImplementation/debugImplementation/etc. are checked).
-3. Pure Kotlin/JVM modules (:core:model, :core:common, :runtime:api) using the
-   Kotlin/JVM plugin, declaring no Android/AndroidX dependency coordinates,
-   and not referencing Android/AndroidX APIs in src/main/**/*.kt.
-4. All new modules' src/main/**/*.kt not referencing the legacy
-   com.yugahashimoto.andcode package.
-5. :feature:shell src/main/**/*.kt not referencing concrete runtime
-   implementation packages (com.movn.mcode.runtime.orca, future runtime
-   implementations) or the app package; com.movn.mcode.runtime.api is allowed.
+3. Pure Kotlin/JVM modules (:core:model, :core:common) using the Kotlin/JVM
+   plugin, declaring no Android/AndroidX dependency coordinates, and not
+   referencing Android/AndroidX APIs in src/main/**/*.kt.
+4. v1 library/feature module src/main/**/*.kt not referencing the legacy
+   com.yugahashimoto.andcode package (app, agentdisplay, and benchmark are
+   excluded because they intentionally live in that package).
+5. :feature:shell src/main/**/*.kt not referencing concrete runtime packages
+   (com.movn.mcode.runtime.*) or the app package.
 
 The optional heuristic check for demo quota/plan text is intentionally omitted
 because free-form text matching is prone to false positives; boundary rules
@@ -38,9 +38,27 @@ class ModuleBoundaryRule:
 
     allowed_project_dependencies: FrozenSet[str]
     rationale: str
+    forbid_legacy_package: bool = True
 
 
 MODULE_RULES: Dict[str, ModuleBoundaryRule] = {
+    ":app": ModuleBoundaryRule(
+        allowed_project_dependencies=frozenset(
+            {":core:model", ":core:common", ":core:designsystem", ":feature:shell", ":agentdisplay", ":benchmark"}
+        ),
+        rationale="Android application entry; may depend on v1 modules and build helpers, never external runtime modules.",
+        forbid_legacy_package=False,
+    ),
+    ":agentdisplay": ModuleBoundaryRule(
+        allowed_project_dependencies=frozenset(),
+        rationale="Standalone Java helper APK embedded as an app asset; no project dependencies.",
+        forbid_legacy_package=False,
+    ),
+    ":benchmark": ModuleBoundaryRule(
+        allowed_project_dependencies=frozenset(),
+        rationale="Baseline Profile target module; targets :app without a Gradle project dependency.",
+        forbid_legacy_package=False,
+    ),
     ":core:model": ModuleBoundaryRule(
         allowed_project_dependencies=frozenset(),
         rationale="Pure Kotlin/JVM leaf domain-model module; no project dependencies.",
@@ -53,24 +71,16 @@ MODULE_RULES: Dict[str, ModuleBoundaryRule] = {
         allowed_project_dependencies=frozenset({":core:model", ":core:common"}),
         rationale="UI design system; may use Compose/AndroidX but never runtime, feature or app modules.",
     ),
-    ":runtime:api": ModuleBoundaryRule(
-        allowed_project_dependencies=frozenset({":core:model", ":core:common"}),
-        rationale="Pure Kotlin/JVM runtime ports; never runtime implementations, features, app or design system.",
-    ),
-    ":runtime:orca": ModuleBoundaryRule(
-        allowed_project_dependencies=frozenset({":runtime:api", ":core:common"}),
-        rationale="Orca runtime implementation; may use runtime:api/core:common/third-party, never app or features.",
-    ),
     ":feature:shell": ModuleBoundaryRule(
         allowed_project_dependencies=frozenset(
-            {":core:model", ":core:common", ":core:designsystem", ":runtime:api"}
+            {":core:model", ":core:common", ":core:designsystem"}
         ),
-        rationale="Feature UI shell; may depend on core modules and runtime ports, never concrete runtime implementations or app.",
+        rationale="Feature UI shell; may depend on core modules, never concrete runtime implementations or app.",
     ),
 }
 
-REQUIRED_NEW_MODULES: Tuple[str, ...] = tuple(MODULE_RULES.keys())
-PURE_JVM_MODULES: FrozenSet[str] = frozenset({":core:model", ":core:common", ":runtime:api"})
+REQUIRED_MODULES: Tuple[str, ...] = tuple(MODULE_RULES.keys())
+PURE_JVM_MODULES: FrozenSet[str] = frozenset({":core:model", ":core:common"})
 
 # Intentionally empty. Any legacy package use in a v1 module is a boundary
 # violation and should be reported to the architecture owner instead of being
@@ -104,10 +114,9 @@ PROJECT_DEP_RE = re.compile(
     r"""project\s*\(\s*(?:path\s*=\s*)?["'](?P<module>:[^"']+)["']\s*\)"""
 )
 
-# Feature source code may use com.movn.mcode.runtime.api.* but no concrete
-# runtime implementation namespace (runtime.orca, future runtime.local, etc.).
+# Feature source code must not reference concrete runtime namespaces.
 FEATURE_FORBIDDEN_RUNTIME_RE = re.compile(
-    r"\bcom\.movn\.mcode\.runtime(?!\.api\b)(?:\.[A-Za-z_][A-Za-z0-9_]*)*"
+    r"\bcom\.movn\.mcode\.runtime(?:\.[A-Za-z_][A-Za-z0-9_]*)*"
 )
 FEATURE_FORBIDDEN_APP_RE = re.compile(r"\bcom\.movn\.mcode\.app\b")
 
@@ -314,25 +323,26 @@ def check_source_boundaries(
     summary = source_summary(len(entries), has_main)
 
     legacy_violations: List[str] = []
-    for rel, masked in entries:
-        for match in LEGACY_PACKAGE_RE.finditer(masked):
-            lineno = line_number(masked, match.start())
-            if (rel, lineno) in LEGACY_PACKAGE_WAIVERS:
-                continue
-            legacy_violations.append(
-                f"{rel}:{lineno}: legacy package reference "
-                "'com.yugahashimoto.andcode' is forbidden"
+    if MODULE_RULES[module].forbid_legacy_package:
+        for rel, masked in entries:
+            for match in LEGACY_PACKAGE_RE.finditer(masked):
+                lineno = line_number(masked, match.start())
+                if (rel, lineno) in LEGACY_PACKAGE_WAIVERS:
+                    continue
+                legacy_violations.append(
+                    f"{rel}:{lineno}: legacy package reference "
+                    "'com.yugahashimoto.andcode' is forbidden"
+                )
+        if legacy_violations:
+            reporter.fail(
+                f"{module}: main sources do not reference legacy com.yugahashimoto.andcode",
+                legacy_violations,
             )
-    if legacy_violations:
-        reporter.fail(
-            f"{module}: main sources do not reference legacy com.yugahashimoto.andcode",
-            legacy_violations,
-        )
-    else:
-        reporter.ok(
-            f"{module}: main sources do not reference legacy com.yugahashimoto.andcode",
-            summary,
-        )
+        else:
+            reporter.ok(
+                f"{module}: main sources do not reference legacy com.yugahashimoto.andcode",
+                summary,
+            )
 
     if module in PURE_JVM_MODULES:
         android_violations: List[str] = []
@@ -365,8 +375,7 @@ def check_source_boundaries(
             for regex, message in (
                 (
                     FEATURE_FORBIDDEN_RUNTIME_RE,
-                    "concrete runtime implementation reference is forbidden "
-                    "(only com.movn.mcode.runtime.api is allowed)",
+                    "runtime implementation package reference is forbidden",
                 ),
                 (
                     FEATURE_FORBIDDEN_APP_RE,
@@ -536,7 +545,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
     else:
         included = parse_included_modules(settings_text)
-        missing = [module for module in REQUIRED_NEW_MODULES if module not in included]
+        missing = [module for module in REQUIRED_MODULES if module not in included]
         if missing:
             reporter.fail(
                 "settings.gradle.kts registers all required v1 modules",
@@ -545,10 +554,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             reporter.ok(
                 "settings.gradle.kts registers all required v1 modules",
-                ", ".join(REQUIRED_NEW_MODULES),
+                ", ".join(REQUIRED_MODULES),
             )
 
-    for module in REQUIRED_NEW_MODULES:
+    for module in REQUIRED_MODULES:
         check_module_build_file(reporter, root, module)
         module_dir = module_directory(root, module)
         check_source_boundaries(reporter, root, module, module_dir)

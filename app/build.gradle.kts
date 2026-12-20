@@ -322,8 +322,6 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
-    implementation(project(":runtime:api"))
-    implementation(project(":runtime:orca"))
     implementation(project(":feature:shell"))
 
     // Core Android
