@@ -71,8 +71,8 @@ class StartupCommandsRunnerTest {
 
         assertEquals(2, launches.size)
         val first = launches[0]
-        assertEquals("/suite-proot", first.command.first())
-        assertTrue("rootfs is the installed one", first.command.contains("/runtime-rootfs"))
+        assertEquals(File("/suite-proot").absolutePath, first.command.first())
+        assertTrue("rootfs is the installed one", first.command.contains(File("/runtime-rootfs").absolutePath))
         assertTrue(
             "workspace is bound into the guest",
             first.command.contains("${workspaceDirectory.absolutePath}:/workspace"),

@@ -110,7 +110,7 @@ class SubagentCardTest {
         assertEquals("helper_beta", activity.agentName)
         assertEquals(SubagentState.FINISHED, activity.state)
         assertEquals("thread-child-2", activity.targetThreadId)
-        assertEquals("gpt-5.4 路 high", formatSubagentModelLine(activity.model, activity.reasoningEffort))
+        assertEquals("gpt-5.4 \u00B7 high", formatSubagentModelLine(activity.model, activity.reasoningEffort))
 
         val rawCollab =
             buildJsonObject {

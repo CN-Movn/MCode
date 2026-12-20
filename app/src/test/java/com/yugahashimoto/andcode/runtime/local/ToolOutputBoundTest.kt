@@ -39,11 +39,11 @@ class ToolOutputBoundTest {
     @Test
     fun `the tail does not start inside a surrogate pair`() {
         // Each emoji is two chars, so an odd bound lands between the halves of a pair.
-        val output = "馃榾".repeat(10)
+        val output = "\uD83D\uDE00".repeat(10)
         val bounded = message(toolPart("t1", JsonPrimitive(output))).withBoundedToolOutput(maxChars = 5)
 
         val kept = (bounded.parts.single().state?.get("output") as JsonPrimitive).content
-        assertEquals("馃榾".repeat(2), kept)
+        assertEquals("\uD83D\uDE00".repeat(2), kept)
     }
 
     @Test

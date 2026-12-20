@@ -43,7 +43,7 @@ class ProjectActionRunnerTest {
             processStarter = { command, environment ->
                 launches += command
                 environments += environment
-                ProcessBuilder("sh", "-c", hostScript).redirectErrorStream(true).start().also { started += it }
+                hostShell(hostScript).redirectErrorStream(true).start().also { started += it }
             },
         )
 
@@ -54,7 +54,7 @@ class ProjectActionRunnerTest {
 
             assertEquals(ProjectActionOutcome.Exited(0), result.outcome)
             val command = launches.single()
-            assertEquals("/suite-proot", command.first())
+            assertEquals(File("/suite-proot").absolutePath, command.first())
             assertTrue(command.contains("${File(temporaryFolder.root, "workspace").absolutePath}:/workspace"))
             assertEquals(listOf("/bin/sh", "-lc"), command.subList(command.size - 3, command.size - 1))
             assertEquals("cd -- '/workspace/Projects/my app' || exit 1\nnpm test", command.last())
@@ -66,7 +66,7 @@ class ProjectActionRunnerTest {
     fun `a folder that cannot be entered fails the run instead of running elsewhere`() {
         // The guest script, run by a real shell: `cd` fails, so the command after it never runs.
         val script = runner().guestCommand(installedRuntime(), "echo ran", "/no/such/dir").last()
-        val process = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+        val process = hostShell(script).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
 
         assertEquals(1, process.waitFor())
