@@ -1,6 +1,12 @@
 package com.movn.mcode.core.designsystem.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,4 +41,24 @@ fun Modifier.mPressScale(
         scaleX = scale
         scaleY = scale
     }
+}
+
+/** Shared motion recipes. The Compose frame clock applies the platform duration scale. */
+object MTransitions {
+    val arrive = CubicBezierEasing(0.16f, 0.72f, 0.25f, 1f)
+    val leave = CubicBezierEasing(0.35f, 0f, 0.8f, 0.55f)
+    val indicator = spring<Float>(dampingRatio = 0.84f, stiffness = 490f, visibilityThreshold = 0.001f)
+    val drawer = spring<Float>(dampingRatio = 1f, stiffness = 470f, visibilityThreshold = 0.001f)
+    val tab = spring<Float>(dampingRatio = 1f, stiffness = 610f, visibilityThreshold = 0.003f)
+    const val tabTravel = 0.045f
+    const val tabMinAlpha = 0.78f
+    const val selectedScale = 1.05f
+
+    fun pageEnter(direction: Int) =
+        fadeIn(tween(MCode.motion.fastMillis)) +
+            slideInHorizontally(tween(MCode.motion.standardMillis, easing = arrive)) { direction * it / 10 }
+
+    fun pageExit(direction: Int) =
+        fadeOut(tween(MCode.motion.fastMillis, easing = leave)) +
+            slideOutHorizontally(tween(MCode.motion.standardMillis, easing = arrive)) { -direction * it / 20 }
 }

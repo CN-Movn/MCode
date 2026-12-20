@@ -1,18 +1,31 @@
 package com.movn.mcode.feature.shell
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.movn.mcode.core.designsystem.theme.MTransitions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -57,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -131,7 +145,33 @@ fun V1ShellScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val saveableStateHolder = rememberSaveableStateHolder()
     val density = LocalDensity.current
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val ime = WindowInsets.ime
+    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val drawer = remember { Animatable(if (drawerOpen) 1f else 0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableFloatStateOf(0f) }
+    var releaseVelocity by remember { mutableFloatStateOf(0f) }
+    var released by remember { mutableStateOf(false) }
+    var gesture by remember { mutableIntStateOf(0) }
+    val progress by remember {
+        derivedStateOf { if (dragging || released) dragPosition else drawer.value.coerceIn(0f, 1f) }
+    }
+    val drawerVisible by remember { derivedStateOf { drawerOpen || dragging || progress > 0f } }
+    LaunchedEffect(drawerOpen, dragging, gesture) {
+        if (dragging) return@LaunchedEffect
+        val velocity = if (released) releaseVelocity else drawer.velocity
+        if (released) {
+            drawer.snapTo(dragPosition)
+            released = false
+        }
+        val target = if (drawerOpen) 1f else 0f
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+            drawer.snapTo(target)
+        } else {
+            drawer.animateTo(target, MTransitions.drawer, initialVelocity = velocity)
+        }
+    }
     val bottomInset: Dp = V1ShellLayout.bottomInset(imeVisible)
     val bottomNavVisible = V1ShellLayout.bottomNavVisible(imeVisible)
 
@@ -165,7 +205,51 @@ fun V1ShellScreen(
         searchOpen = true
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MCode.colors.canvas)) {
+    // Let vertical scrolling and nested horizontal filters claim their gestures first.
+    val drawerGesture = Modifier.pointerInput(direction, searchOpen) {
+        if (searchOpen) return@pointerInput
+        val edge = 44.dp.toPx()
+        val fling = 540.dp.toPx()
+        try {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val fromStart = if (direction > 0) down.position.x else size.width - down.position.x
+                if (!drawerVisible && fromStart > edge) return@awaitEachGesture
+                val track = VelocityTracker()
+                track.addPosition(down.uptimeMillis, down.position)
+                var over = 0f
+                val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, delta ->
+                    if (drawerVisible || direction * delta > 0f) {
+                        change.consume()
+                        over = delta
+                    }
+                } ?: return@awaitEachGesture
+                val width = (size.width * MCode.sizes.sidebarMaxFraction).coerceAtLeast(1f)
+                track.addPosition(start.uptimeMillis, start.position)
+                dragPosition = (progress + over * direction / width).coerceIn(0f, 1f)
+                dragging = true
+                val completed = horizontalDrag(start.id) { change ->
+                    track.addPosition(change.uptimeMillis, change.position)
+                    dragPosition = (dragPosition + change.positionChange().x * direction / width).coerceIn(0f, 1f)
+                    change.consume()
+                }
+                val speed = if (completed) track.calculateVelocity().x * direction else 0f
+                releaseVelocity = (speed / width).coerceIn(-5f, 5f)
+                if (completed) drawerOpen = drawerTarget(dragPosition, speed, fling)
+                released = true
+                gesture++
+                dragging = false
+            }
+        } finally {
+            if (dragging) {
+                released = true
+                releaseVelocity = 0f
+                gesture++
+                dragging = false
+            }
+        }
+    }
+    Box(modifier = modifier.fillMaxSize().background(MCode.colors.canvas).then(drawerGesture)) {
         if (searchOpen) {
             V1SearchOverlay(
                 query = searchQuery,
@@ -182,31 +266,35 @@ fun V1ShellScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .navigationBarsPadding()
-                        .imePadding(),
+                        // Reserve max(nav + capsule, IME + gap) through the entire IME animation.
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.add(
+                                WindowInsets(bottom = V1ShellLayout.bottomInset(false) - bottomInset),
+                            ).union(ime),
+                        ),
             ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                        (
-                            fadeIn(
-                                animationSpec =
-                                    tween(MCode.motion.standardMillis, easing = FastOutSlowInEasing),
-                            ) +
-                                slideInHorizontally(
-                                    animationSpec =
-                                        tween(MCode.motion.emphasizedMillis, easing = FastOutSlowInEasing),
-                                ) { width -> direction * (width / 18) }
-                        ).togetherWith(
-                            fadeOut(
-                                animationSpec = tween(MCode.motion.fastMillis, easing = FastOutSlowInEasing),
-                            ),
-                        )
+                // A single live slot prevents outgoing chat handlers and focus from persisting.
+                val tab = selectedTab
+                val offset = remember { Animatable(0f) }
+                var previous by remember { mutableStateOf(tab) }
+                LaunchedEffect(tab) {
+                    if (previous != tab) {
+                        val sign = if (tab.ordinal > previous.ordinal) 1f else -1f
+                        previous = tab
+                        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+                            offset.snapTo(0f)
+                            return@LaunchedEffect
+                        }
+                        offset.snapTo((offset.value + sign).coerceIn(-1f, 1f))
+                        offset.animateTo(0f, MTransitions.tab)
+                    }
+                }
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        translationX = direction * size.width * MTransitions.tabTravel * offset.value
+                        alpha = 1f - (1f - MTransitions.tabMinAlpha) * kotlin.math.abs(offset.value)
                     },
-                    modifier = Modifier.fillMaxSize(),
-                    label = "shellTabContent",
-                ) { tab ->
+                ) {
                     when (tab) {
                         V1ShellTab.HOME ->
                             if (homeChatContent != null) {
@@ -282,17 +370,13 @@ fun V1ShellScreen(
 
         // Sidebar overlay is drawn above tabs and bottom navigation. The surface uses the documented
         // high-opacity fallback (backdrop blur is evaluated separately with performance tests).
-        AnimatedVisibility(
-            visible = drawerOpen,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier.fillMaxSize().zIndex(5f),
-        ) {
-            Box(Modifier.fillMaxSize()) {
+        if (drawerVisible) {
+            Box(Modifier.fillMaxSize().zIndex(5f)) {
                 Box(
                     modifier =
                         Modifier
                             .fillMaxSize()
+                            .graphicsLayer { alpha = progress }
                             .background(MCode.colors.scrim)
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -300,18 +384,10 @@ fun V1ShellScreen(
                                 onClickLabel = stringResource(R.string.v1_sheet_close),
                             ) { drawerOpen = false },
                 )
-                AnimatedVisibility(
-                    visible = drawerOpen,
-                    enter =
-                        slideInHorizontally(
-                            animationSpec =
-                                spring(
-                                    dampingRatio = MCode.motion.slideDampingRatio,
-                                    stiffness = MCode.motion.slideStiffness,
-                                ),
-                        ) { width -> -width },
-                    exit = slideOutHorizontally(tween(MCode.motion.standardMillis)) { width -> -width },
-                    modifier = Modifier.align(Alignment.CenterStart),
+                Box(
+                    Modifier.align(Alignment.CenterStart).graphicsLayer {
+                        translationX = direction * (progress - 1f) * size.width
+                    },
                 ) {
                     V1Sidebar(
                         state = state,
@@ -630,3 +706,10 @@ private fun SearchResultRow(
         }
     }
 }
+
+internal fun drawerTarget(progress: Float, velocity: Float, flingThreshold: Float): Boolean =
+    when {
+        velocity >= flingThreshold -> true
+        velocity <= -flingThreshold -> false
+        else -> progress >= 0.5f
+    }

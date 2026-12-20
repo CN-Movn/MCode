@@ -41,6 +41,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.movn.mcode.core.designsystem.theme.MTransitions
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
@@ -139,6 +142,7 @@ private const val ROUTE_GIT = "v1/more/git?workspace={workspace}"
 private const val ROUTE_TERMINAL = "v1/more/terminal?directory={directory}&command={command}"
 private const val ROUTE_SUBSCRIPTIONS = "v1/more/subscriptions"
 private const val ROUTE_AGENTS = "v1/more/agents"
+// Keep the existing saved navigation ID for the environment page, now under Settings.
 private const val ROUTE_ENVIRONMENT = "v1/more/environment"
 private const val ROUTE_MCP = "v1/more/mcp"
 private const val ROUTE_SCHEDULES = "v1/more/schedules"
@@ -794,7 +798,7 @@ fun MCodeV1App(
             pendingHomeOverviewConfig = null
             pendingHomeOverviewRuntimeId = null
             homeOverviewApplyInFlight = false
-            homeOverviewApplyError = "当前回复生成中，请完成后切换模型"
+            homeOverviewApplyError = context.getString(R.string.v1_shell_switch_busy)
             val returnRuntimeId = homeOverviewReturnRuntimeId
             homeOverviewReturnRuntimeId = null
             if (returnRuntimeId != null && returnRuntimeId != homeRuntime?.id) {
@@ -816,7 +820,7 @@ fun MCodeV1App(
             homeOverviewCommitToken += 1
         } else {
             val message =
-                result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: "切换模型失败"
+                result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.v1_shell_switch_failed)
             pendingHomeOverviewConfig = null
             pendingHomeOverviewRuntimeId = null
             homeOverviewApplyInFlight = false
@@ -875,11 +879,11 @@ fun MCodeV1App(
 
     fun runtimeStateLabel(state: RuntimeState): String =
         when (state) {
-            RuntimeState.Disconnected -> "未连接"
-            RuntimeState.Connecting -> "连接中"
-            is RuntimeState.Connected -> "已连接"
-            is RuntimeState.Unavailable -> state.reason.ifBlank { "不可用" }
-            is RuntimeState.Failed -> state.message.ifBlank { "连接失败" }
+            RuntimeState.Disconnected -> context.getString(R.string.v1_shell_offline)
+            RuntimeState.Connecting -> context.getString(R.string.v1_shell_connecting)
+            is RuntimeState.Connected -> context.getString(R.string.v1_shell_online)
+            is RuntimeState.Unavailable -> state.reason.ifBlank { context.getString(R.string.v1_shell_unavailable) }
+            is RuntimeState.Failed -> state.message.ifBlank { context.getString(R.string.v1_shell_failed) }
         }
 
     fun targetLabel(target: RuntimeTarget): String =
@@ -890,18 +894,18 @@ fun MCodeV1App(
     val homeRuntimeState: RuntimeState? = homeRuntime?.let(::stateOf)
     val runtimeNotice =
         when {
-            homeRuntime == null -> "未选择 Agent 运行时"
+            homeRuntime == null -> context.getString(R.string.v1_shell_choose_runtime)
             else ->
                 when (val state = homeRuntimeState ?: RuntimeState.Disconnected) {
-                    RuntimeState.Disconnected -> "运行时尚未连接，请前往 Agent 页面检查状态"
-                    RuntimeState.Connecting -> "运行时正在启动…"
+                    RuntimeState.Disconnected -> context.getString(R.string.v1_shell_check_connection)
+                    RuntimeState.Connecting -> context.getString(R.string.v1_shell_starting)
                     is RuntimeState.Connected -> null
                     is RuntimeState.Unavailable -> state.reason
                     is RuntimeState.Failed -> state.message
                 }
         }
     val agentAvailable = homeRuntime != null && homeRuntimeState is RuntimeState.Connected
-    val agentLabel = homeRuntime?.let(::targetLabel) ?: "未选择 Agent"
+    val agentLabel = homeRuntime?.let(::targetLabel) ?: context.getString(R.string.v1_shell_no_agent)
     val effectiveProviderId = homeChatState.selectedProviderId ?: fallbackProviderId
     val effectiveModelId = homeChatState.selectedModelId ?: fallbackModelId
     val modelLabel =
@@ -913,7 +917,7 @@ fun MCodeV1App(
                 ?.name
                 ?.takeIf { it.isNotBlank() }
                 ?: id
-        } ?: "默认模型"
+        } ?: context.getString(R.string.v1_shell_default_model)
     val selectedProjectPath = homeChatState.selectedWorkspacePath
     val projectLabel =
         workspaceState.workspaces.firstOrNull { it.path == selectedProjectPath }?.name
@@ -1061,7 +1065,7 @@ fun MCodeV1App(
                 botsChatViewModel?.onSessionRenamed(sessionId, title)
                 app.catalogRepository.refreshSessionsOnly()
             } else {
-                notify("重命名失败，请检查运行时连接状态")
+                notify(context.getString(R.string.v1_shell_rename_failed))
             }
         }
     }
@@ -1080,7 +1084,7 @@ fun MCodeV1App(
             }
             if (failed.isNotEmpty()) {
                 deletedSessionIds.update { it - failed }
-                notify("有 ${failed.size} 个会话删除失败，已恢复显示")
+                notify(context.getString(R.string.v1_shell_delete_failed, failed.size))
             }
             app.catalogRepository.refreshSessionsOnly()
         }
@@ -1106,7 +1110,7 @@ fun MCodeV1App(
             }
             if (failed.isNotEmpty()) {
                 archivedSessionIds.update { it - failed }
-                notify("有 ${failed.size} 个会话归档失败，已恢复显示")
+                notify(context.getString(R.string.v1_shell_archive_failed, failed.size))
             } else {
                 app.preferences.forgetRestoredSessions(ids)
             }
@@ -1138,7 +1142,7 @@ fun MCodeV1App(
                                                 title =
                                                     session.title.takeIf { it.isNotBlank() }
                                                         ?: session.slug?.takeIf { it.isNotBlank() }
-                                                        ?: "新对话",
+                                                        ?: context.getString(R.string.v1_shell_new_chat),
                                                 snippet = hit.snippet.takeIf { it.isNotBlank() },
                                                 matchCount = hit.messageMatches,
                                                 titleMatch = hit.titleMatch,
@@ -1189,7 +1193,7 @@ fun MCodeV1App(
     // composer state. The active Bot conversation and group conversation are mutually exclusive.
     fun openBotGroupChat(groupId: String) {
         if (botGroupService.group(groupId) == null) {
-            notify("群聊不存在或已删除")
+            notify(context.getString(R.string.v1_shell_group_removed))
             return
         }
         botsChatViewModel?.setBotContextProvider(null)
@@ -1244,12 +1248,12 @@ fun MCodeV1App(
         pendingSession = null
         val runtime = homeRuntime
         if (runtime == null) {
-            notify("请先在 Agent 页面选择或安装运行时")
+            notify(context.getString(R.string.v1_shell_install))
             navController.navigate(ROUTE_AGENTS) { launchSingleTop = true }
             return
         }
         if (runtime.state.value !is RuntimeState.Connected) {
-            notify("当前运行时尚未连接，请先在 Agent 页面检查状态")
+            notify(context.getString(R.string.v1_shell_check_connection))
             return
         }
         val localRuntime = runtime.type == RuntimeType.LOCAL
@@ -1289,7 +1293,7 @@ fun MCodeV1App(
             if (uris.isNotEmpty()) {
                 val runtime = homeRuntime
                 if (runtime == null || !agentAvailable) {
-                    notify("请先配置可用的 Agent 运行时")
+                    notify(context.getString(R.string.v1_shell_configure))
                 } else {
                     startFreshChat(null, null)
                     scope.launch {
@@ -1305,7 +1309,7 @@ fun MCodeV1App(
                                 )
                             }.getOrNull()
                         if (outcome == null) {
-                            notify("无法读取所选附件")
+                            notify(context.getString(R.string.v1_shell_read_failed))
                         } else {
                             outcome.ready.forEach { prepared ->
                                 val preview = prepared.preview
@@ -1315,9 +1319,9 @@ fun MCodeV1App(
                                     homeChatViewModel.addAttachment(prepared.attachment)
                                 }
                             }
-                            if (outcome.failedCount > 0) notify("部分附件读取失败")
+                            if (outcome.failedCount > 0) notify(context.getString(R.string.v1_shell_read_partial))
                             if (outcome.droppedFilenames.isNotEmpty()) {
-                                notify("远程运行环境无法读取：${outcome.droppedFilenames.joinToString("、")}")
+                                notify(context.getString(R.string.v1_shell_remote_files, outcome.droppedFilenames.joinToString()))
                             }
                         }
                     }
@@ -1330,7 +1334,7 @@ fun MCodeV1App(
         val session = recentSessions.firstOrNull { it.id == chat.id && (chat.runtimeId == null || it.runtimeId == chat.runtimeId) }
         val runtimeId = chat.runtimeId ?: session?.runtimeId ?: homeRuntime?.id ?: selectedRuntime?.id
         if (runtimeId == null) {
-            notify("该会话没有可用的运行时，请先在 Agent 页面配置")
+            notify(context.getString(R.string.v1_shell_session_setup))
             return
         }
         if (homeChatActive && homeChatState.sessionId == chat.id && homeChatRuntimeId == runtimeId) {
@@ -1363,7 +1367,7 @@ fun MCodeV1App(
         homeChatViewModel.setBotContextProvider(null)
         val resolvedRuntime = runtimeId?.takeIf { it.isNotBlank() } ?: homeRuntime?.id ?: selectedRuntime?.id
         if (resolvedRuntime == null) {
-            notify("该会话没有可用的运行时")
+            notify(context.getString(R.string.v1_shell_no_runtime))
             return
         }
         if (homeChatActive && homeChatState.sessionId == sessionId && homeChatRuntimeId == resolvedRuntime) {
@@ -1399,12 +1403,12 @@ fun MCodeV1App(
                 runtimeTargetForBot(bot)
             }
         if (target == null && sessionId.isNullOrBlank()) {
-            notify("未找到支持 ${bot.agent.displayName} 的运行时，请先在 Agent 页面安装或连接")
+            notify(context.getString(R.string.v1_shell_install_agent, bot.agent.displayName))
             return
         }
         val resolvedTarget = target ?: runtimeTargetForBot(bot)
         if (resolvedTarget == null) {
-            notify("未找到支持 ${bot.agent.displayName} 的运行时")
+            notify(context.getString(R.string.v1_shell_agent_missing, bot.agent.displayName))
             return
         }
         val localTarget = resolvedTarget.type == RuntimeType.LOCAL
@@ -1461,7 +1465,7 @@ fun MCodeV1App(
             }
             if (target.state.value !is RuntimeState.Connected) {
                 pendingStorageAction = null
-                notify("运行时正在重新连接，请稍候重试")
+                notify(context.getString(R.string.v1_shell_reconnecting))
                 return@LaunchedEffect
             }
         }
@@ -1481,13 +1485,13 @@ fun MCodeV1App(
     ) {
         val bot = app.bots.blob(botId)
         if (bot == null) {
-            notify("Bot 不存在或已删除")
+            notify(context.getString(R.string.v1_shell_bot_removed))
             return
         }
         val preferred = app.runtimeRegistry.target(runtimeId)
         val target = preferred ?: runtimeTargetForBot(bot)
         if (target == null) {
-            notify("未找到支持 ${bot.agent.displayName} 的运行时")
+            notify(context.getString(R.string.v1_shell_agent_missing, bot.agent.displayName))
             return
         }
         if (selectedRuntime?.id != target.id) app.selectRuntime(target.id)
@@ -1541,7 +1545,7 @@ fun MCodeV1App(
         if (bot == null) {
             pendingBotAction = null
             if (activeBotBotId == action.botId) activeBotBotId = null
-            notify("Bot 不存在或已删除")
+            notify(context.getString(R.string.v1_shell_bot_removed))
             return@LaunchedEffect
         }
         pendingBotAction = null
@@ -1626,8 +1630,8 @@ fun MCodeV1App(
                     pinned = session.isPinned,
                     statusLabel =
                         when {
-                            session.isActive -> "运行中"
-                            session.hasUnread -> "已完成"
+                            session.isActive -> context.getString(R.string.v1_shell_running)
+                            session.hasUnread -> context.getString(R.string.v1_shell_done)
                             else -> null
                         },
                 )
@@ -1652,8 +1656,8 @@ fun MCodeV1App(
                     pinned = bot.pinned,
                     statusLabel =
                         when {
-                            lastId != null && lastId in activityState.activeSessionIds -> "运行中"
-                            lastId != null && lastId in activityState.completedSessionIds -> "有新进展"
+                            lastId != null && lastId in activityState.activeSessionIds -> context.getString(R.string.v1_shell_running)
+                            lastId != null && lastId in activityState.completedSessionIds -> context.getString(R.string.v1_shell_update)
                             else -> null
                         },
                 )
@@ -1674,7 +1678,7 @@ fun MCodeV1App(
                     memberCount = group.memberBotIds.size,
                     statusLabel =
                         if (botGroupRunStates[group.id]?.status == BotGroupRunStatus.RUNNING) {
-                            "运行中"
+                            context.getString(R.string.v1_shell_running)
                         } else {
                             null
                         },
@@ -1683,31 +1687,29 @@ fun MCodeV1App(
         }
 
     val morePrefs = remember(context) { context.getSharedPreferences("mcode_v1_shell", android.content.Context.MODE_PRIVATE) }
-    var pinnedDestinations by remember {
-        mutableStateOf<Set<V1MoreDestination>>(
-            morePrefs
-                .getStringSet("more_pinned", emptySet<String>())
-                .orEmpty()
-                .mapNotNull { stored -> V1MoreDestination.entries.firstOrNull { it.name == stored } }
-                .toSet(),
-        )
+    val storedPins = remember(morePrefs) { morePrefs.getStringSet("more_pinned", emptySet()).orEmpty().toSet() }
+    var pinnedDestinations by remember(storedPins) {
+        mutableStateOf(V1MoreDestination.restorePins(storedPins))
+    }
+    LaunchedEffect(morePrefs, storedPins) {
+        val valid = pinnedDestinations.mapTo(mutableSetOf()) { it.name }
+        if (storedPins != valid) morePrefs.edit().putStringSet("more_pinned", valid).apply()
     }
     val environmentSummary =
         when (val status = localRuntimeStatus) {
-            LocalRuntimeStatus.NotInstalled -> "Linux 环境未安装"
-            is LocalRuntimeStatus.Ready -> "Linux 环境就绪 ${status.version}".trim()
-            is LocalRuntimeStatus.Installing -> "正在安装环境"
-            is LocalRuntimeStatus.Updating -> "正在更新环境"
-            is LocalRuntimeStatus.Broken -> "环境异常"
-            is LocalRuntimeStatus.UnsupportedAbi -> "不支持当前架构"
+            LocalRuntimeStatus.NotInstalled -> context.getString(R.string.v1_shell_not_installed)
+            is LocalRuntimeStatus.Ready -> context.getString(R.string.v1_shell_ready, status.version).trim()
+            is LocalRuntimeStatus.Installing -> context.getString(R.string.v1_shell_installing)
+            is LocalRuntimeStatus.Updating -> context.getString(R.string.v1_shell_updating)
+            is LocalRuntimeStatus.Broken -> context.getString(R.string.v1_shell_broken)
+            is LocalRuntimeStatus.UnsupportedAbi -> context.getString(R.string.v1_shell_unsupported)
         }
     val availableTargetCount = runtimeTargets.count { stateOf(it) !is RuntimeState.Unavailable }
     val moreSummaries =
         mapOf(
-            V1MoreDestination.PROJECTS to "${workspaceState.workspaces.size} 个项目",
-            V1MoreDestination.AGENTS to "$availableTargetCount 个可用",
-            V1MoreDestination.SCHEDULES to "${schedules.size} 个已安排",
-            V1MoreDestination.ENVIRONMENT to environmentSummary,
+            V1MoreDestination.PROJECTS to context.getString(R.string.v1_shell_projects, workspaceState.workspaces.size),
+            V1MoreDestination.AGENTS to context.getString(R.string.v1_shell_agents, availableTargetCount),
+            V1MoreDestination.SCHEDULES to context.getString(R.string.v1_shell_schedules, schedules.size),
         )
     val moreCards =
         V1MoreDestination.entries.map { destination ->
@@ -1820,7 +1822,7 @@ fun MCodeV1App(
                 } else {
                     val known = app.catalogRepository.allSessions.value.firstOrNull { it.session.id == hit.sessionId }
                     if (known == null) {
-                        notify("会话已不存在或已被删除")
+                        notify(context.getString(R.string.v1_shell_removed))
                     } else {
                         openSessionByDeepLink(
                             sessionId = hit.sessionId,
@@ -1893,7 +1895,7 @@ fun MCodeV1App(
                 if (!homeOverviewApplyInFlight) {
                     val targetRuntimeId = draft.runtimeId
                     if (targetRuntimeId.isNullOrBlank()) {
-                        homeOverviewApplyError = "未选择运行环境"
+                        homeOverviewApplyError = context.getString(R.string.v1_shell_no_environment)
                     } else {
                         homeOverviewApplyError = null
                         homeOverviewApplyInFlight = true
@@ -1935,8 +1937,6 @@ fun MCodeV1App(
                         V1MoreDestination.GIT -> gitRoute(selectedProjectPath)
                         V1MoreDestination.SCHEDULES -> ROUTE_SCHEDULES
                         V1MoreDestination.MCP -> ROUTE_MCP
-                        V1MoreDestination.ENVIRONMENT -> ROUTE_ENVIRONMENT
-                        V1MoreDestination.SETTINGS -> ROUTE_SETTINGS
                     }
                 navController.navigate(route) { launchSingleTop = true }
             },
@@ -1970,7 +1970,7 @@ fun MCodeV1App(
                     configureChatModel(homeChatViewModel, picker.providerId, picker.modelId, fromPreferences = false)
                     app.preferences.selectModel(picker.providerId, picker.modelId)
                 } else {
-                    notify("该模型已不在当前运行时的模型目录中，请刷新后重试")
+                    notify(context.getString(R.string.v1_shell_refresh))
                 }
             },
             onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
@@ -2004,7 +2004,7 @@ fun MCodeV1App(
                     botId = null,
                     onBack = { exitHomeChat() },
                     onOpenDrawer = { homeDrawerRequest += 1 },
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                    onOpenEnvironment = { navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true } },
                     onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
                     onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
                     onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
@@ -2032,7 +2032,7 @@ fun MCodeV1App(
                                     botId = botIdForChat,
                                     onBack = { exitBotChat() },
                                     onOpenDrawer = { homeDrawerRequest += 1 },
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                                    onOpenEnvironment = { navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true } },
                                     onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
                                     onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
                                     onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
@@ -2083,7 +2083,12 @@ fun MCodeV1App(
             return@MCodeTheme
         }
         Box(Modifier.fillMaxSize()) {
+            val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
             NavHost(
+                enterTransition = { MTransitions.pageEnter(forward) },
+                exitTransition = { MTransitions.pageExit(forward) },
+                popEnterTransition = { MTransitions.pageEnter(-forward) },
+                popExitTransition = { MTransitions.pageExit(-forward) },
                 navController = navController,
                 startDestination = ROUTE_HOME,
                 modifier = Modifier.fillMaxSize(),
@@ -2256,6 +2261,8 @@ fun MCodeV1App(
                 }
                 composable(ROUTE_SETTINGS) {
                     V1SettingsRoute(
+                        environmentSummary = environmentSummary,
+                        onOpenEnvironment = { navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true } },
                         app = app,
                         onBack = popBack,
                         onOpenSession = { runtimeId, sessionId, title, directory ->
@@ -2297,9 +2304,6 @@ fun MCodeV1App(
                             archivedSessionIds.update { it - ids }
                             deletedSessionIds.update { it + ids }
                             app.preferences.forgetRestoredSessions(ids)
-                        },
-                        onOpenAutoArchiveSettings = {
-                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
                         },
                     )
                 }
@@ -2355,10 +2359,10 @@ fun MCodeV1App(
                 containerColor = colors.surfaceRaised,
                 titleContentColor = colors.textPrimary,
                 textContentColor = colors.textSecondary,
-                title = { Text("需要手机文件访问权限", style = MCode.typography.title2) },
+                title = { Text(context.getString(R.string.v1_shell_storage_title), style = MCode.typography.title2) },
                 text = {
                     Text(
-                        "默认工作区在手机的 Download 文件夹中。为了避免把新对话写入内部 /workspace，MCode 需要先获得文件访问权限；授权后会自动继续当前操作。",
+                        context.getString(R.string.v1_shell_storage_desc),
                         style = MCode.typography.callout,
                     )
                 },
@@ -2366,7 +2370,7 @@ fun MCodeV1App(
                     TextButton(
                         onClick = { requestStorageAccess() },
                     ) {
-                        Text("去授权", color = colors.accent)
+                        Text(context.getString(R.string.v1_shell_grant), color = colors.accent)
                     }
                 },
                 dismissButton = {
@@ -2376,7 +2380,7 @@ fun MCodeV1App(
                             pendingStorageAction = null
                         },
                     ) {
-                        Text("取消", color = colors.textSecondary)
+                        Text(context.getString(R.string.v1_shell_cancel), color = colors.textSecondary)
                     }
                 },
             )
@@ -2392,10 +2396,10 @@ private fun relativeTimeLabel(
     val hours = minutes / 60L
     val days = hours / 24L
     return when {
-        minutes < 1L -> "刚刚"
-        hours < 1L -> "${minutes} 分钟前"
-        days < 1L -> "${hours} 小时前"
-        else -> "${days} 天前"
+        minutes < 1L -> context.getString(R.string.v1_shell_just_now)
+        hours < 1L -> context.getString(R.string.v1_shell_minutes, minutes)
+        days < 1L -> context.getString(R.string.v1_shell_hours, hours)
+        else -> context.getString(R.string.v1_shell_days, days)
     }
 }
 
@@ -2404,13 +2408,14 @@ private fun V1InterruptedRunDialog(
     notice: InterruptedRunNotice,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val colors = MCode.colors
     val reason =
         when (notice.reason) {
-            ProcessExitReason.LOW_MEMORY -> "系统内存不足，结束了上一个运行中的任务。"
-            ProcessExitReason.KILLED_BY_SYSTEM -> "系统结束了应用进程。"
-            ProcessExitReason.CRASH -> "应用上次运行时发生崩溃。"
-            ProcessExitReason.NOT_RESPONDING -> "应用上次运行时无响应。"
+            ProcessExitReason.LOW_MEMORY -> context.getString(R.string.v1_shell_memory)
+            ProcessExitReason.KILLED_BY_SYSTEM -> context.getString(R.string.v1_shell_killed)
+            ProcessExitReason.CRASH -> context.getString(R.string.v1_shell_crash)
+            ProcessExitReason.NOT_RESPONDING -> context.getString(R.string.v1_shell_anr)
             ProcessExitReason.USER_STOPPED, ProcessExitReason.OTHER, null -> null
         }
     AlertDialog(
@@ -2418,20 +2423,20 @@ private fun V1InterruptedRunDialog(
         containerColor = colors.surfaceRaised,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        title = { Text("上一次运行被中断", style = MCode.typography.title2) },
+        title = { Text(context.getString(R.string.v1_shell_interrupted), style = MCode.typography.title2) },
         text = {
             Text(
                 buildString {
-                    append("有 ${notice.sessionIds.size} 个正在执行的会话被系统中断。")
+                    append(context.getString(R.string.v1_shell_interrupted_count, notice.sessionIds.size))
                     if (reason != null) append("\n").append(reason)
-                    append("\n请打开对应会话查看已保留的内容并决定是否重新发送。")
+                    append(context.getString(R.string.v1_shell_review))
                 },
                 style = MCode.typography.callout,
             )
         },
         confirmButton = {
             com.movn.mcode.core.designsystem.component.MPrimaryButton(
-                text = "知道了",
+                text = context.getString(R.string.v1_shell_ok),
                 onClick = onDismiss,
             )
         },

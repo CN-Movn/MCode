@@ -4,8 +4,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import com.movn.mcode.core.designsystem.theme.MTransitions
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,18 +54,34 @@ fun MBottomNav(
 ) {
     require(items.isNotEmpty()) { "MBottomNav needs at least one item" }
     val colors = MCode.colors
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = MTransitions.indicator,
+        label = "selectedTabPosition",
+    )
     Surface(
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),
         shape = RoundedCornerShape(MCode.radii.full),
         color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        shadowElevation = 4.dp,
+        shadowElevation = 2.dp,
     ) {
         Row(
             modifier =
                 Modifier
                     .height(MCode.sizes.bottomNavHeight)
                     .padding(horizontal = 8.dp)
+                    .drawBehind {
+                        val gap = 4.dp.toPx()
+                        val width = ((size.width + gap) / items.size - gap).coerceAtLeast(0f)
+                        val height = 48.dp.toPx().coerceAtMost(size.height)
+                        val slot = if (layoutDirection == LayoutDirection.Rtl) items.lastIndex - position else position
+                        drawRoundRect(
+                            color = colors.surfaceStrong,
+                            topLeft = Offset(slot * (width + gap), (size.height - height) / 2),
+                            size = Size(width, height),
+                            cornerRadius = CornerRadius(height / 2),
+                        )
+                    }
                     .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -69,12 +89,6 @@ fun MBottomNav(
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
-                val containerColor by
-                    animateColorAsState(
-                        targetValue = if (selected) colors.surfaceStrong else colors.surfaceRaised,
-                        animationSpec = tween(MCode.motion.fastMillis),
-                        label = "bottomNavItemContainer",
-                    )
                 val contentColor by
                     animateColorAsState(
                         targetValue = if (selected) colors.textPrimary else colors.textSecondary,
@@ -83,7 +97,7 @@ fun MBottomNav(
                     )
                 val iconScale by
                     animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
+                        targetValue = if (selected) MTransitions.selectedScale else 1f,
                         animationSpec =
                             spring(
                                 dampingRatio = MCode.motion.settleDampingRatio,
@@ -98,7 +112,6 @@ fun MBottomNav(
                             .height(48.dp)
                             .mPressScale(interaction, pressedScale = 0.93f)
                             .clip(RoundedCornerShape(MCode.radii.full))
-                            .background(containerColor)
                             .selectable(
                                 selected = selected,
                                 interactionSource = interaction,

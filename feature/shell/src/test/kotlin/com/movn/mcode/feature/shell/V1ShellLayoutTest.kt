@@ -9,6 +9,14 @@ import org.junit.Test
 
 class V1ShellLayoutTest {
     @Test
+    fun drawerSettlesAtNearestEdgeUnlessFlung() {
+        assertFalse(drawerTarget(0.49f, 539f, 540f))
+        assertTrue(drawerTarget(0.5f, 0f, 540f))
+        assertTrue(drawerTarget(0.1f, 540f, 540f))
+        assertFalse(drawerTarget(0.9f, -540f, 540f))
+    }
+
+    @Test
     fun bottomInsetMatchesFloatingNavWhenImeIsHidden() {
         assertEquals(V1MoreLayout.BOTTOM_NAV_CLEARANCE, V1ShellLayout.bottomInset(imeVisible = false))
         assertEquals(84.dp, V1ShellLayout.bottomInset(imeVisible = false))

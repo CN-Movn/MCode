@@ -1,8 +1,8 @@
 package com.movn.mcode.core.designsystem.component
 
+import com.movn.mcode.core.designsystem.theme.MTransitions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -365,7 +365,7 @@ private fun MProgressiveComposerCore(
     val shapeRadius by
         animateDpAsState(
             targetValue = if (expanded) MCode.radii.lg else 26.dp,
-            animationSpec = tween(MCode.motion.standardMillis),
+            animationSpec = tween(MCode.motion.standardMillis, easing = MTransitions.arrive),
             label = "composerRadius",
         )
     val borderColor by
@@ -376,15 +376,14 @@ private fun MProgressiveComposerCore(
                 } else {
                     colors.cardBorder
                 },
-            animationSpec = tween(MCode.motion.standardMillis),
+            animationSpec = tween(MCode.motion.standardMillis, easing = MTransitions.arrive),
             label = "composerBorder",
         )
 
     Surface(
         modifier =
             modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = tween(MCode.motion.standardMillis)),
+                .fillMaxWidth(),
         shape = RoundedCornerShape(shapeRadius),
         color = colors.surfaceRaised,
         border = BorderStroke(1.dp, borderColor),
@@ -463,10 +462,10 @@ private fun MProgressiveComposerCore(
             AnimatedVisibility(
                 visible = expanded,
                 enter =
-                    expandVertically(animationSpec = tween(MCode.motion.standardMillis)) +
+                    expandVertically(animationSpec = tween(MCode.motion.standardMillis, easing = MTransitions.arrive)) +
                         fadeIn(animationSpec = tween(MCode.motion.fastMillis)),
                 exit =
-                    shrinkVertically(animationSpec = tween(MCode.motion.fastMillis)) +
+                    shrinkVertically(animationSpec = tween(MCode.motion.fastMillis, easing = MTransitions.leave)) +
                         fadeOut(animationSpec = tween(MCode.motion.fastMillis)),
             ) {
                 Row(
