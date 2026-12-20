@@ -1,8 +1,19 @@
 package com.movn.mcode.feature.shell
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -17,6 +28,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import org.junit.Assert.assertEquals
@@ -48,10 +62,20 @@ class V1ShellScreenTest {
         state: () -> V1ShellState,
         actions: V1ShellActions,
         darkTheme: Boolean = false,
+        homeChatContent: (@Composable (Dp) -> Unit)? = null,
+        botsChatContent: (@Composable (Dp) -> Unit)? = null,
     ) {
         composeRule.setContent {
             MCodeTheme(darkTheme = darkTheme) {
-                V1ShellScreen(state = state(), actions = actions)
+                var selectedTab by remember { mutableStateOf(V1ShellTab.HOME) }
+                V1ShellScreen(
+                    state = state(),
+                    actions = actions,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    homeChatContent = homeChatContent,
+                    botsChatContent = botsChatContent,
+                )
             }
         }
     }
@@ -468,6 +492,154 @@ class V1ShellScreenTest {
 
         composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
         composeRule.onNodeWithText(string(V1MoreDestination.PROJECTS.titleRes)).assertExists()
+    }
+
+    @Test
+    fun shellTabSelectionIsHoistedAndControllable() {
+        val actions = RecordingActions()
+        val selectedTab = mutableStateOf(V1ShellTab.HOME)
+        composeRule.setContent {
+            MCodeTheme {
+                V1ShellScreen(
+                    state = baseState(),
+                    actions = actions.shellActions,
+                    selectedTab = selectedTab.value,
+                    onSelectTab = { selectedTab.value = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(V1ShellTab.MORE, selectedTab.value) }
+        composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
+
+        // A root-initiated switch (deep link, notification, sidebar action) is reflected by the shell.
+        composeRule.runOnIdle { selectedTab.value = V1ShellTab.BOTS }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertDoesNotExist()
+    }
+
+    @Test
+    fun chatSlotsReplaceTabContentAndKeepBottomNavVisible() {
+        val actions = RecordingActions()
+        var homeInset: Dp? = null
+        var botsInset: Dp? = null
+        setShellContent(
+            state = { baseState() },
+            actions = actions.shellActions,
+            homeChatContent = { inset ->
+                homeInset = inset
+                Text("home-chat-slot")
+            },
+            botsChatContent = { inset ->
+                botsInset = inset
+                Text("bots-chat-slot")
+            },
+        )
+
+        composeRule.onNodeWithText("home-chat-slot").assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).assertExists()
+        composeRule.runOnIdle { assertEquals(V1MoreLayout.BOTTOM_NAV_CLEARANCE, homeInset) }
+
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("bots-chat-slot").assertExists()
+        composeRule.onNodeWithText("home-chat-slot").assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).assertExists()
+        composeRule.runOnIdle { assertEquals(V1MoreLayout.BOTTOM_NAV_CLEARANCE, botsInset) }
+    }
+
+    @Test
+    fun chatSlotDraftSurvivesTabSwitchAndClearsWhenChatCloses() {
+        val actions = RecordingActions()
+        val homeChatOpen = mutableStateOf(true)
+        composeRule.setContent {
+            MCodeTheme {
+                var selectedTab by remember { mutableStateOf(V1ShellTab.HOME) }
+                V1ShellScreen(
+                    state = baseState(),
+                    actions = actions.shellActions,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    homeChatContent =
+                        if (homeChatOpen.value) {
+                            { _ ->
+                                var draft by rememberSaveable { mutableStateOf("") }
+                                TextField(
+                                    value = draft,
+                                    onValueChange = { draft = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                )
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("unsent draft")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("unsent draft").assertExists()
+
+        // Leaving Home unmounts the chat slot; returning restores its saveable draft.
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("unsent draft").assertExists()
+
+        // Closing the chat back to the Home overview drops the slot state for the next chat start.
+        composeRule.runOnIdle { homeChatOpen.value = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertExists()
+        composeRule.runOnIdle { homeChatOpen.value = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("unsent draft").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerConsumesBackBeforeActiveChatSlot() {
+        val actions = RecordingActions()
+        val drawerRequest = mutableIntStateOf(0)
+        var chatBacks = 0
+        composeRule.setContent {
+            MCodeTheme {
+                V1ShellScreen(
+                    state = baseState(),
+                    actions = actions.shellActions,
+                    selectedTab = V1ShellTab.HOME,
+                    onSelectTab = {},
+                    openDrawerRequest = drawerRequest.intValue,
+                    homeChatContent = { _ ->
+                        BackHandler { chatBacks++ }
+                        Text("home-chat-slot")
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnIdle { drawerRequest.intValue += 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_drawer_chats)).assertExists()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(0, chatBacks) }
+        composeRule.onNodeWithText(string(R.string.v1_drawer_chats)).assertDoesNotExist()
+        composeRule.onNodeWithText("home-chat-slot").assertExists()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(1, chatBacks) }
     }
 
     private class RecordingActions(

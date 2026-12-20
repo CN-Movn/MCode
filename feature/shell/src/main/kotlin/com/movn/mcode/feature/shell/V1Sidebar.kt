@@ -143,8 +143,8 @@ private data class SidebarDropSettle(
 @Composable
 internal fun V1Sidebar(
     state: V1ShellState,
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
+    selectedTab: V1ShellTab,
+    onSelectTab: (V1ShellTab) -> Unit,
     actions: V1ShellActions,
     onOpenSearch: () -> Unit,
     onClose: () -> Unit,
@@ -261,20 +261,20 @@ internal fun V1Sidebar(
             SidebarDestination(
                 icon = Icons.Rounded.Home,
                 label = stringResource(R.string.v1_tab_home),
-                selected = selectedTab == TAB_HOME,
-                onClick = { onSelectTab(TAB_HOME) },
+                selected = selectedTab == V1ShellTab.HOME,
+                onClick = { onSelectTab(V1ShellTab.HOME) },
             )
             SidebarDestination(
                 icon = Icons.Rounded.SmartToy,
                 label = stringResource(R.string.v1_tab_bots),
-                selected = selectedTab == TAB_BOTS,
-                onClick = { onSelectTab(TAB_BOTS) },
+                selected = selectedTab == V1ShellTab.BOTS,
+                onClick = { onSelectTab(V1ShellTab.BOTS) },
             )
             SidebarDestination(
                 icon = Icons.Rounded.GridView,
                 label = stringResource(R.string.v1_tab_more),
-                selected = selectedTab == TAB_MORE,
-                onClick = { onSelectTab(TAB_MORE) },
+                selected = selectedTab == V1ShellTab.MORE,
+                onClick = { onSelectTab(V1ShellTab.MORE) },
             )
             if (optionList.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))

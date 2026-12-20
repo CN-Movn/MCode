@@ -2,6 +2,22 @@ package com.movn.mcode.feature.shell
 
 import androidx.annotation.StringRes
 
+/**
+ * Primary destinations owned by the persistent application shell. The shell renders the bottom
+ * navigation once above the active tab, and callers hoist [V1ShellScreen]'s selected tab so deep
+ * links, notifications and sidebar actions can switch tabs without leaving the shell.
+ */
+enum class V1ShellTab(val key: String) {
+    HOME("home"),
+    BOTS("bots"),
+    MORE("more"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): V1ShellTab = entries.firstOrNull { it.key == key } ?: HOME
+    }
+}
+
 enum class V1MoreDestination(@StringRes val titleRes: Int) {
     PROJECTS(R.string.v1_card_projects),
     FILES(R.string.v1_card_files),

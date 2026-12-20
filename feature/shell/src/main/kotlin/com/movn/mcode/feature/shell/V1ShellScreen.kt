@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,26 +67,67 @@ import com.movn.mcode.core.designsystem.component.MSearchInput
 import com.movn.mcode.core.designsystem.theme.MCode
 import kotlinx.coroutines.delay
 
-internal const val TAB_HOME = 0
-internal const val TAB_BOTS = 1
-internal const val TAB_MORE = 2
+/**
+ * Layout and persistence constants for the persistent application shell.
+ *
+ * The shell composes exactly one tab (overview/list or its active chat slot) at a time so chat
+ * back handlers never intercept input while another tab is visible. Each tab slot is wrapped in a
+ * `SaveableStateProvider` keyed by one of these stable keys, so `rememberSaveable` state inside a
+ * chat or list (composer drafts, scroll position, transient pickers) survives tab switches and
+ * comes back unchanged. A chat slot's saved state is dropped once the chat closes back to its
+ * overview/list, so the next chat start begins with a clean slot.
+ */
+internal object V1ShellLayout {
+    /** Bottom clearance above the IME when the floating nav is hidden. */
+    val IME_BOTTOM_INSET: Dp = 8.dp
 
-/** MCode UI 2.0 root shell: bottom navigation, global sidebar, search overlay and tabs. */
+    const val HOME_OVERVIEW_STATE_KEY = "shell:home:overview"
+    const val HOME_CHAT_STATE_KEY = "shell:home:chat"
+    const val BOTS_LIST_STATE_KEY = "shell:bots:list"
+    const val BOTS_CHAT_STATE_KEY = "shell:bots:chat"
+    const val MORE_STATE_KEY = "shell:more"
+
+    /** Bottom clearance the active tab/chat slot must leave for the shell chrome. */
+    fun bottomInset(
+        imeVisible: Boolean,
+        navClearance: Dp = V1MoreLayout.BOTTOM_NAV_CLEARANCE,
+    ): Dp = if (imeVisible) IME_BOTTOM_INSET else navClearance
+
+    /** The floating bottom navigation is hidden only while the IME covers it. */
+    fun bottomNavVisible(imeVisible: Boolean): Boolean = !imeVisible
+}
+
+/**
+ * MCode UI 2.0 root shell: persistent bottom navigation, global sidebar, search overlay and tabs.
+ *
+ * The selected tab is hoisted ([selectedTab]/[onSelectTab]) so the app root can switch tabs for
+ * deep links, notifications and sidebar actions while the shell keeps its own sidebar/search state.
+ * Home and Bots tabs accept optional chat slots ([homeChatContent]/[botsChatContent]): when
+ * non-null the slot replaces the tab's overview/list with the live chat surface while the bottom
+ * navigation stays visible. The slot receives the current bottom clearance (nav capsule height
+ * normally, small inset while the IME is open and the nav is hidden) so the chat composer is not
+ * covered by the floating navigation.
+ */
 @Composable
 fun V1ShellScreen(
     state: V1ShellState,
     actions: V1ShellActions,
     modifier: Modifier = Modifier,
+    selectedTab: V1ShellTab = V1ShellTab.HOME,
+    onSelectTab: (V1ShellTab) -> Unit = {},
     openDrawerRequest: Int = 0,
+    homeChatContent: (@Composable (Dp) -> Unit)? = null,
+    botsChatContent: (@Composable (Dp) -> Unit)? = null,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+    val saveableStateHolder = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val bottomInset: Dp = if (imeVisible) 8.dp else V1MoreLayout.BOTTOM_NAV_CLEARANCE
+    val bottomInset: Dp = V1ShellLayout.bottomInset(imeVisible)
+    val bottomNavVisible = V1ShellLayout.bottomNavVisible(imeVisible)
 
     // Sidebar state survives closing the drawer and tab switches in this process; every change is
     // also reported through V1ShellActions so the root can persist it. Initial values come from the
@@ -97,9 +139,9 @@ fun V1ShellScreen(
 
     val navItems =
         listOf(
-            MBottomNavItem("home", stringResource(R.string.v1_tab_home), Icons.Rounded.Home),
-            MBottomNavItem("bots", stringResource(R.string.v1_tab_bots), Icons.Rounded.SmartToy),
-            MBottomNavItem("more", stringResource(R.string.v1_tab_more), Icons.Rounded.GridView),
+            MBottomNavItem(V1ShellTab.HOME.key, stringResource(R.string.v1_tab_home), Icons.Rounded.Home),
+            MBottomNavItem(V1ShellTab.BOTS.key, stringResource(R.string.v1_tab_bots), Icons.Rounded.SmartToy),
+            MBottomNavItem(V1ShellTab.MORE.key, stringResource(R.string.v1_tab_more), Icons.Rounded.GridView),
         )
 
     // External destinations (e.g. Chat's menu button) can ask the shell to reveal the global sidebar
@@ -115,12 +157,6 @@ fun V1ShellScreen(
     fun openSearch() {
         drawerOpen = false
         searchOpen = true
-    }
-
-    BackHandler(enabled = drawerOpen) { drawerOpen = false }
-    BackHandler(enabled = searchOpen) {
-        searchOpen = false
-        searchQuery = ""
     }
 
     Box(modifier = modifier.fillMaxSize().background(MCode.colors.canvas)) {
@@ -144,41 +180,61 @@ fun V1ShellScreen(
                         .imePadding(),
             ) {
                 when (selectedTab) {
-                    TAB_HOME ->
-                        V1HomeScreen(
-                            state = state,
-                            actions = actions,
-                            bottomInset = bottomInset,
-                            onOpenDrawer = { drawerOpen = true },
-                        )
-                    TAB_BOTS ->
-                        V1BotsScreen(
-                            state = state,
-                            actions = actions,
-                            bottomInset = bottomInset,
-                            onOpenDrawer = { drawerOpen = true },
-                        )
-                    else ->
-                        V1MoreScreen(
-                            state = state,
-                            actions = actions,
-                            bottomInset = bottomInset,
-                            onOpenDrawer = { drawerOpen = true },
-                            onOpenSearch = ::openSearch,
-                        )
+                    V1ShellTab.HOME ->
+                        if (homeChatContent != null) {
+                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_CHAT_STATE_KEY) {
+                                homeChatContent(bottomInset)
+                            }
+                        } else {
+                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_OVERVIEW_STATE_KEY) {
+                                V1HomeScreen(
+                                    state = state,
+                                    actions = actions,
+                                    bottomInset = bottomInset,
+                                    onOpenDrawer = { drawerOpen = true },
+                                )
+                            }
+                        }
+                    V1ShellTab.BOTS ->
+                        if (botsChatContent != null) {
+                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_CHAT_STATE_KEY) {
+                                botsChatContent(bottomInset)
+                            }
+                        } else {
+                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_LIST_STATE_KEY) {
+                                V1BotsScreen(
+                                    state = state,
+                                    actions = actions,
+                                    bottomInset = bottomInset,
+                                    onOpenDrawer = { drawerOpen = true },
+                                )
+                            }
+                        }
+                    V1ShellTab.MORE ->
+                        saveableStateHolder.SaveableStateProvider(V1ShellLayout.MORE_STATE_KEY) {
+                            V1MoreScreen(
+                                state = state,
+                                actions = actions,
+                                bottomInset = bottomInset,
+                                onOpenDrawer = { drawerOpen = true },
+                                onOpenSearch = ::openSearch,
+                            )
+                        }
                 }
             }
 
             AnimatedVisibility(
-                visible = !imeVisible,
+                visible = bottomNavVisible,
                 enter = fadeIn(tween(160)),
                 exit = fadeOut(tween(120)),
                 modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f),
             ) {
                 MBottomNav(
                     items = navItems,
-                    selectedIndex = selectedTab,
-                    onSelect = { selectedTab = it },
+                    selectedIndex = selectedTab.ordinal,
+                    onSelect = { index ->
+                        onSelectTab(V1ShellTab.entries.getOrElse(index) { V1ShellTab.HOME })
+                    },
                     modifier =
                         Modifier
                             .navigationBarsPadding()
@@ -216,8 +272,8 @@ fun V1ShellScreen(
                     V1Sidebar(
                         state = state,
                         selectedTab = selectedTab,
-                        onSelectTab = {
-                            selectedTab = it
+                        onSelectTab = { tab ->
+                            onSelectTab(tab)
                             drawerOpen = false
                         },
                         actions = actions,
@@ -255,6 +311,27 @@ fun V1ShellScreen(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
         )
     }
+
+    // Chat slot content registers its own BackHandler (back to the tab's overview/list). Register
+    // the shell-level handlers after the tab content so the drawer/search overlay consumes back
+    // first while it is open, and the active chat only receives back once the overlay is closed.
+    BackHandler(enabled = searchOpen) {
+        searchOpen = false
+        searchQuery = ""
+    }
+    BackHandler(enabled = !searchOpen && drawerOpen) { drawerOpen = false }
+
+    // Drop a closed chat slot's saved state so the next chat starts clean (tab switches keep it).
+    val homeChatOpen = homeChatContent != null
+    val botsChatOpen = botsChatContent != null
+    LaunchedEffect(selectedTab, homeChatOpen, botsChatOpen) {
+        if (selectedTab == V1ShellTab.HOME && !homeChatOpen) {
+            saveableStateHolder.removeState(V1ShellLayout.HOME_CHAT_STATE_KEY)
+        }
+        if (selectedTab == V1ShellTab.BOTS && !botsChatOpen) {
+            saveableStateHolder.removeState(V1ShellLayout.BOTS_CHAT_STATE_KEY)
+        }
+    }
 }
 
 @Composable
@@ -266,7 +343,6 @@ private fun V1SearchOverlay(
     onClose: () -> Unit,
 ) {
     val colors = MCode.colors
-    BackHandler { onClose() }
     val trimmed = query.trim()
     val latestSearchCallback = rememberUpdatedState(actions.onSearchMessages)
     val messageSearchWired = actions.onSearchMessages != null
