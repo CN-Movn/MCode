@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import com.yugahashimoto.andcode.core.api.PromptAttachment
+import com.yugahashimoto.andcode.core.storage.MCodeFiles
+import com.yugahashimoto.andcode.data.artifacts.ArtifactSnapshotStore
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.local.AttachmentImporter
 import com.yugahashimoto.andcode.runtime.local.AttachmentSupport
@@ -121,6 +123,39 @@ internal fun v1DecodeImageDataUrl(
     val bytes = runCatching { Base64.decode(payload, Base64.DEFAULT) }.getOrNull() ?: return null
     return decodeV1SampledBitmap(bytes, maxDimension)
 }
+
+/**
+ * Loads an inline image part for display in chat. Handles data: URLs as well as local files
+ * exposed by the runtime (for example Codex image-generation output under
+ * `/root/.codex/generated_images/...` or a workspace `/sdcard/...` path).
+ */
+internal suspend fun v1LoadMessageImage(
+    context: Context,
+    url: String,
+    maxDimension: Int = V1_MESSAGE_IMAGE_MAX_DIMENSION,
+): Bitmap? {
+    if (url.isBlank()) return null
+    return withContext(Dispatchers.IO) {
+        if (url.startsWith("data:", ignoreCase = true)) {
+            runCatching { v1DecodeImageDataUrl(url, maxDimension) }.getOrNull()
+        } else {
+            val bytes = runCatching { MCodeFiles.loadBytes(context, url) }.getOrNull() ?: return@withContext null
+            runCatching { decodeV1SampledBitmap(bytes, maxDimension) }.getOrNull()
+        }
+    }
+}
+
+/** Loads an immutable `present` snapshot into an inline bitmap. */
+internal suspend fun v1LoadSnapshotImage(
+    context: Context,
+    snapshotId: String,
+    maxDimension: Int = V1_MESSAGE_IMAGE_MAX_DIMENSION,
+): Bitmap? =
+    withContext(Dispatchers.IO) {
+        val file = runCatching { ArtifactSnapshotStore(context).fileFor(snapshotId) }.getOrNull() ?: return@withContext null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+        runCatching { decodeV1SampledBitmap(bytes, maxDimension) }.getOrNull()
+    }
 
 private fun decodeV1SampledBitmap(
     bytes: ByteArray,

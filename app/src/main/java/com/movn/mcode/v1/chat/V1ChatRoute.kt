@@ -75,6 +75,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -91,6 +93,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.movn.mcode.core.designsystem.component.MBannerTone
 import com.movn.mcode.core.designsystem.component.MBotAvatar
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
@@ -118,6 +121,9 @@ import com.yugahashimoto.andcode.feature.chat.V1ChatModelConfig
 import com.yugahashimoto.andcode.feature.chat.classifyChatError
 import com.yugahashimoto.andcode.feature.chat.groupConversationTimeline
 import com.movn.mcode.v1.components.AgentBrandIcon
+import com.movn.mcode.v1.more.files.DeliverableEntry
+import com.movn.mcode.v1.more.files.DeliverablePayload
+import com.movn.mcode.v1.more.files.V1ArtifactPreviewScreen
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeState
@@ -128,6 +134,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,6 +200,12 @@ fun V1ChatRoute(
     var modelPreviewRuntimeId by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
+    var deliverablePreview by remember { mutableStateOf<DeliverableEntry?>(null) }
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val imeVisible by remember(ime, density) {
+        derivedStateOf { ime.getBottom(density) > 0 }
+    }
 
     // Persist Bot conversation links whenever a real session exists for this Bot chat.
     LaunchedEffect(
@@ -464,6 +477,26 @@ fun V1ChatRoute(
         if (sessionChanged || grew || atBottom) {
             listState.animateScrollToItem((totalListItems - 1).coerceAtLeast(0))
         }
+    }
+
+    // Keep the latest messages visible while the IME opens/closes or the focused composer grows.
+    // The chat viewport shrinks from the bottom, so without re-anchoring the list stays at its old
+    // offset and the composer appears in the middle of the conversation, covering the newest reply.
+    LaunchedEffect(listState, showEmptyState, loadingHistory) {
+        if (showEmptyState || loadingHistory) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                imeVisible,
+                listState.layoutInfo.viewportSize.height,
+                listState.layoutInfo.totalItemsCount,
+            )
+        }
+            .distinctUntilChanged()
+            .collect { (imeOpen, _, itemCount) ->
+                if (imeOpen && itemCount > 0) {
+                    listState.scrollToItem((itemCount - 1).coerceAtLeast(0))
+                }
+            }
     }
 
     val previewRuntimeCatalogs =
@@ -809,6 +842,20 @@ fun V1ChatRoute(
                                 autoExpandReasoning = preferences.autoExpandReasoning,
                                 onOpenPatchDiff = chatViewModel::openPatchDiff,
                                 onOpenTurnArtifactsDiff = chatViewModel::openTurnArtifactsDiff,
+                                onOpenDeliveredFile = { record, file ->
+                                    deliverablePreview =
+                                        DeliverableEntry(
+                                            id = "chat:${record.turnKey}:${file.snapshotId}",
+                                            timestamp = record.completedAt,
+                                            runtimeId = record.runtimeId,
+                                            sessionId = record.sessionId,
+                                            sessionTitle = chatState.sessionTitle.takeIf { it.isNotBlank() },
+                                            sessionDirectory = chatState.sessionDirectory,
+                                            fileName = file.name.ifBlank { file.displayPath.substringAfterLast('/') },
+                                            displayPath = file.displayPath.ifBlank { file.path },
+                                            payload = DeliverablePayload.Delivered(file),
+                                        )
+                                },
                                 onOpenSubagent = chatViewModel::openSubagent,
                                 onDismissTodo = chatViewModel::dismissTodoBar,
                                 onRespondToPermission = chatViewModel::respondToPermission,
@@ -893,6 +940,17 @@ fun V1ChatRoute(
                     diff = diff,
                     onDismiss = chatViewModel::dismissPatchDiff,
                 )
+            }
+
+            deliverablePreview?.let { entry ->
+                Box(Modifier.fillMaxSize().zIndex(10f)) {
+                    V1ArtifactPreviewScreen(
+                        app = app,
+                        entry = entry,
+                        workspaces = workspaces,
+                        onBack = { deliverablePreview = null },
+                    )
+                }
             }
         }
     }

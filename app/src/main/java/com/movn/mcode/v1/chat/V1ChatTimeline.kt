@@ -53,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,12 +70,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.v1.components.fileTypeVisual
 import com.yugahashimoto.andcode.core.UrlLauncher
+import com.yugahashimoto.andcode.core.api.DeliveredFile
 import com.yugahashimoto.andcode.core.api.FileChangeKind
 import com.yugahashimoto.andcode.core.api.TurnFileChange
+import com.yugahashimoto.andcode.core.storage.MCodeFiles
 import com.yugahashimoto.andcode.data.artifacts.TurnArtifactsRecord
 import com.yugahashimoto.andcode.feature.chat.ActivitySummary
 import com.yugahashimoto.andcode.feature.chat.ChatMessage
@@ -92,6 +97,7 @@ import com.yugahashimoto.andcode.feature.chat.summarizeActivity
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -101,6 +107,7 @@ internal fun V1ChatTimeline(
     autoExpandReasoning: Boolean,
     onOpenPatchDiff: (ChatPart.Patch) -> Unit,
     onOpenTurnArtifactsDiff: (TurnArtifactsRecord, String?) -> Unit,
+    onOpenDeliveredFile: (TurnArtifactsRecord, DeliveredFile) -> Unit,
     onOpenSubagent: (SubagentMeta) -> Unit,
     onDismissTodo: (String) -> Unit,
     onRespondToPermission: (String, PermissionResponse, Boolean) -> Unit,
@@ -156,6 +163,7 @@ internal fun V1ChatTimeline(
                         record = entry.record,
                         onOpenFile = { change -> onOpenTurnArtifactsDiff(entry.record, change.displayPath) },
                         onViewAll = { onOpenTurnArtifactsDiff(entry.record, null) },
+                        onOpenDeliveredFile = { file -> onOpenDeliveredFile(entry.record, file) },
                     )
             }
         }
@@ -318,16 +326,19 @@ private fun ImagePreviewStrip(previews: List<Bitmap>) {
 private fun V1ImagePart(part: ChatPart.Image) {
     val colors = MCode.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isDataUrl = part.url.startsWith("data:", ignoreCase = true)
+    val openableUrl = UrlLauncher.isOpenableUrl(part.url)
     val bitmap by
         produceState<Bitmap?>(initialValue = null, key1 = part.url) {
-            if (isDataUrl) {
-                value =
-                    withContext(Dispatchers.Default) {
-                        runCatching { v1DecodeImageDataUrl(part.url) }.getOrNull()
-                    }
-            }
+            value =
+                if (part.url.isBlank()) {
+                    null
+                } else {
+                    runCatching { v1LoadMessageImage(context, part.url) }.getOrNull()
+                }
         }
+    var fullscreen by remember(part.url) { mutableStateOf(false) }
     val decoded = bitmap
     if (decoded != null) {
         Image(
@@ -337,21 +348,43 @@ private fun V1ImagePart(part: ChatPart.Image) {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .clip(RoundedCornerShape(MCode.radii.lg)),
+                    .heightIn(max = 360.dp)
+                    .clip(RoundedCornerShape(MCode.radii.lg))
+                    .clickable(role = Role.Button) { fullscreen = true },
         )
+        if (fullscreen) {
+            V1ImagePreviewDialog(
+                bitmap = decoded,
+                title = part.filename ?: "图片",
+                onDismiss = { fullscreen = false },
+            )
+        }
         return
     }
-    val openable = UrlLauncher.isOpenableUrl(part.url)
+    val canOpenLocally = !isDataUrl && part.url.isNotBlank()
+    val onOpen: (() -> Unit)? =
+        when {
+            openableUrl -> ({ UrlLauncher.openUrl(context, part.url) })
+            canOpenLocally ->
+                ({
+                    scope.launch {
+                        runCatching {
+                            MCodeFiles.openExternally(context, part.url, part.filename, part.mime)
+                        }
+                    }
+                })
+            else -> null
+        }
     val shape = RoundedCornerShape(MCode.radii.md)
+    val visual = remember(part.filename, part.mime) { fileTypeVisual(part.filename ?: "image.png", part.mime) }
     Surface(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .then(
-                    if (openable) {
-                        Modifier.clickable(role = Role.Button) { UrlLauncher.openUrl(context, part.url) }
+                    if (onOpen != null) {
+                        Modifier.clickable(role = Role.Button, onClick = onOpen)
                     } else {
                         Modifier
                     },
@@ -364,8 +397,8 @@ private fun V1ImagePart(part: ChatPart.Image) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MIconTile(
-                icon = Icons.Rounded.Description,
-                tint = colors.accent,
+                icon = visual.icon,
+                tint = visual.color,
                 size = 36.dp,
                 iconSize = 20.dp,
             )
@@ -381,8 +414,9 @@ private fun V1ImagePart(part: ChatPart.Image) {
                 Text(
                     text =
                         when {
-                            isDataUrl -> "图片"
-                            openable -> "点击打开图片链接"
+                            isDataUrl -> "无法解析图片数据"
+                            openableUrl -> "点击打开图片链接"
+                            canOpenLocally -> "点击用外部应用打开"
                             else -> part.mime
                         },
                     style = MCode.typography.caption,
@@ -391,12 +425,54 @@ private fun V1ImagePart(part: ChatPart.Image) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (openable) {
+            if (onOpen != null) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = colors.textTertiary,
                     modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun V1ImagePreviewDialog(
+    bitmap: Bitmap,
+    title: String,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 52.dp),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 32.dp, end = 16.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .clickable(role = Role.Button, onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "关闭图片预览",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1174,8 +1250,17 @@ private fun V1TurnArtifactsCard(
     record: TurnArtifactsRecord,
     onOpenFile: (TurnFileChange) -> Unit,
     onViewAll: () -> Unit,
+    onOpenDeliveredFile: (DeliveredFile) -> Unit,
 ) {
     val colors = MCode.colors
+    val deliveredImages =
+        remember(record.deliveredFiles) {
+            record.deliveredFiles.filter { file -> MCodeFiles.isImageMimeOrName(file.mime, file.name) }
+        }
+    val deliveredDocuments =
+        remember(record.deliveredFiles) {
+            record.deliveredFiles.filterNot { file -> MCodeFiles.isImageMimeOrName(file.mime, file.name) }
+        }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1288,7 +1373,12 @@ private fun V1TurnArtifactsCard(
                 }
             }
         }
-        if (record.deliveredFiles.isNotEmpty()) {
+        deliveredImages.forEach { file ->
+            key("delivered-image:${file.snapshotId}:${file.path}") {
+                V1DeliveredImage(file = file, onOpen = { onOpenDeliveredFile(file) })
+            }
+        }
+        if (deliveredDocuments.isNotEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(MCode.radii.lg),
@@ -1307,18 +1397,23 @@ private fun V1TurnArtifactsCard(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "已交付 · ${record.deliveredFiles.size} 个文件",
+                            text = "已交付 · ${deliveredDocuments.size} 个文件",
                             style = MCode.typography.subhead,
                             color = colors.textPrimary,
                         )
                     }
-                    record.deliveredFiles.take(4).forEach { file ->
+                    deliveredDocuments.take(4).forEach { file ->
                         val visual =
                             remember(file.name, file.displayPath, file.mime) {
                                 fileTypeVisual(file.name.ifBlank { file.displayPath }, file.mime)
                             }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) { onOpenDeliveredFile(file) }
+                                    .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MIconTile(
@@ -1351,17 +1446,96 @@ private fun V1TurnArtifactsCard(
                                     )
                                 }
                             }
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = colors.textTertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
-                    if (record.deliveredFiles.size > 4) {
+                    if (deliveredDocuments.size > 4) {
                         Text(
-                            text = "还有 ${record.deliveredFiles.size - 4} 个文件",
+                            text = "还有 ${deliveredDocuments.size - 4} 个文件",
                             style = MCode.typography.caption,
                             color = colors.textTertiary,
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun V1DeliveredImage(
+    file: DeliveredFile,
+    onOpen: () -> Unit,
+) {
+    val colors = MCode.colors
+    val context = LocalContext.current
+    val bitmap by
+        produceState<Bitmap?>(initialValue = null, key1 = file.snapshotId) {
+            value = runCatching { v1LoadSnapshotImage(context, file.snapshotId) }.getOrNull()
+        }
+    var fullscreen by remember(file.snapshotId) { mutableStateOf(false) }
+    val title = file.name.ifBlank { file.displayPath }
+    val decoded = bitmap
+    if (decoded != null) {
+        Image(
+            bitmap = decoded.asImageBitmap(),
+            contentDescription = title,
+            contentScale = ContentScale.Fit,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .clip(RoundedCornerShape(MCode.radii.lg))
+                    .clickable(role = Role.Button) { fullscreen = true },
+        )
+        if (fullscreen) {
+            V1ImagePreviewDialog(bitmap = decoded, title = title, onDismiss = { fullscreen = false })
+        }
+        return
+    }
+    val visual = remember(file.name, file.mime) { fileTypeVisual(title, file.mime) }
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MCode.radii.md))
+                .clickable(role = Role.Button, onClick = onOpen),
+        shape = RoundedCornerShape(MCode.radii.md),
+        color = colors.surfaceMuted,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MIconTile(icon = visual.icon, tint = visual.color, size = 32.dp, iconSize = 18.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MCode.typography.subhead,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "点击查看图片",
+                    style = MCode.typography.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
