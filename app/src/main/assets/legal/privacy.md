@@ -136,9 +136,6 @@ Each provider's own privacy policy and terms of service apply to that traffic â€
   engine of its own) or no default is set, and an external recognition service is installed,
   MCode delegates to that external service (Google's, when it is installed) instead. MCode does not request the platform's "prefer offline"
   recognition flag.
-- **Camera (`CAMERA`)** is used only to scan a connection QR code (via the bundled
-  ZXing scanner) when adding a remote OpenCode connection. MCode does not otherwise access or
-  store camera images.
 - **Text-to-speech (TTS)** reads agent responses aloud. By default this uses the Android system TTS
   engine and whichever voice you or the device has selected for it â€” some system TTS engines and
   voices are on-device, and others are network-backed (the platform, not MCode, controls this), so

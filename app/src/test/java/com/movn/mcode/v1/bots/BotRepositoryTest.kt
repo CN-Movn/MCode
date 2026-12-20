@@ -357,13 +357,33 @@ class BotRepositoryTest {
         assertEquals("B memory", repository.memory(b.id)!!.content)
         assertEquals("session-b", repository.conversationsFor(b.id).single().conversationId.value)
         assertEquals("session-b", repository.blob(b.id)!!.lastConversationId?.value)
+        assertEquals(setOf("session-a", "session-b"), repository.ownedConversationIds.value)
 
         val reloaded = BotRepository(storeFile)
         assertEquals(listOf(b.id), reloaded.bots.value.map { it.id })
         assertEquals("B memory", reloaded.memory(b.id)!!.content)
         assertEquals("session-b", reloaded.conversations.value.single().conversationId.value)
+        assertEquals(setOf("session-a", "session-b"), reloaded.ownedConversationIds.value)
         assertTrue(reloaded.memories.value.keys.containsAll(listOf(b.id)))
         assertFalse(reloaded.memories.value.containsKey(a.id))
+    }
+
+    @Test
+    fun removedAndDeletedConversationsStayOwnedAcrossReload() {
+        val repository =
+            BotRepository(storeFile, idGenerator = idSequence("bot", "rev"))
+        val bot = repository.create(name = "A", agent = AgentKind.OPENCODE, workingDirectory = "/a")
+        repository.linkConversation(bot.id, "session-1", "local", "/a", "One")
+        repository.linkConversation(bot.id, "session-2", "local", "/a", "Two")
+        assertTrue(repository.removeConversation(bot.id, "session-1"))
+        assertEquals(setOf("session-1", "session-2"), repository.ownedConversationIds.value)
+        assertTrue(repository.delete(bot.id))
+        assertEquals(setOf("session-1", "session-2"), repository.ownedConversationIds.value)
+
+        val reloaded = BotRepository(storeFile)
+        assertTrue(reloaded.bots.value.isEmpty())
+        assertTrue(reloaded.conversations.value.isEmpty())
+        assertEquals(setOf("session-1", "session-2"), reloaded.ownedConversationIds.value)
     }
 
     @Test
@@ -491,6 +511,7 @@ class BotRepositoryTest {
         assertEquals("Newest", bot.lastConversationTitle)
         assertEquals("r1", bot.lastRuntimeId)
         assertEquals("Newest", repository.conversationsFor(bot.id).single().title)
+        assertEquals(setOf("s1", "orphan"), repository.ownedConversationIds.value)
         assertNotNull(repository.memory(bot.id))
         assertTrue(repository.memory(bot.id)!!.content.isEmpty())
     }

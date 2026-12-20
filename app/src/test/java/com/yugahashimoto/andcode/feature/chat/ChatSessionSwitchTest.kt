@@ -526,11 +526,9 @@ class ChatSessionSwitchTest {
             backend.deletedMessageIds.clear()
 
             viewModel.deleteMessagesFrom("handoff:u1")
-            viewModel.forkSessionAt("handoff:u1")
             advanceUntilIdle()
 
             assertTrue(backend.deletedMessageIds.isEmpty())
-            assertTrue(backend.forkBoundaries.isEmpty())
             assertTrue(viewModel.uiState.value.messages.any { it.text == "Plan the feature" })
         }
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.data.security.EncryptedPreferences
-import com.yugahashimoto.andcode.data.security.InMemorySharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,15 +17,10 @@ import kotlinx.coroutines.flow.update
  */
 class ScheduleRepository(context: Context) {
     private val interruptedRunMessage = context.getString(R.string.schedule_run_interrupted)
-    private val legacyPreferences = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
 
     // Never throws: this runs in AndCodeApplication.onCreate, where a Keystore failure would crash
     // the app on every launch. See EncryptedPreferences for how an unusable Keystore is handled.
     private val preferences: SharedPreferences = EncryptedPreferences.open(context, PREFS_NAME)
-
-    // When the Keystore cannot back encrypted storage the preferences above only live in memory, so
-    // moving the plaintext legacy copy into them and deleting it would lose the schedules on exit.
-    private val keepsLegacyCopy = preferences is InMemorySharedPreferences
 
     private val mutableSchedules = MutableStateFlow(loadSchedules())
     val schedules: StateFlow<List<Schedule>> = mutableSchedules.asStateFlow()
@@ -170,27 +164,13 @@ class ScheduleRepository(context: Context) {
     fun hasActiveRun(scheduleId: String): Boolean = mutableRuns.value.any { it.scheduleId == scheduleId && it.isActive }
 
     private fun loadSchedules(): List<Schedule> {
-        val stored = preferences.getString(KEY_SCHEDULES, null)
-        if (stored != null) {
-            ScheduleCodec.decodeSchedulesOrNull(stored)?.let { return it }
-        }
-        val legacy = legacyPreferences.getString(KEY_SCHEDULES, null) ?: return emptyList()
-        val decoded = ScheduleCodec.decodeSchedulesOrNull(legacy) ?: return emptyList()
-        preferences.edit().putString(KEY_SCHEDULES, legacy).apply()
-        if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_SCHEDULES).apply()
-        return decoded
+        val stored = preferences.getString(KEY_SCHEDULES, null) ?: return emptyList()
+        return ScheduleCodec.decodeSchedulesOrNull(stored).orEmpty()
     }
 
     private fun loadRuns(): List<ScheduleRun> {
-        val stored = preferences.getString(KEY_RUNS, null)
-        if (stored != null) {
-            ScheduleCodec.decodeRunsOrNull(stored)?.let { return it }
-        }
-        val legacy = legacyPreferences.getString(KEY_RUNS, null) ?: return emptyList()
-        val decoded = ScheduleCodec.decodeRunsOrNull(legacy) ?: return emptyList()
-        preferences.edit().putString(KEY_RUNS, legacy).apply()
-        if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_RUNS).apply()
-        return decoded
+        val stored = preferences.getString(KEY_RUNS, null) ?: return emptyList()
+        return ScheduleCodec.decodeRunsOrNull(stored).orEmpty()
     }
 
     private fun persistSchedules() {
@@ -203,7 +183,6 @@ class ScheduleRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "andcode_schedules_secure"
-        const val LEGACY_PREFS_NAME = "andcode_schedules"
         const val KEY_SCHEDULES = "schedules"
         const val KEY_RUNS = "runs"
         const val MAX_RUNS = 200

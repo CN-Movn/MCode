@@ -25,11 +25,7 @@ import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
-import com.yugahashimoto.andcode.runtime.local.CustomProviderDefinition
-import com.yugahashimoto.andcode.runtime.local.CustomProviderModelFetcher
-import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
-import com.yugahashimoto.andcode.runtime.local.toProviderConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -45,8 +41,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.util.Locale
 
 data class SettingsUiState(
@@ -87,14 +81,6 @@ data class SettingsUiState(
     val oauthMessage: String? = null,
     val providerAuthDialog: ProviderAuthDialogState? = null,
     val providerAuthNotice: ProviderAuthNotice? = null,
-    val customProviderIds: Set<String> = emptySet(),
-    val customProviderDialog: CustomProviderDialogState? = null,
-    /**
-     * False when the OpenCode runtime cannot take custom provider definitions at all (for example,
-     * a remote OpenCode V2 server). The add/edit/remove actions stay hidden rather than offering a
-     * write that cannot be applied.
-     */
-    val customProvidersEditable: Boolean = true,
     val favoriteModelKeys: Set<String> = emptySet(),
     val recentModelKeys: List<String> = emptyList(),
     val hiddenModelKeys: Set<String> = emptySet(),
@@ -110,16 +96,10 @@ class SettingsViewModel(
     private val catalog: RuntimeCatalogRepository,
     private val preferences: AppPreferencesRepository,
     private val credentials: LocalProviderCredentialStore,
-    private val customProviders: CustomProviderStore,
     private val settings: SecureSettingsRepository,
     private val registry: RuntimeRegistry,
     private val voskModels: VoskModelStore,
     private val providerDisconnectRejectedMessage: String = "Provider disconnect was not accepted",
-    private val customProviderInvalidMessage: String = "Enter a provider id, base URL, and at least one model id",
-    private val modelFetcher: CustomProviderModelFetcher = CustomProviderModelFetcher(),
-    private val customProviderFetchNeedsBaseUrlMessage: String = "Enter a base URL first",
-    private val customProviderFetchEmptyMessage: String = "The endpoint returned no models",
-    private val customProviderFetchFailedMessage: String = "Could not fetch the model list",
     private val providerApiKeyTimeoutMessage: String =
         "Saving the API key timed out. The runtime did not answer in time; check that it is running, then try again.",
     private val providerApiKeyRuntimeUnavailableMessage: String =
@@ -128,8 +108,6 @@ class SettingsViewModel(
 ) : ViewModel() {
     private val settingsTick = MutableStateFlow(0)
     private val oauthState = MutableStateFlow(OAuthState())
-    private val customProviderDialogState = MutableStateFlow<CustomProviderDialogState?>(null)
-    private var customProviderJob: Job? = null
 
     /**
      * Providers of the runtime that owns them, which is not always the selected one.
@@ -210,10 +188,6 @@ class SettingsViewModel(
         }
     }
 
-    /** [settingsTick] and the custom-provider dialog draft share one combine slot, since [combine] tops out at five flows. */
-    private val tickAndCustomDialog =
-        combine(settingsTick, customProviderDialogState) { tick, dialog -> tick to dialog }
-
     val state: StateFlow<SettingsUiState> =
         combine(
             combine(
@@ -224,11 +198,11 @@ class SettingsViewModel(
             ) { runtime, prefs, selected, providers ->
                 CoreState(runtime, prefs, selected, providers)
             },
-            tickAndCustomDialog,
+            settingsTick,
             oauthState,
             githubState,
             voskModels.state,
-        ) { core, (_, customProviderDialog), oauth, github, voskModelStates ->
+        ) { core, _, oauth, github, voskModelStates ->
             // Two different questions, two different catalogues.
             //
             // `providers` answers "what can this chat talk to", so it follows the selected runtime.
@@ -275,9 +249,6 @@ class SettingsViewModel(
                 oauthMessage = oauth.message,
                 providerAuthDialog = oauth.dialog,
                 providerAuthNotice = oauth.notice,
-                customProviderIds = customProviders.definitions().map { it.id }.toSet(),
-                customProviderDialog = customProviderDialog,
-                customProvidersEditable = providerTarget()?.capabilities?.customProviders ?: true,
                 favoriteModelKeys = core.preferences.favoriteModelKeys,
                 recentModelKeys = core.preferences.recentModelKeys,
                 hiddenModelKeys = core.preferences.hiddenModelKeys,
@@ -407,8 +378,6 @@ class SettingsViewModel(
         settingsTick.update { it + 1 }
         onLocalRuntimeRestartNeeded?.invoke()
     }
-
-    suspend fun listGitHubRepos(): List<GitHubRepo> = githubAuth.listRepos()
 
     /**
      * Runtime that owns provider credentials.
@@ -670,11 +639,8 @@ class SettingsViewModel(
                                 credentials.clearCredential(providerId)
                             }
                             // Keep OpenCode Go listed after disconnect so its API key can be entered
-                            // again; it is the only OpenCode provider the app offers. Accept the
-                            // legacy pay-as-you-go provider id too so old credentials can sign out.
-                            val keepsListed =
-                                local &&
-                                    (providerId == OPENCODE_GO_PROVIDER_ID || providerId == LEGACY_OPENCODE_PROVIDER_ID)
+                            // again; it is the only OpenCode provider the app offers.
+                            val keepsListed = local && providerId == OPENCODE_GO_PROVIDER_ID
                             oauthState.update {
                                 it.copy(
                                     locallyConnected = it.locallyConnected - (target.id to providerId),
@@ -706,313 +672,6 @@ class SettingsViewModel(
         providerAuthJob?.cancel()
         providerAuthJob = null
         oauthState.update { it.copy(dialog = null, message = null) }
-    }
-
-    /** Opens the draft dialog for registering an OpenAI-compatible provider OpenCode's catalogue doesn't offer. */
-    fun openAddCustomProvider() {
-        // Guarded here as well as in the UI, so no other entry point can open a dialog that cannot save.
-        if (providerTarget()?.capabilities?.customProviders == false) return
-        customProviderDialogState.value = CustomProviderDialogState()
-    }
-
-    /**
-     * Opens the same dialog prefilled with a registered provider, so its model list can be changed
-     * (or re-fetched) without removing and re-adding it. The id stays fixed: it keys the stored
-     * credential and every saved model selection.
-     */
-    fun openEditCustomProvider(providerId: String) {
-        if (providerTarget()?.capabilities?.customProviders == false) return
-        val definition = customProviders.definitions().firstOrNull { it.id == providerId } ?: return
-        customProviderDialogState.value =
-            CustomProviderDialogState(
-                id = definition.id,
-                name = definition.name,
-                baseUrl = definition.baseUrl,
-                models = definition.models.joinToString(", "),
-                editing = true,
-                hasStoredApiKey = credentials.hasCredential(definition.id),
-            )
-    }
-
-    fun updateCustomProviderId(value: String) {
-        customProviderDialogState.update { if (it == null || it.editing) it else it.copy(id = value, error = null) }
-    }
-
-    fun updateCustomProviderName(value: String) {
-        customProviderDialogState.update { it?.copy(name = value, error = null) }
-    }
-
-    fun updateCustomProviderBaseUrl(value: String) {
-        customProviderDialogState.update { it?.copy(baseUrl = value, error = null, fetchError = null) }
-    }
-
-    fun updateCustomProviderModels(value: String) {
-        customProviderDialogState.update { it?.copy(models = value, error = null, fetchedModelCount = null) }
-    }
-
-    fun updateCustomProviderApiKey(value: String) {
-        customProviderDialogState.update { it?.copy(apiKey = value, error = null, fetchError = null) }
-    }
-
-    /**
-     * Fills the model field from the endpoint's own `GET <baseURL>/models` listing, using the key
-     * typed into the dialog or, while editing a registered provider, the one already stored for it.
-     */
-    fun fetchCustomProviderModels() {
-        val dialog = customProviderDialogState.value ?: return
-        if (dialog.isBusy || customProviderJob?.isActive == true) return
-        val baseUrl = dialog.baseUrl.trim()
-        if (baseUrl.isEmpty()) {
-            customProviderDialogState.update { it?.copy(fetchError = customProviderFetchNeedsBaseUrlMessage) }
-            return
-        }
-        // The stored key only falls back while editing that very provider: in add mode the id is
-        // free text, and typing an existing id (say `openai`) would otherwise send that provider's
-        // saved key to whatever base URL was typed into the dialog.
-        val apiKey =
-            dialog.apiKey.trim().ifEmpty {
-                if (dialog.editing) credentials.credentials()[dialog.id.trim()].orEmpty() else ""
-            }
-        customProviderJob =
-            viewModelScope.launch {
-                customProviderDialogState.update {
-                    it?.copy(isFetchingModels = true, fetchError = null, fetchedModelCount = null, error = null)
-                }
-                runCatching { modelFetcher.fetch(baseUrl, apiKey) }
-                    .onSuccess { models ->
-                        customProviderJob = null
-                        customProviderDialogState.update {
-                            if (models.isEmpty()) {
-                                it?.copy(isFetchingModels = false, fetchError = customProviderFetchEmptyMessage)
-                            } else {
-                                it?.copy(
-                                    isFetchingModels = false,
-                                    models = models.joinToString(", "),
-                                    fetchedModelCount = models.size,
-                                )
-                            }
-                        }
-                    }.onFailure { error ->
-                        // A dismissed dialog cancels this job; its late failure must not land in a
-                        // dialog opened afterwards, nor clear that dialog's own job reference.
-                        if (error is CancellationException) throw error
-                        customProviderJob = null
-                        val detail = error.message?.takeIf(String::isNotBlank)?.let(SecretRedaction::redact)
-                        customProviderDialogState.update {
-                            it?.copy(
-                                isFetchingModels = false,
-                                fetchError = listOfNotNull(customProviderFetchFailedMessage, detail).joinToString("\n"),
-                            )
-                        }
-                    }
-            }
-    }
-
-    fun dismissCustomProviderDialog() {
-        customProviderJob?.cancel()
-        customProviderJob = null
-        customProviderDialogState.value = null
-    }
-
-    /**
-     * Registers the draft as an OpenCode `provider` config entry (OpenCode's OpenAI-compatible AI
-     * SDK adapter), then reopens the standard [openProviderAuth] flow so the user enters its API
-     * key through the same dialog every other provider uses.
-     */
-    fun submitCustomProvider() {
-        val dialog = customProviderDialogState.value ?: return
-        if (dialog.isBusy || customProviderJob?.isActive == true) return
-        val target = providerTarget()?.takeIf { it.capabilities.customProviders } ?: return
-        val definition =
-            CustomProviderDefinition(
-                id = dialog.id.trim(),
-                name = dialog.name.trim().ifEmpty { dialog.id.trim() },
-                baseUrl = dialog.baseUrl.trim(),
-                models = parseModelIdList(dialog.models),
-            )
-        val typedApiKey = dialog.apiKey.trim()
-        if (definition.id.isEmpty() || definition.baseUrl.isEmpty() || definition.models.isEmpty()) {
-            customProviderDialogState.update { it?.copy(error = customProviderInvalidMessage) }
-            return
-        }
-        if (target.capabilities.configEditing) {
-            submitCustomProviderViaApi(target, definition, dialog.editing, typedApiKey)
-        } else {
-            submitCustomProviderLocally(target, definition, dialog.editing, typedApiKey)
-        }
-    }
-
-    private fun submitCustomProviderViaApi(
-        target: RuntimeTarget,
-        definition: CustomProviderDefinition,
-        editing: Boolean,
-        typedApiKey: String,
-    ) {
-        customProviderJob =
-            viewModelScope.launch {
-                customProviderDialogState.update { it?.copy(isSubmitting = true, error = null) }
-                runCatching {
-                    target.updateConfig(
-                        buildJsonObject {
-                            put("provider", buildJsonObject { put(definition.id, definition.toProviderConfig()) })
-                        },
-                    )
-                }.onSuccess {
-                    customProviders.upsert(definition)
-                    completeCustomProviderSubmit(
-                        target = target,
-                        providerId = definition.id,
-                        editing = editing,
-                        typedApiKey = typedApiKey,
-                        alreadyRestarted = false,
-                    )
-                }.onFailure(::handleCustomProviderSubmitFailure)
-            }
-    }
-
-    private fun submitCustomProviderLocally(
-        target: RuntimeTarget,
-        definition: CustomProviderDefinition,
-        editing: Boolean,
-        typedApiKey: String,
-    ) {
-        val previous = customProviders.definitions().firstOrNull { it.id == definition.id }
-        customProviderJob =
-            viewModelScope.launch {
-                customProviderDialogState.update { it?.copy(isSubmitting = true, error = null) }
-                // Persist before restarting so the local runtime's beforeStart hook syncs the
-                // updated provider definition into opencode.json before the V2 server boots.
-                customProviders.upsert(definition)
-                runCatching {
-                    target.applyLocalConfigChange()
-                }.onSuccess {
-                    completeCustomProviderSubmit(
-                        target = target,
-                        providerId = definition.id,
-                        editing = editing,
-                        typedApiKey = typedApiKey,
-                        alreadyRestarted = true,
-                    )
-                }.onFailure { error ->
-                    if (previous != null) {
-                        customProviders.upsert(previous)
-                    } else {
-                        customProviders.remove(definition.id)
-                    }
-                    handleCustomProviderSubmitFailure(error)
-                }
-            }
-    }
-
-    private fun completeCustomProviderSubmit(
-        target: RuntimeTarget,
-        providerId: String,
-        editing: Boolean,
-        typedApiKey: String,
-        alreadyRestarted: Boolean,
-    ) {
-        customProviderJob = null
-        customProviderDialogState.value = null
-        catalog.refreshProvidersOnly()
-        catalog.refresh()
-        refreshProviderAuth()
-        finishCustomProviderSubmit(providerId, editing, typedApiKey, target, alreadyRestarted)
-    }
-
-    private fun handleCustomProviderSubmitFailure(error: Throwable) {
-        if (error is CancellationException) throw error
-        customProviderJob = null
-        customProviderDialogState.update {
-            it?.copy(isSubmitting = false, error = error.message?.takeIf(String::isNotBlank) ?: customProviderInvalidMessage)
-        }
-    }
-
-    private fun finishCustomProviderSubmit(
-        providerId: String,
-        editing: Boolean,
-        typedApiKey: String,
-        target: RuntimeTarget,
-        alreadyRestarted: Boolean = false,
-    ) {
-        if (editing && typedApiKey.isEmpty() && credentials.hasCredential(providerId)) {
-            // Only the definition changed and the stored key still applies: skip the key dialog,
-            // but the runtime still has to reload to pick up the new model list.
-            settingsTick.update { it + 1 }
-            if (!alreadyRestarted && target.kind == BackendKind.LOCAL) onLocalRuntimeRestartNeeded?.invoke()
-            return
-        }
-        openProviderAuth(providerId)
-        if (typedApiKey.isEmpty()) return
-        // The key was already typed to fetch models; prefill it so the user just confirms instead
-        // of pasting it a second time.
-        val apiIndex = oauthState.value.dialog?.methods?.indexOfFirst { it.type == "api" } ?: -1
-        if (apiIndex >= 0) {
-            selectProviderAuthMethod(apiIndex)
-            updateProviderApiKey(typedApiKey)
-        }
-    }
-
-    /** Forgets a custom provider entirely: its definition and its stored credential. */
-    fun removeCustomProvider(providerId: String) {
-        val target = providerTarget()
-        if (target?.capabilities?.customProviders == false) return
-        if (target != null && !target.capabilities.configEditing && target.capabilities.customProviders) {
-            removeCustomProviderLocally(target, providerId)
-            return
-        }
-        customProviders.remove(providerId)
-        disconnectProvider(providerId)
-    }
-
-    private fun removeCustomProviderLocally(
-        target: RuntimeTarget,
-        providerId: String,
-    ) {
-        if (providerAuthJob?.isActive == true || customProviderJob?.isActive == true) return
-        val previousDefinition = customProviders.definitions().firstOrNull { it.id == providerId }
-        val previousCredential = credentials.credentials()[providerId]
-        customProviders.remove(providerId)
-        if (target.kind == BackendKind.LOCAL) {
-            credentials.clearCredential(providerId)
-        }
-        providerAuthJob =
-            viewModelScope.launch {
-                runCatching { target.removeProviderAuth(providerId) }
-                runCatching { target.applyLocalConfigChange() }
-                    .onSuccess {
-                        providerAuthJob = null
-                        oauthState.update {
-                            it.copy(
-                                dialog = null,
-                                notice = ProviderAuthNotice.DISCONNECTED,
-                                message = null,
-                                locallyConnected = it.locallyConnected - (target.id to providerId),
-                                locallyDisconnected = it.locallyDisconnected + (target.id to providerId),
-                            )
-                        }
-                        settingsTick.update { it + 1 }
-                        catalog.refreshProvidersOnly()
-                        catalog.refresh()
-                        refreshProviderAuth()
-                    }
-                    .onFailure { error ->
-                        previousDefinition?.let(customProviders::upsert)
-                        if (target.kind == BackendKind.LOCAL && previousCredential != null) {
-                            credentials.setCredential(providerId, previousCredential)
-                        }
-                        if (error is CancellationException) throw error
-                        providerAuthJob = null
-                        oauthState.update {
-                            it.copy(message = error.message?.takeIf(String::isNotBlank))
-                        }
-                        settingsTick.update { it + 1 }
-                    }
-            }
-    }
-
-    fun reportOAuthError(message: String) {
-        providerAuthJob?.cancel()
-        updateProviderAuthError(message.takeIf(String::isNotBlank))
     }
 
     private fun finishProviderAuth(
@@ -1108,33 +767,6 @@ class SettingsViewModel(
         }
     }
 
-    fun setAssistantRuntimeId(runtimeId: String?) {
-        if (settings.assistantRuntimeId != runtimeId) {
-            // A provider/model/workspace belongs to the runtime that supplied it. Keeping those
-            // values while switching Agent makes the next voice request send stale identifiers to
-            // the new runtime, and leaves the settings screen showing a choice that cannot work.
-            settings.assistantProviderId = null
-            settings.assistantModelId = null
-            settings.assistantWorkspacePath = null
-        }
-        settings.assistantRuntimeId = runtimeId
-        settingsTick.update { it + 1 }
-    }
-
-    fun setAssistantWorkspacePath(path: String?) {
-        settings.assistantWorkspacePath = path?.trim()?.ifBlank { null }
-        settingsTick.update { it + 1 }
-    }
-
-    fun setAssistantModel(
-        providerId: String?,
-        modelId: String?,
-    ) {
-        settings.assistantProviderId = providerId?.takeIf(String::isNotBlank)
-        settings.assistantModelId = modelId?.takeIf(String::isNotBlank)
-        settingsTick.update { it + 1 }
-    }
-
     private companion object {
         const val TAG = "SettingsVM"
         const val AUTO_OAUTH_TIMEOUT_MS = 6 * 60 * 1000L
@@ -1149,6 +781,5 @@ class SettingsViewModel(
 
         /** OpenCode's own provider, which offers free models when no key is set. */
         const val OPENCODE_GO_PROVIDER_ID = "opencode-go"
-        const val LEGACY_OPENCODE_PROVIDER_ID = "opencode"
     }
 }

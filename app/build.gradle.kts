@@ -144,8 +144,8 @@ android {
         applicationId = "com.movn.mcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 98
-        versionName = "1.0.3"
+        versionCode = 100
+        versionName = "1.0.5"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
 
@@ -318,12 +318,6 @@ tasks.matching { it.name.contains("Fdroid") && it.name.contains("ArtProfile") }.
 }
 
 dependencies {
-    // MCode v1.0 modular foundation
-    implementation(project(":core:model"))
-    implementation(project(":core:common"))
-    implementation(project(":core:designsystem"))
-    implementation(project(":feature:shell"))
-
     // Core Android
     implementation("androidx.core:core-ktx:1.15.0")
 
@@ -342,9 +336,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
-    // Drawables reference ?attr/colorControlNormal; keep appcompat explicit now that Koin (which
-    // supplied it transitively) is gone.
-    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.startup:startup-runtime:1.2.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
@@ -353,7 +344,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
@@ -366,12 +356,8 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.9")
 
-    // QR code scanning for connection setup
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-
     // Encrypted SharedPreferences
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    implementation("androidx.documentfile:documentfile:1.0.1")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -397,7 +383,6 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 

@@ -157,16 +157,3 @@ private const val CONTENT_SAFETY_SIGNAL = "content safety"
 private fun autoResumeNormalized(message: String?): String? = message?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
 private fun autoResumeHttpCode(normalized: String): Int? = HTTP_CODE_REGEX.find(normalized)?.groupValues?.get(1)?.toIntOrNull()
-
-/**
- * The title and body string resources that explain a [ChatErrorKind] with a known way out, in place
- * of the runtime's raw message, or null when the raw message is shown as it is.
- */
-internal fun guidedErrorText(kind: ChatErrorKind?): Pair<Int, Int>? =
-    when (kind) {
-        ChatErrorKind.ZEN_FREE_TIER ->
-            R.string.chat_error_zen_free_tier_title to R.string.chat_error_zen_free_tier_body
-        ChatErrorKind.MODEL_REGION_LOCKED ->
-            R.string.chat_error_region_locked_title to R.string.chat_error_region_locked_body
-        else -> null
-    }

@@ -40,7 +40,6 @@ class RuntimeNotificationHelper(private val context: Context) {
                 requestCode = request.id.hashCode(),
                 extras =
                     mapOf(
-                        EXTRA_OPEN_ACTIVITY to true,
                         EXTRA_TARGET_SESSION_ID to request.sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
                     ).withBotId(botId),
@@ -93,7 +92,6 @@ class RuntimeNotificationHelper(private val context: Context) {
                 requestCode = ("question:" + request.id).hashCode(),
                 extras =
                     mapOf(
-                        EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to request.sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
                     ).withBotId(botId),
@@ -139,7 +137,6 @@ class RuntimeNotificationHelper(private val context: Context) {
                 requestCode = ("complete:" + sessionId).hashCode(),
                 extras =
                     mapOf(
-                        EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
                     ).withBotId(botId),
@@ -174,7 +171,6 @@ class RuntimeNotificationHelper(private val context: Context) {
                 requestCode = ("error:" + (sessionId ?: "error")).hashCode(),
                 extras =
                     mapOf(
-                        EXTRA_OPEN_ACTIVITY to true,
                         EXTRA_TARGET_SESSION_ID to (sessionId.orEmpty()),
                         EXTRA_RUNTIME_ID to runtimeId,
                     ).withBotId(botId),
@@ -215,7 +211,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         val intent =
             pendingActivityIntent(
                 requestCode = ("schedule:$scheduleId").hashCode(),
-                extras = mapOf(EXTRA_OPEN_ACTIVITY to true).withBotId(botId),
+                extras = emptyMap<String, Any>().withBotId(botId),
             )
         val notification =
             NotificationCompat.Builder(context, CHANNEL_STATUS)
@@ -249,7 +245,6 @@ class RuntimeNotificationHelper(private val context: Context) {
                 requestCode = ("stalled:$sessionId").hashCode(),
                 extras =
                     mapOf(
-                        EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
                     ).withBotId(botId),
@@ -276,13 +271,6 @@ class RuntimeNotificationHelper(private val context: Context) {
      */
     fun cancelStalled(sessionId: String) {
         manager.cancel(statusNotificationId(sessionId, "stalled"))
-    }
-
-    /** Cancels every status notice posted for a chat that was permanently deleted. */
-    fun cancelSession(sessionId: String) {
-        listOf("done", "stalled", "err").forEach { kind ->
-            manager.cancel(statusNotificationId(sessionId, kind))
-        }
     }
 
     fun cancelPermission(permissionId: String) {
@@ -402,8 +390,6 @@ class RuntimeNotificationHelper(private val context: Context) {
         private const val NOTIFICATION_ID_BASE_PERMISSION = 1_000_000
         private const val NOTIFICATION_ID_BASE_QUESTION = 3_000_000
         private const val NOTIFICATION_ID_BASE_STATUS = 5_000_000
-        const val EXTRA_OPEN_ACTIVITY = "open_activity"
-        const val EXTRA_OPEN_CHAT = "open_chat"
         const val EXTRA_SESSION_ID = "session_id"
 
         /** The key [com.yugahashimoto.andcode.MainActivity] reads to jump straight to a session. */

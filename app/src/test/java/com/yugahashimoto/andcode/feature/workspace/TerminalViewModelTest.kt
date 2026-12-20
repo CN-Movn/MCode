@@ -1024,24 +1024,6 @@ class TerminalViewModelTest {
         }
 
     @Test
-    fun `terminalGridSize computes columns and rows and rejects unusable viewports`() {
-        assertEquals(
-            80 to 24,
-            terminalGridSize(
-                widthPx = 832,
-                heightPx = 480,
-                horizontalPaddingPx = 32f,
-                cellWidthPx = 10,
-                cellHeightPx = 20,
-            ),
-        )
-        assertNull(terminalGridSize(widthPx = 20, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 20))
-        assertNull(terminalGridSize(widthPx = 832, heightPx = 10, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 20))
-        assertNull(terminalGridSize(widthPx = 832, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 0, cellHeightPx = 20))
-        assertNull(terminalGridSize(widthPx = 832, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 0))
-    }
-
-    @Test
     fun `paste sends text without enter and normalises line endings when not bracketed`() =
         runTest(dispatcher) {
             val factory = FakeFactory()

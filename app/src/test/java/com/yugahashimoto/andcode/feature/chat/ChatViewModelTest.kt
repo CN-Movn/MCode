@@ -471,22 +471,6 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun `slash suggestions merge app commands with backend commands and skills`() {
-        val suggestions =
-            SlashCommandRegistry.suggestions(
-                query = "/",
-                backendCommands = listOf(OpenCodeCommand("commit", "Write commit")),
-                backendSkills = listOf(OpenCodeSkill("git-release", "Create a release", "release")),
-            )
-        val names = suggestions.map { it.name }
-        assertTrue("/new" in names)
-        assertTrue("/commit" in names)
-        assertTrue("/git-release" in names)
-        val skill = suggestions.filterIsInstance<SlashSuggestion.Backend>().first { it.name == "/git-release" }
-        assertTrue(skill.isSkill)
-    }
-
-    @Test
     fun `retained chat checks the latest auto accept preference and drops dead requests on restart`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -3551,29 +3535,6 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun `a Codex card reply starting a new turn also checks for a retired model`() =
-        runTest(dispatcher) {
-            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true), agent = LocalAgent.CODEX)
-            var catalogue: RuntimeModelCatalogue? = null
-            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue })
-            vm.openSession("s1")
-            advanceUntilIdle()
-            vm.selectVariant("high", "openai", "retired")
-            val provider = OpenCodeProvider("openai", models = mapOf("current" to OpenCodeModel("current")))
-            catalogue =
-                RuntimeModelCatalogue(
-                    backend.id,
-                    ProviderCatalog(all = listOf(provider), connected = listOf("openai")),
-                    isRefreshing = false,
-                )
-            assertTrue(vm.sendAsyncReply("s1", "Table"))
-            runCurrent()
-            val request = backend.sentPrompts.single().second
-            assertNull(request.modelId)
-            assertNull(request.variant)
-        }
-
-    @Test
     fun `a cold start with a placeholder model preserves effort until its metadata arrives`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -4807,7 +4768,8 @@ class ChatViewModelTest {
             vm.sendMessage("second")
             assertTrue(vm.uiState.value.queuedMessages.isEmpty())
             assertEquals(listOf(firstPromptCall), backend.calls)
-            vm.sendWithBehavior(queuedPromptText, SendBehavior.QUEUE)
+            vm.setSendBehavior("queue")
+            vm.sendMessage(queuedPromptText)
             backend.turnReady = true
             repeat(2) { backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy")) }
             runCurrent()
@@ -4850,7 +4812,8 @@ class ChatViewModelTest {
             vm.sendMessage("first")
             runCurrent()
             vm.sendMessage(heldPrompt)
-            vm.sendWithBehavior(queuedPromptText, SendBehavior.QUEUE)
+            vm.setSendBehavior("queue")
+            vm.sendMessage(queuedPromptText)
             vm.openSession(otherSessionId)
             advanceTimeBy(30_001L)
             gate.complete(Unit)
@@ -4894,8 +4857,10 @@ class ChatViewModelTest {
             advanceUntilIdle()
             vm.sendMessage("first")
             runCurrent()
-            vm.sendWithBehavior("now", SendBehavior.STEER)
+            vm.setSendBehavior("steer")
+            vm.sendMessage("now")
             runCurrent()
+            vm.setSendBehavior("queue")
             vm.sendMessage(queuedPromptText)
             assertEquals(1, vm.uiState.value.queuedMessages.size)
             assertEquals(listOf(firstPromptCall, "prompt:now"), backend.calls)
@@ -4954,30 +4919,6 @@ class ChatViewModelTest {
             assertEquals(otherSessionId, vm.uiState.value.sessionId)
             assertTrue(vm.uiState.value.attachments.isEmpty())
             assertNull(vm.uiState.value.error)
-        }
-
-    @Test
-    fun `card replies start a turn then steer without sending or clearing composer attachments`() =
-        runTest(dispatcher) {
-            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true, abortsBeforeInterrupt = true))
-            val vm = ChatViewModel(backend, initialSendBehavior = "interrupt")
-            advanceUntilIdle()
-            vm.openSession("s1")
-            advanceUntilIdle()
-            val photo = PromptAttachment("draft.png", "image/png", "data:image/png;base64,YQ==")
-            vm.addAttachment(photo)
-            assertFalse(vm.sendAsyncReply("other", "stale"))
-            assertTrue(vm.sendAsyncReply("s1", "Table"))
-            runCurrent()
-            assertEquals(listOf(photo), vm.uiState.value.attachments)
-            assertTrue(vm.sendAsyncReply("s1", "List"))
-            runCurrent()
-            assertEquals(listOf("prompt:Table", "prompt:List"), backend.calls)
-            assertTrue(backend.sentPrompts.all { it.first == "s1" && it.second.attachments.isEmpty() })
-            assertEquals(listOf(photo), vm.uiState.value.attachments)
-            assertEquals(1, vm.uiState.value.messages.count { it.steered })
-            vm.abort()
-            runCurrent()
         }
 
     @Test

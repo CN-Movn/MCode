@@ -1,19 +1,5 @@
 package com.yugahashimoto.andcode.feature.chat
 
-import android.graphics.Bitmap
-
-/** Pure image references/shared constants retained by the chat domain after legacy image UI removal. */
-
-data class ChatImageSource(
-    val url: String,
-    val mime: String,
-    val filename: String? = null,
-    val preview: Bitmap? = null,
-)
-
-/** Max dimension for an attachment's composer/bubble thumbnail. */
-const val COMPOSER_PREVIEW_MAX_DIMENSION = 1024
-
 private const val DATA_URL_HEADER_LIMIT = 1024
 private const val DATA_URL_PREFIX = "data:"
 private const val BASE64_MARKER = ";base64"

@@ -1,10 +1,7 @@
 plugins {
     id("com.android.application") version "8.5.2" apply false
-    id("com.android.library") version "8.5.2" apply false
     id("com.android.test") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.multiplatform") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
     id("androidx.baselineprofile") version "1.3.3" apply false
@@ -12,7 +9,6 @@ plugins {
     id("com.google.firebase.crashlytics") version "3.0.7" apply false
     id("io.gitlab.arturbosch.detekt") version "1.23.6"
     id("com.diffplug.spotless") version "6.25.0"
-    id("jacoco")
 }
 
 detekt {
@@ -44,17 +40,3 @@ spotless {
     }
 }
 
-tasks.register<Exec>("verifyV1ModuleBoundaries") {
-    group = "verification"
-    description = "Verifies MCode v1.0 module dependency and source boundaries."
-    val boundaryScript = rootProject.file("scripts/verify_v1_module_boundaries.py")
-    val settingsFile = rootProject.file("settings.gradle.kts")
-    inputs.file(boundaryScript)
-    inputs.file(settingsFile)
-    commandLine(
-        "python3",
-        boundaryScript.absolutePath,
-        "--file",
-        settingsFile.absolutePath,
-    )
-}

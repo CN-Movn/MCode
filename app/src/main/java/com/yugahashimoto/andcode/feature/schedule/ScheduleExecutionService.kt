@@ -753,7 +753,6 @@ class ScheduleExecutionService : Service() {
                 Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     foregroundSessionId?.takeIf(String::isNotBlank)?.let { sessionId ->
-                        putExtra(RuntimeNotificationHelper.EXTRA_OPEN_CHAT, true)
                         putExtra(RuntimeNotificationHelper.EXTRA_TARGET_SESSION_ID, sessionId)
                         foregroundRuntimeId?.takeIf(String::isNotBlank)?.let {
                             putExtra(RuntimeNotificationHelper.EXTRA_RUNTIME_ID, it)

@@ -2,7 +2,6 @@ package com.yugahashimoto.andcode.runtime.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenCodeGoUsageTest {
@@ -44,14 +43,12 @@ class OpenCodeGoUsageTest {
     @Test
     fun `openCodeGoApiKey prefers a stored credential and falls back to the guest auth file`() {
         assertEquals("stored", openCodeGoApiKey(null, mapOf(OPENCODE_GO_PROVIDER_ID to "stored")))
-        assertEquals("legacy", openCodeGoApiKey(null, mapOf("opencode" to "legacy")))
         val rootfs = java.nio.file.Files.createTempDirectory("auth").toFile()
         try {
             val file = java.io.File(rootfs, "root/.local/share/opencode/auth.json")
             file.parentFile.mkdirs()
-            file.writeText("""{"opencode":{"type":"api","key":"from-file"}}""")
+            file.writeText("""{"opencode-go":{"type":"api","key":"from-file"}}""")
             assertEquals("from-file", openCodeGoApiKey(rootfs))
-            assertTrue(openCodeGoApiKey(rootfs) == "from-file")
         } finally {
             rootfs.deleteRecursively()
         }

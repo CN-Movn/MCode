@@ -44,15 +44,11 @@ locally before opening a PR.
 ## Project Structure
 
 ```text
-app/                 Android app: entry points, v1 UI, legacy business layer, resources and tests
-core/model/          Pure Kotlin domain models
-core/common/         Pure Kotlin shared utilities
-core/designsystem/   Compose design system, themes and components
-feature/shell/       Home / Bots / More shell and unified model picker
+app/                 Android app: entry points, UI, design system, domain models, resources and tests
 agentdisplay/        Background agent-display helper APK
 benchmark/           Baseline Profile benchmark module
 runtime_tools/       Runtime asset lock files and Termux build recipes
-scripts/             Runtime preparation and verification scripts
+scripts/             Runtime preparation and report scripts
 docs/                Architecture, runtime, authentication/data-flow and security docs
 ```
 

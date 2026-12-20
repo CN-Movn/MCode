@@ -17,7 +17,3 @@ rootProject.name = "MCode"
 include(":app")
 include(":agentdisplay")
 include(":benchmark")
-include(":core:model")
-include(":core:common")
-include(":core:designsystem")
-include(":feature:shell")

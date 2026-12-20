@@ -337,19 +337,6 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getString(KEY_ASSISTANT_MODEL_ID, null)
         set(value) = preferences.edit().putString(KEY_ASSISTANT_MODEL_ID, value).apply()
 
-    var safWorkspaceUris: List<String>
-        get() =
-            preferences.getString(KEY_SAF_WORKSPACE_URIS, null)
-                ?.split('\n')
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                .orEmpty()
-        set(value) {
-            preferences.edit()
-                .putString(KEY_SAF_WORKSPACE_URIS, value.joinToString("\n"))
-                .apply()
-        }
-
     var projectPaths: List<String>
         get() =
             preferences.getString(KEY_PROJECT_PATHS, null)
@@ -395,10 +382,6 @@ class SecureSettingsRepository(context: Context) :
             preferences.edit().putString(KEY_DEFAULT_WORKSPACE_PATH, value).apply()
         }
 
-    /** True once the user has completed (or explicitly skipped) first-run onboarding. */
-    var onboardingCompleted: Boolean
-        get() = preferences.getBoolean(KEY_ONBOARDING_COMPLETED, false)
-        set(value) = preferences.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
 
     /** Chats that finished without being read, kept across restarts for the drawer markers. */
     override var unreadSessionIds: Set<String>
@@ -445,46 +428,6 @@ class SecureSettingsRepository(context: Context) :
     override var sessionPullRequests: Map<String, List<PullRequestRef>>
         get() = decodeSessionPullRequests(preferences.getString(KEY_SESSION_PULL_REQUESTS, null))
         set(value) = preferences.edit().putString(KEY_SESSION_PULL_REQUESTS, encodeSessionPullRequests(value)).apply()
-
-    var githubStarPromptShown: Boolean
-        get() = preferences.getBoolean(KEY_GITHUB_STAR_PROMPT_SHOWN, false)
-        set(value) = preferences.edit().putBoolean(KEY_GITHUB_STAR_PROMPT_SHOWN, value).apply()
-
-    var githubStarPromptDeferred: Boolean
-        get() = preferences.getBoolean(KEY_GITHUB_STAR_PROMPT_DEFERRED, false)
-        set(value) = preferences.edit().putBoolean(KEY_GITHUB_STAR_PROMPT_DEFERRED, value).apply()
-
-    var githubStarSecondPromptShown: Boolean
-        get() = preferences.getBoolean(KEY_GITHUB_STAR_SECOND_PROMPT_SHOWN, false)
-        set(value) = preferences.edit().putBoolean(KEY_GITHUB_STAR_SECOND_PROMPT_SHOWN, value).apply()
-
-    var githubStarThankYouShown: Boolean
-        get() = preferences.getBoolean(KEY_GITHUB_STAR_THANK_YOU_SHOWN, false)
-        set(value) = preferences.edit().putBoolean(KEY_GITHUB_STAR_THANK_YOU_SHOWN, value).apply()
-
-    var githubStarredCache: Boolean?
-        get() = if (preferences.contains(KEY_GITHUB_STARRED_CACHE)) preferences.getBoolean(KEY_GITHUB_STARRED_CACHE, false) else null
-        set(value) {
-            val editor = preferences.edit()
-            if (value == null) editor.remove(KEY_GITHUB_STARRED_CACHE) else editor.putBoolean(KEY_GITHUB_STARRED_CACHE, value)
-            editor.apply()
-        }
-
-    var githubStarStatusCheckedAt: Long
-        get() = preferences.getLong(KEY_GITHUB_STAR_STATUS_CHECKED_AT, 0L)
-        set(value) = preferences.edit().putLong(KEY_GITHUB_STAR_STATUS_CHECKED_AT, value).apply()
-
-    var githubStarCountCache: Int?
-        get() = if (preferences.contains(KEY_GITHUB_STAR_COUNT_CACHE)) preferences.getInt(KEY_GITHUB_STAR_COUNT_CACHE, 0) else null
-        set(value) {
-            val editor = preferences.edit()
-            if (value == null) editor.remove(KEY_GITHUB_STAR_COUNT_CACHE) else editor.putInt(KEY_GITHUB_STAR_COUNT_CACHE, value)
-            editor.apply()
-        }
-
-    var githubStarCountCheckedAt: Long
-        get() = preferences.getLong(KEY_GITHUB_STAR_COUNT_CHECKED_AT, 0L)
-        set(value) = preferences.edit().putLong(KEY_GITHUB_STAR_COUNT_CHECKED_AT, value).apply()
 
     var theme: String
         get() = preferences.getString(KEY_THEME, "auto") ?: "auto"
@@ -620,11 +563,6 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_ANDROID_AGENT_DISPLAY, false)
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_AGENT_DISPLAY, value).apply()
 
-    /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
-    var promptedMcpOptInIds: Set<String>
-        get() = preferences.getStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, emptySet()).orEmpty().toSet()
-        set(value) = preferences.edit().putStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, value.toSet()).apply()
-
     /** Off by default: archiving chats on the user's behalf is opt-in, never a surprise. */
     var autoArchiveStaleEnabled: Boolean
         get() = preferences.getBoolean(KEY_AUTO_ARCHIVE_STALE_ENABLED, false)
@@ -720,24 +658,14 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_ASSISTANT_WORKSPACE_PATH = "assistant_workspace_path"
         private const val KEY_ASSISTANT_PROVIDER_ID = "assistant_provider_id"
         private const val KEY_ASSISTANT_MODEL_ID = "assistant_model_id"
-        private const val KEY_SAF_WORKSPACE_URIS = "saf_workspace_uris"
         private const val KEY_PROJECT_PATHS = "project_paths"
         private const val KEY_HIDDEN_WORKSPACE_PATHS = "hidden_workspace_paths"
         private const val KEY_DEFAULT_WORKSPACE_PATH = "default_workspace_path"
-        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_UNREAD_SESSIONS = "unread_sessions"
         private const val KEY_RUNNING_SESSIONS = "running_sessions"
         private const val KEY_SESSION_PULL_REQUESTS = "session_pull_requests"
         private const val KEY_GITHUB_TOKEN = "github_token"
         private const val KEY_GITHUB_LOGIN = "github_login"
-        private const val KEY_GITHUB_STAR_PROMPT_SHOWN = "github_star_prompt_shown"
-        private const val KEY_GITHUB_STAR_PROMPT_DEFERRED = "github_star_prompt_deferred"
-        private const val KEY_GITHUB_STAR_SECOND_PROMPT_SHOWN = "github_star_second_prompt_shown"
-        private const val KEY_GITHUB_STAR_THANK_YOU_SHOWN = "github_star_thank_you_shown"
-        private const val KEY_GITHUB_STARRED_CACHE = "github_starred_cache"
-        private const val KEY_GITHUB_STAR_STATUS_CHECKED_AT = "github_star_status_checked_at"
-        private const val KEY_GITHUB_STAR_COUNT_CACHE = "github_star_count_cache"
-        private const val KEY_GITHUB_STAR_COUNT_CHECKED_AT = "github_star_count_checked_at"
         private const val KEY_THEME = "theme"
         private const val KEY_UI_FONT_SIZE = "ui_font_size"
         private const val KEY_CODE_FONT_SIZE = "code_font_size"
@@ -758,7 +686,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_ANDROID_DEVICE_CONTROL = "android_device_control"
         private const val KEY_ANDROID_APK_INSTALL = "android_apk_install"
         private const val KEY_ANDROID_AGENT_DISPLAY = "android_agent_display"
-        private const val KEY_PROMPTED_MCP_OPT_IN_IDS = "prompted_mcp_opt_in_ids"
         private const val KEY_AUTO_ARCHIVE_STALE_ENABLED = "auto_archive_stale_enabled"
         private const val KEY_AUTO_ARCHIVE_STALE_DAYS = "auto_archive_stale_days"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS_ENABLED = "auto_archive_max_sessions_enabled"

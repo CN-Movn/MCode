@@ -4,7 +4,6 @@
     <string name="v1_bot_group_cancel">Cancel</string>
     <string name="v1_bot_group_save">Save</string>
     <string name="v1_bot_group_default_model">Default model</string>
-    <string name="v1_bot_group_meta_pair">%1$s · %2$s</string>
     <string name="v1_bot_group_agent_model">%1$s · %2$s</string>
     <string name="v1_bot_group_bot_unknown">Unknown Bot</string>
 
@@ -52,7 +51,6 @@
     <string name="v1_bot_group_delete_confirm_text">The group "%1$s" and its local group transcript will be removed. Individual Bot memory and conversations are not affected.</string>
     <string name="v1_bot_group_delete_confirm_action">Delete</string>
     <string name="v1_bot_group_saved">Group saved</string>
-    <string name="v1_bot_group_created">Group chat created</string>
     <string name="v1_bot_group_group_missing_title">Group not found</string>
     <string name="v1_bot_group_group_missing_body">This group may have been deleted, or fewer than 2 member Bots remain.</string>
     <string name="v1_bot_group_save_failed">Save failed: %1$s</string>
@@ -74,21 +72,16 @@
     <string name="v1_bot_group_chat_empty_title">Start the group chat</string>
     <string name="v1_bot_group_chat_empty_body">Send a message to all members, or @mention specific Bots. Bots can mention each other to hand off work within the round limits.</string>
     <string name="v1_bot_group_chat_input_placeholder">Message…</string>
-    <string name="v1_bot_group_chat_send">Send</string>
     <string name="v1_bot_group_chat_send_cd">Send message</string>
-    <string name="v1_bot_group_chat_stop">Stop</string>
     <string name="v1_bot_group_chat_stop_cd">Stop current group run</string>
     <string name="v1_bot_group_chat_running_banner">Round %1$d · Running: %2$s</string>
-    <string name="v1_bot_group_chat_queued_banner">%1$d queued</string>
     <string name="v1_bot_group_chat_retry">Retry</string>
     <string name="v1_bot_group_chat_retry_cd">Retry %1$s</string>
     <string name="v1_bot_group_chat_retry_unavailable">This member can no longer be retried (Bot deleted or group changed).</string>
     <string name="v1_bot_group_chat_send_rejected">Cannot send: %1$s</string>
     <string name="v1_bot_group_chat_system_sender">Group</string>
     <string name="v1_bot_group_chat_followup_badge">Follow-up · round %1$d</string>
-    <string name="v1_bot_group_chat_round_badge">Round %1$d</string>
     <string name="v1_bot_group_chat_tools_title">Tools</string>
-    <string name="v1_bot_group_chat_tools_more">+%1$d more</string>
     <string name="v1_bot_group_chat_store_error_title">Group store warning</string>
     <string name="v1_bot_group_chat_reload_store">Reload</string>
     <string name="v1_bot_group_chat_rename_title">Rename group</string>

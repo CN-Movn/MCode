@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
  * Complete MCode v1.0 onboarding flow.
  *
  * First-run mode persists every step/decision in [V1OnboardingStore] and finishes through
- * [onFinished] after marking the existing legacy onboarding flag complete.
+ * [onFinished].
  *
  * Re-entry mode ([startInSetupMode] = true) opens the same flow as a setup guide at the agents
  * step, allows jumping between steps, never overwrites first-run completion progress, and returns
@@ -127,16 +127,10 @@ fun V1OnboardingRoute(
                         catalog = app.catalogRepository,
                         preferences = app.preferences,
                         credentials = app.providerCredentials,
-                        customProviders = app.customProviders,
                         settings = app.settings,
                         registry = app.runtimeRegistry,
                         voskModels = app.voskModels,
                         providerDisconnectRejectedMessage = context.getString(R.string.provider_disconnect_rejected),
-                        customProviderInvalidMessage = context.getString(R.string.provider_custom_invalid),
-                        customProviderFetchNeedsBaseUrlMessage =
-                            context.getString(R.string.provider_custom_fetch_needs_base_url),
-                        customProviderFetchEmptyMessage = context.getString(R.string.provider_custom_fetch_empty),
-                        customProviderFetchFailedMessage = context.getString(R.string.provider_custom_fetch_failed),
                         providerApiKeyTimeoutMessage = context.getString(R.string.provider_api_key_save_timeout),
                         providerApiKeyRuntimeUnavailableMessage =
                             context.getString(R.string.provider_api_key_runtime_unavailable),

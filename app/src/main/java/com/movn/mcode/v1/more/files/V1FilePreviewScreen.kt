@@ -41,7 +41,6 @@ import com.movn.mcode.core.designsystem.component.MCard
 import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MInlineBanner
-import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.yugahashimoto.andcode.core.api.OpenCodeFileContent
@@ -286,16 +285,18 @@ internal fun V1WorkspaceFilePreviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MPillButton(
+                MPrimaryButton(
                     text = "用其他应用打开",
                     onClick = { openWithOtherApp() },
                     leadingIcon = Icons.Rounded.OpenInNew,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f),
                 )
                 MPrimaryButton(
                     text = "分享文件",
                     onClick = { shareFile() },
                     leadingIcon = Icons.Rounded.Share,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f),
                 )
             }

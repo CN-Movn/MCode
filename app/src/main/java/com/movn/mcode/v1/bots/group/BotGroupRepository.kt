@@ -75,6 +75,7 @@ class BotGroupRepository(
     private var storedGroups: List<StoredBotGroup> = boot.load.groups
     private var storedMessages: List<StoredBotGroupMessage> = boot.load.messages
     private var storedSessions: List<StoredBotMemberSession> = boot.load.sessions
+    private var storedKnownSessionIds: List<String> = boot.load.knownSessionIds
     private var corruptBackupPending: Boolean = boot.load.corrupt
     private var lastObservedFingerprint: FileFingerprint? = boot.fingerprint
 
@@ -96,6 +97,9 @@ class BotGroupRepository(
 
     private fun collectOwnedSessionIds(): Set<String> {
         val ids = LinkedHashSet<String>()
+        storedKnownSessionIds.forEach { raw ->
+            raw.trim().takeIf { it.isNotEmpty() }?.let(ids::add)
+        }
         storedSessions.forEach { stored ->
             stored.sessionId.trim().takeIf { it.isNotEmpty() }?.let(ids::add)
         }
@@ -107,8 +111,17 @@ class BotGroupRepository(
         return ids
     }
 
+    private fun rememberKnownSessionIdsLocked(sessionIds: Collection<String?>) {
+        val merged = LinkedHashSet(storedKnownSessionIds)
+        sessionIds.forEach { raw ->
+            raw?.trim()?.takeIf { it.isNotEmpty() }?.let(merged::add)
+        }
+        if (merged.size == storedKnownSessionIds.size) return
+        storedKnownSessionIds = merged.toList().takeLast(MAX_TRACKED_SESSION_IDS)
+    }
+
     private val mutableOwnedSessionIds = MutableStateFlow(collectOwnedSessionIds())
-    /** Every runtime session owned by a group turn (current member mappings plus history). */
+    /** Every runtime session owned by a group turn (current, deleted and historical), for Home hiding. */
     val ownedSessionIds: StateFlow<Set<String>> = mutableOwnedSessionIds.asStateFlow()
 
     private val mutableLoadError = MutableStateFlow(boot.load.error)
@@ -301,6 +314,7 @@ class BotGroupRepository(
                 )
             val stored = message.toStored()
             transactLocked {
+                rememberKnownSessionIdsLocked(listOf(message.sessionId))
                 var nextMessages = storedMessages + stored
                 val groupMessages = nextMessages.filter { it.groupId == groupId }
                 if (groupMessages.size > maxMessagesPerGroup) {
@@ -347,6 +361,7 @@ class BotGroupRepository(
             val stored = transformed.toStored()
             if (persist) {
                 transactLocked {
+                    rememberKnownSessionIdsLocked(listOf(transformed.sessionId))
                     storedMessages = storedMessages.toMutableList().also { it[index] = stored }
                     storedGroups =
                         storedGroups.map { group ->
@@ -354,6 +369,7 @@ class BotGroupRepository(
                         }
                 }
             } else {
+                rememberKnownSessionIdsLocked(listOf(transformed.sessionId))
                 storedMessages = storedMessages.toMutableList().also { it[index] = stored }
                 publishLocked()
             }
@@ -513,6 +529,7 @@ class BotGroupRepository(
                     updatedAtMillis = now,
                 )
             transactLocked {
+                rememberKnownSessionIdsLocked(listOf(normalizedSessionId))
                 storedSessions =
                     storedSessions.filterNot { it.groupId == groupId && it.botId == botId } +
                         mapping.toStored()
@@ -537,6 +554,7 @@ class BotGroupRepository(
             storedGroups = store.groups
             storedMessages = store.messages
             storedSessions = store.sessions
+            storedKnownSessionIds = store.knownSessionIds
             corruptBackupPending = store.corrupt
             lastObservedFingerprint = snapshot.fingerprint
             mutableLoadError.value = store.error
@@ -687,6 +705,7 @@ class BotGroupRepository(
         val previousGroups = storedGroups
         val previousMessages = storedMessages
         val previousSessions = storedSessions
+        val previousKnownSessionIds = storedKnownSessionIds
         val previousCorruptPending = corruptBackupPending
         val previousError = mutableLoadError.value
         val previousFingerprint = lastObservedFingerprint
@@ -698,6 +717,7 @@ class BotGroupRepository(
             storedGroups = previousGroups
             storedMessages = previousMessages
             storedSessions = previousSessions
+            storedKnownSessionIds = previousKnownSessionIds
             corruptBackupPending = previousCorruptPending
             mutableLoadError.value = previousError
             lastObservedFingerprint = previousFingerprint
@@ -719,6 +739,7 @@ class BotGroupRepository(
         storedGroups = load.groups
         storedMessages = load.messages
         storedSessions = load.sessions
+        storedKnownSessionIds = load.knownSessionIds
         corruptBackupPending = load.corrupt
         mutableLoadError.value = load.error
     }
@@ -734,6 +755,7 @@ class BotGroupRepository(
                 groups = storedGroups,
                 messages = storedMessages,
                 sessions = storedSessions,
+                knownSessionIds = storedKnownSessionIds,
             )
         val encoded = json.encodeToString(store)
         storeDirectory.mkdirs()
@@ -809,7 +831,7 @@ class BotGroupRepository(
             return if (recovered != null) {
                 recovered.copy(error = "Bot 群聊数据文件缺失，已从最近备份恢复")
             } else {
-                StoredLoad(emptyList(), emptyList(), emptyList(), corrupt = false, error = null)
+                StoredLoad(emptyList(), emptyList(), emptyList(), emptyList(), corrupt = false, error = null)
             }
         }
         val raw = snapshot.rawText
@@ -834,6 +856,7 @@ class BotGroupRepository(
                 groups = recovered.groups,
                 messages = recovered.messages,
                 sessions = recovered.sessions,
+                knownSessionIds = recovered.knownSessionIds,
                 corrupt = true,
                 error = "Bot 群聊数据文件损坏，已从最近备份恢复：$reason",
             )
@@ -843,6 +866,7 @@ class BotGroupRepository(
             groups = emptyList(),
             messages = emptyList(),
             sessions = emptyList(),
+            knownSessionIds = emptyList(),
             corrupt = true,
             error = "Bot 群聊数据文件损坏$detail：$reason",
         )
@@ -1014,10 +1038,23 @@ class BotGroupRepository(
             }
         }
 
+        val knownSessionIds =
+            buildList {
+                    addAll(decoded.knownSessionIds)
+                    decoded.messages.forEach { add(it.sessionId) }
+                    decoded.sessions.forEach { add(it.sessionId) }
+                    cappedMessages.forEach { add(it.sessionId) }
+                    sessionByKey.values.forEach { add(it.sessionId) }
+                }
+                .mapNotNull { it?.trim()?.takeIf { value -> value.isNotEmpty() } }
+                .distinct()
+                .takeLast(MAX_TRACKED_SESSION_IDS)
+
         return StoredLoad(
             groups = groups,
             messages = cappedMessages,
             sessions = sessionByKey.values.toList(),
+            knownSessionIds = knownSessionIds,
             corrupt = false,
             error = null,
         )
@@ -1167,6 +1204,7 @@ class BotGroupRepository(
         val groups: List<StoredBotGroup>,
         val messages: List<StoredBotGroupMessage>,
         val sessions: List<StoredBotMemberSession>,
+        val knownSessionIds: List<String>,
         val corrupt: Boolean,
         val error: String?,
     )
@@ -1177,6 +1215,8 @@ class BotGroupRepository(
         val groups: List<StoredBotGroup> = emptyList(),
         val messages: List<StoredBotGroupMessage> = emptyList(),
         val sessions: List<StoredBotMemberSession> = emptyList(),
+        /** Tombstone ids for Home-sidebar filtering even after groups/members/history are deleted. */
+        val knownSessionIds: List<String> = emptyList(),
     )
 
     @Serializable
@@ -1272,6 +1312,7 @@ class BotGroupRepository(
         const val MAX_MESSAGES_PER_GROUP = 500
         const val MAX_MESSAGE_CHARS = 16_000
         const val MAX_ERROR_CHARS = 1_000
+        private const val MAX_TRACKED_SESSION_IDS = 5_000
         const val MAX_MENTIONS = 16
         const val MAX_TOOL_SUMMARIES = 24
         const val MAX_TOOL_NAME_CHARS = 80

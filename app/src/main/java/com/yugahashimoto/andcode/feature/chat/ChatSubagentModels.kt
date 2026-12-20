@@ -306,14 +306,6 @@ internal fun parseCollabAction(rawTool: String?): SubagentCollabAction =
         else -> SubagentCollabAction.UNKNOWN
     }
 
-internal fun formatSubagentModelLine(
-    model: String?,
-    reasoningEffort: String?,
-): String? {
-    val parts = listOfNotNull(model?.takeIf(String::isNotBlank), reasoningEffort?.takeIf(String::isNotBlank))
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}
-
 private fun Map<String, JsonElement>.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
 
 private val LEADING_TOOLS_USED = Regex("""^\s*<tools-used-before-summary>.*?</tools-used-before-summary>""", RegexOption.DOT_MATCHES_ALL)

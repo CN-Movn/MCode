@@ -125,7 +125,7 @@ class BotGroupRepositoryTest {
     }
 
     @Test
-    fun `messages and member sessions persist and delete group cleans everything`() {
+    fun `messages and member sessions persist and delete group cleans visible data but keeps owned ids`() {
         var now = 10L
         val repo = repository(clock = { now++ })
         val group = repo.createGroup("Team", listOf("bot-a", "bot-b"))
@@ -188,10 +188,34 @@ class BotGroupRepositoryTest {
         assertNull(reloaded.group(group.id))
         assertTrue(reloaded.messagesFor(group.id).isEmpty())
         assertNull(reloaded.memberSession(group.id, "bot-a"))
-        assertTrue(reloaded.ownedSessionIds.value.isEmpty())
+        assertEquals(setOf("session-1", "historical-session"), reloaded.ownedSessionIds.value)
         val afterDelete = repository()
         assertNull(afterDelete.group(group.id))
         assertTrue(afterDelete.messages.value.isEmpty())
+        assertEquals(setOf("session-1", "historical-session"), afterDelete.ownedSessionIds.value)
+    }
+
+    @Test
+    fun `owned session ids survive message pruning and member session remaps`() {
+        val repo = repository(ids = idSequence("g1", "m1", "m2", "m3"), maxMessages = 2)
+        val group = repo.createGroup("Prune", listOf("bot-a", "bot-b"))
+        repo.appendMessage(
+            groupId = group.id,
+            taskId = "t1",
+            role = BotGroupMessageRole.BOT,
+            text = "old",
+            senderBotId = "bot-a",
+            sessionId = "old-session",
+        )
+        repo.appendMessage(group.id, "t2", BotGroupMessageRole.USER, text = "u1")
+        repo.appendMessage(group.id, "t2", BotGroupMessageRole.USER, text = "u2")
+        assertTrue(repo.messagesFor(group.id).none { it.sessionId == "old-session" })
+        repo.saveMemberSession(group.id, "bot-a", "local", "new-session")
+        repo.saveMemberSession(group.id, "bot-a", "local", "latest-session")
+        assertEquals(
+            setOf("old-session", "new-session", "latest-session"),
+            repository().ownedSessionIds.value,
+        )
     }
 
     @Test

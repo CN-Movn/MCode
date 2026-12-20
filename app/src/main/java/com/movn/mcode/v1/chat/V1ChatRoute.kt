@@ -101,7 +101,6 @@ import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MProgressiveComposer
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.model.Bot
-import com.movn.mcode.feature.shell.R as ShellR
 import com.movn.mcode.feature.shell.V1ModelPickerActions
 import com.movn.mcode.feature.shell.V1ModelPickerSheet
 import com.movn.mcode.feature.shell.v1ModelPickerChipMeta
@@ -372,7 +371,7 @@ fun V1ChatRoute(
         v1PickerSelectedModelLabel(pickerState)
             ?: selection.model?.let(::v1ModelDisplayName)
             ?: selection.modelId
-            ?: stringResource(ShellR.string.v1_model_picker_choose_model)
+            ?: stringResource(R.string.v1_model_picker_choose_model)
     val modelChipMeta =
         v1ModelPickerChipMeta(
             selectedVariant = pickerState.selectedVariant,
@@ -894,7 +893,7 @@ fun V1ChatRoute(
                     placeholder = composerPlaceholder,
                     modelChipLabel = modelChipLabel,
                     modelChipMeta = modelChipMeta,
-                    modelChipContentDescription = stringResource(ShellR.string.v1_model_chip_desc),
+                    modelChipContentDescription = stringResource(R.string.v1_model_chip_desc),
                     onOpenModelChip = openModelSheet,
                 )
             }

@@ -62,10 +62,7 @@ class SessionUsageTest {
     }
 
     @Test
-    fun `formats tokens and dollars compactly`() {
-        assertEquals("950", formatUsageTokens(950))
-        assertEquals("12.3k", formatUsageTokens(12_345))
-        assertEquals("4.1M", formatUsageTokens(4_100_000))
+    fun `formats dollars compactly`() {
         assertEquals("$1.25", formatUsd(1.25))
         assertEquals("$0.0034", formatUsd(0.0034))
         assertEquals("$0.00", formatUsd(0.0))

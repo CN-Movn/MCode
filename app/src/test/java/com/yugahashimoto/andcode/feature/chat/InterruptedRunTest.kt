@@ -41,7 +41,6 @@ class InterruptedRunTest {
     fun `notice without a reason before Android 11`() {
         val notice = InterruptedRunDetector.detect(setOf("ses_1")) { null }
         assertEquals(InterruptedRunNotice(setOf("ses_1"), null), notice)
-        assertNull(interruptedRunReasonText(null))
     }
 
     @Test
@@ -57,8 +56,6 @@ class InterruptedRunTest {
         assertEquals(ProcessExitReason.NOT_RESPONDING, map(ApplicationExitInfo.REASON_ANR))
         assertEquals(ProcessExitReason.USER_STOPPED, map(ApplicationExitInfo.REASON_USER_REQUESTED))
         assertEquals(ProcessExitReason.OTHER, map(ApplicationExitInfo.REASON_UNKNOWN))
-        assertEquals(R.string.interrupted_run_reason_low_memory, interruptedRunReasonText(ProcessExitReason.LOW_MEMORY))
-        assertNull(interruptedRunReasonText(ProcessExitReason.OTHER))
     }
 
     @Test

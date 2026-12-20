@@ -67,10 +67,8 @@ fun V1FilesRoute(
                         registry = app.runtimeRegistry,
                         catalog = app.catalogRepository,
                         localRuntimeManager = app.localRuntimeManager,
-                        localRuntimeController = app.localRuntimeController,
                         settings = app.settings,
                         workspaceHostDir = File(app.filesDir, "runtime/workspace"),
-                        incompleteConnectionMessage = "连接信息不完整",
                     ) as T
             }
         }

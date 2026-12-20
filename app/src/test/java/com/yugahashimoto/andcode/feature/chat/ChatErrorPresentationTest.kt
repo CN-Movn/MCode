@@ -206,20 +206,6 @@ class ChatErrorPresentationTest {
     }
 
     @Test
-    fun `explains only the kinds with a known way out`() {
-        assertEquals(
-            com.yugahashimoto.andcode.R.string.chat_error_region_locked_title,
-            guidedErrorText(ChatErrorKind.MODEL_REGION_LOCKED)?.first,
-        )
-        assertEquals(
-            com.yugahashimoto.andcode.R.string.chat_error_zen_free_tier_body,
-            guidedErrorText(ChatErrorKind.ZEN_FREE_TIER)?.second,
-        )
-        assertNull(guidedErrorText(ChatErrorKind.AUTH_ERROR))
-        assertNull(guidedErrorText(null))
-    }
-
-    @Test
     fun `auto resume accepts transient provider messages`() {
         val safeMessages =
             listOf(

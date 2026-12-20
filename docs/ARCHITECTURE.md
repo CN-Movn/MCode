@@ -6,16 +6,10 @@ MCode 是单 Activity 的 Jetpack Compose Android 应用（`applicationId = com.
 
 | 模块 | 说明 |
 |---|---|
-| `:app` | 应用入口、依赖装配、业务逻辑、页面（`com.movn.mcode.v1.*` 与既有 `com.yugahashimoto.andcode.*` 代码）、资源与测试 |
-| `:core:model` | 纯 Kotlin 领域模型（无 Android 依赖） |
-| `:core:common` | 纯 Kotlin 通用工具，如日志/文本脱敏 |
-| `:core:designsystem` | Compose 设计系统：颜色 Token、字体、主题、通用组件与 Agent 品牌图标 |
-| `:feature:shell` | 应用外壳：Home / Bots / More 三 Tab、侧边栏、统一模型选择器 |
+| `:app` | 应用入口、依赖装配、业务逻辑、设计系统与领域模型（`com.movn.mcode.v1.*` 与既有 `com.yugahashimoto.andcode.*` 代码）、资源与测试 |
 | `:agentdisplay` | 后台 Agent 显示辅助 APK（由应用按需推送到设备） |
 | `:benchmark` | Baseline / Startup Profile 生成模块 |
-| `runtime_tools` / `scripts` | 运行时资源锁文件、Termux 构建配方、资源准备与模块边界校验脚本 |
-
-模块依赖方向由 `scripts/verify_v1_module_boundaries.py`（Gradle 任务 `verifyV1ModuleBoundaries`）约束：`core:model` 与 `core:common` 保持纯 JVM，`core:designsystem` 和 `feature:shell` 不直接引用应用实现。
+| `runtime_tools` / `scripts` | 运行时资源锁文件、Termux 构建配方与资源准备脚本 |
 
 ## 应用入口与装配
 

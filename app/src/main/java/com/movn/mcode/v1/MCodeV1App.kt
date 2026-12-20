@@ -205,7 +205,11 @@ private data class PendingBotAction(
 )
 
 private sealed interface PendingStorageAction {
-    data class FreshChat(val workspacePath: String?, val prompt: String?) : PendingStorageAction
+    data class FreshChat(
+        val workspacePath: String?,
+        val prompt: String?,
+        val enterChat: Boolean = true,
+    ) : PendingStorageAction
 
     data class OpenBot(val botId: String) : PendingStorageAction
 }
@@ -304,10 +308,8 @@ fun MCodeV1App(
                         app.runtimeRegistry,
                         app.catalogRepository,
                         app.localRuntimeManager,
-                        app.localRuntimeController,
                         app.settings,
                         File(context.filesDir, "runtime/workspace"),
-                        incompleteConnectionMessage = context.getString(R.string.connection_info_incomplete),
                     )
                 },
         )
@@ -356,15 +358,10 @@ fun MCodeV1App(
                         catalog = app.catalogRepository,
                         preferences = app.preferences,
                         credentials = app.providerCredentials,
-                        customProviders = app.customProviders,
                         settings = app.settings,
                         registry = app.runtimeRegistry,
                         voskModels = app.voskModels,
                         providerDisconnectRejectedMessage = context.getString(R.string.provider_disconnect_rejected),
-                        customProviderInvalidMessage = context.getString(R.string.provider_custom_invalid),
-                        customProviderFetchNeedsBaseUrlMessage = context.getString(R.string.provider_custom_fetch_needs_base_url),
-                        customProviderFetchEmptyMessage = context.getString(R.string.provider_custom_fetch_empty),
-                        customProviderFetchFailedMessage = context.getString(R.string.provider_custom_fetch_failed),
                         providerApiKeyTimeoutMessage = context.getString(R.string.provider_api_key_save_timeout),
                         providerApiKeyRuntimeUnavailableMessage = context.getString(R.string.provider_api_key_runtime_unavailable),
                     )
@@ -376,9 +373,10 @@ fun MCodeV1App(
     // --- Persistent shell tab + two independent chat contexts -----------------------------------
     // Home chats and Bot chats each own a ChatViewModel keyed by context ("home" / "bots") and
     // runtime. Both live in the Activity ViewModelStore, outside the composed tab content, so
-    // hiding a chat slot on tab switch never clears messages, attachments, drafts, running tasks or
-    // the agent/model configuration. Home chats never carry a Bot context provider; the Bot
-    // context binds its provider to the active Bot chat only.
+    // hiding the Home chat slot on tab switch keeps its draft and runtime work alive. Bot/group
+    // chats are scoped to the Bots tab: entering Bots from another tab closes any active chat and
+    // lands on the Bots home list. Home chats never carry a Bot context provider; the Bot context
+    // binds its provider to the active Bot chat only.
     //
     // Design notes:
     //  * ChatViewModel is built in one place (`chatViewModelFactory`) and instantiated for the
@@ -567,18 +565,29 @@ fun MCodeV1App(
 
     val allSessions by app.catalogRepository.allSessions.collectAsState()
     val botConversations by app.bots.conversations.collectAsState()
+    val botKnownConversationIds by app.bots.ownedConversationIds.collectAsState()
     val botGroupOwnedSessionIds by botGroupService.ownedSessionIds.collectAsState()
     val sessionPullRequests by app.pullRequestStatusRepository.sessionStatuses.collectAsState()
     val supersededSessionIds by com.yugahashimoto.andcode.data.settings.SessionChainTracker.supersededIds.collectAsState()
     val deletedSessionIdSet by deletedSessionIds.collectAsState()
     val archivedSessionIdSet by archivedSessionIds.collectAsState()
     val visibleChatSession by visibleChatSessionId.collectAsState()
+    val activeBotSessionId = if (activeBotBotId != null) botsChatState?.sessionId else null
     val botOwnedSessionIds =
-        remember(botConversations, botGroupOwnedSessionIds) {
+        remember(
+            botConversations,
+            botKnownConversationIds,
+            bots,
+            botGroupOwnedSessionIds,
+            activeBotSessionId,
+        ) {
             buildV1BotOwnedSessionIds(
-                botConversationIds = botConversations.map { it.conversationId.value },
+                botConversationIds =
+                    botConversations.map { it.conversationId.value } +
+                        botKnownConversationIds +
+                        bots.mapNotNull { it.lastConversationId?.value },
                 groupMemberSessionIds = botGroupOwnedSessionIds,
-            )
+            ).let { owned -> if (activeBotSessionId != null) owned + activeBotSessionId else owned }
         }
     val recentSessions =
         remember(
@@ -1164,6 +1173,7 @@ fun MCodeV1App(
     // Saveable so it stays in sync with the shell's remembered consumed-request token across
     // configuration changes and process recreation.
     var homeDrawerRequest by rememberSaveable { mutableIntStateOf(0) }
+    var homeOverviewResetToken by rememberSaveable { mutableIntStateOf(0) }
 
     // Close any detail destination above the shell (Settings, Bot editor, Archive, ...) so a chat
     // opened from there lands inside the persistent shell tabs instead of stacking on top.
@@ -1191,8 +1201,9 @@ fun MCodeV1App(
     }
 
     // Opens a group chat inside the Bots tab's persistent shell slot (not as a full-screen detail
-    // route) so the bottom navigation stays visible and cross-tab switches preserve the run and
-    // composer state. The active Bot conversation and group conversation are mutually exclusive.
+    // route) so the bottom navigation stays visible inside the Bots tab. The active Bot
+    // conversation and group conversation are mutually exclusive; entering Bots through the
+    // bottom navigation later resets both back to the Bots home list.
     fun openBotGroupChat(groupId: String) {
         if (botGroupService.group(groupId) == null) {
             notify(context.getString(R.string.v1_shell_group_removed))
@@ -1207,8 +1218,9 @@ fun MCodeV1App(
     }
 
     // Shell tab selection: switching tabs restores that tab's own runtime (so the active catalog
-    // matches the visible chat) without touching the other tab's ViewModel/session. Re-selecting
-    // the active tab returns to its root (Home overview / Bots list), the standard tab-bar gesture.
+    // matches the visible chat) without touching the Home ViewModel/session. Re-selecting the
+    // active tab returns to its root (Home overview / Bots list), and entering Bots from any other
+    // tab also closes an active Bot/group chat so Bots always starts at its list.
     fun selectShellTab(tab: V1ShellTab) {
         // Read the live state object rather than a captured composition value: the callback is
         // handed to the shell's bottom navigation and must evaluate the current tab on every tap
@@ -1226,6 +1238,10 @@ fun MCodeV1App(
             }
             return
         }
+        if (shouldResetActiveBotChatOnTabSelect(currentTab, tab)) {
+            exitBotChat()
+            exitBotGroupChat()
+        }
         selectedTabKey = tab.key
         val currentRuntimeId = app.runtimeRegistry.selected.value?.id
         when (tab) {
@@ -1235,17 +1251,15 @@ fun MCodeV1App(
                     app.selectRuntime(targetRuntimeId)
                 }
             }
-            V1ShellTab.BOTS -> {
-                val targetRuntimeId = botsChatRuntimeId
-                if (activeBotBotId != null && targetRuntimeId != null && currentRuntimeId != targetRuntimeId) {
-                    app.selectRuntime(targetRuntimeId)
-                }
-            }
-            V1ShellTab.MORE -> Unit
+            V1ShellTab.BOTS, V1ShellTab.MORE -> Unit
         }
     }
 
-    fun startFreshChat(workspacePath: String?, prompt: String?) {
+    fun startFreshChat(
+        workspacePath: String?,
+        prompt: String?,
+        enterChat: Boolean = true,
+    ) {
         homeChatViewModel.setBotContextProvider(null)
         pendingSession = null
         val runtime = homeRuntime
@@ -1275,7 +1289,7 @@ fun MCodeV1App(
                 requestedPath
             }
         if (localRuntime && WorkspaceFolders.isPhoneStoragePath(targetPath) && !phoneStorageGrantedNow()) {
-            pendingStorageAction = PendingStorageAction.FreshChat(targetPath, prompt)
+            pendingStorageAction = PendingStorageAction.FreshChat(targetPath, prompt, enterChat)
             showStorageAccessDialog = true
             return
         }
@@ -1284,8 +1298,16 @@ fun MCodeV1App(
         homeChatViewModel.newSession()
         targetPath.takeIf { it.isNotBlank() }?.let(homeChatViewModel::selectWorkspace)
         if (!prompt.isNullOrBlank()) homeChatViewModel.sendMessage(prompt)
-        homeChatActive = true
-        homeChatViewKey += 1
+        val shouldOpenChat = v1FreshHomeChatEntersChat(enterChat, prompt)
+        if (shouldOpenChat) {
+            homeChatActive = true
+            homeChatViewKey += 1
+        } else {
+            // "New chat" is not a separate empty-chat page: reset and show a fresh Home overview.
+            homeChatActive = false
+            pendingSession = null
+            homeOverviewResetToken += 1
+        }
         selectedTabKey = V1ShellTab.HOME.key
         returnToShell()
     }
@@ -1473,7 +1495,8 @@ fun MCodeV1App(
         }
         pendingStorageAction = null
         when (pending) {
-            is PendingStorageAction.FreshChat -> startFreshChat(pending.workspacePath, pending.prompt)
+            is PendingStorageAction.FreshChat ->
+                startFreshChat(pending.workspacePath, pending.prompt, enterChat = pending.enterChat)
             is PendingStorageAction.OpenBot -> pendingBot?.let { launchBot(it) }
         }
     }
@@ -1848,7 +1871,7 @@ fun MCodeV1App(
 
     val shellActions =
         V1ShellActions(
-            onNewChat = { startFreshChat(null, null) },
+            onNewChat = { startFreshChat(null, null, enterChat = false) },
             onSendPrompt = { prompt -> startFreshChat(null, prompt) },
             onOpenRecentChat = { chat -> openRecentChat(chat) },
             onSelectProject = { option -> homeChatViewModel.selectWorkspace(option.path.ifBlank { null }) },
@@ -1862,7 +1885,7 @@ fun MCodeV1App(
                 )
             },
             onChangeSidebarManualOrder = { order -> app.preferences.setDrawerManualOrder(order) },
-            onNewChatInProject = { option -> startFreshChat(option.path, null) },
+            onNewChatInProject = { option -> startFreshChat(option.path, null, enterChat = false) },
             onSearchMessages = { query -> searchMessages(query) },
             onOpenSearchEntry = { entry -> openSearchEntry(entry) },
             onOpenMessageSearchHit = { hit ->
@@ -2169,6 +2192,7 @@ fun MCodeV1App(
                         selectedTab = selectedTab,
                         onSelectTab = { tab -> selectShellTab(tab) },
                         openDrawerRequest = homeDrawerRequest,
+                        homeOverviewResetRequest = homeOverviewResetToken,
                         homeChatContent = if (homeChatActive) homeChatContent else null,
                         botsChatContent =
                             if (activeBotBotId != null || activeBotGroupId != null) {
@@ -2227,7 +2251,7 @@ fun MCodeV1App(
                     V1ProjectsRoute(
                         app = app,
                         onBack = popBack,
-                        onOpenChat = { workspacePath -> startFreshChat(workspacePath, null) },
+                        onOpenChat = { workspacePath -> startFreshChat(workspacePath, null, enterChat = false) },
                         onOpenFiles = { path -> navController.navigate(filesRoute(path)) { launchSingleTop = true } },
                         onOpenTerminal = { path -> navController.navigate(terminalRoute(directory = path)) { launchSingleTop = true } },
                         onOpenGit = { path -> navController.navigate(gitRoute(path)) { launchSingleTop = true } },

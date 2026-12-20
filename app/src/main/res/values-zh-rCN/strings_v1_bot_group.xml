@@ -4,7 +4,6 @@
     <string name="v1_bot_group_cancel">取消</string>
     <string name="v1_bot_group_save">保存</string>
     <string name="v1_bot_group_default_model">默认模型</string>
-    <string name="v1_bot_group_meta_pair">%1$s · %2$s</string>
     <string name="v1_bot_group_agent_model">%1$s · %2$s</string>
     <string name="v1_bot_group_bot_unknown">未知 Bot</string>
 
@@ -52,7 +51,6 @@
     <string name="v1_bot_group_delete_confirm_text">将删除群聊「%1$s」及其本地群聊记录，不会影响 Bot 各自的记忆与独立会话。</string>
     <string name="v1_bot_group_delete_confirm_action">删除</string>
     <string name="v1_bot_group_saved">群聊已保存</string>
-    <string name="v1_bot_group_created">群聊已创建</string>
     <string name="v1_bot_group_group_missing_title">群聊不存在</string>
     <string name="v1_bot_group_group_missing_body">该群聊可能已被删除，或可用成员不足 2 个。</string>
     <string name="v1_bot_group_save_failed">保存失败：%1$s</string>
@@ -74,21 +72,16 @@
     <string name="v1_bot_group_chat_empty_title">开始群聊</string>
     <string name="v1_bot_group_chat_empty_body">发送消息给全部成员，或用 @Bot名称 指定回复对象；Bot 之间也可以在轮次限制内互相 @ 协作。</string>
     <string name="v1_bot_group_chat_input_placeholder">输入消息…</string>
-    <string name="v1_bot_group_chat_send">发送</string>
     <string name="v1_bot_group_chat_send_cd">发送消息</string>
-    <string name="v1_bot_group_chat_stop">停止</string>
     <string name="v1_bot_group_chat_stop_cd">停止当前群聊运行</string>
     <string name="v1_bot_group_chat_running_banner">第 %1$d 轮 · 运行中：%2$s</string>
-    <string name="v1_bot_group_chat_queued_banner">%1$d 个排队中</string>
     <string name="v1_bot_group_chat_retry">重试</string>
     <string name="v1_bot_group_chat_retry_cd">重试 %1$s</string>
     <string name="v1_bot_group_chat_retry_unavailable">无法重试该成员（Bot 已删除或群聊已变化）。</string>
     <string name="v1_bot_group_chat_send_rejected">无法发送：%1$s</string>
     <string name="v1_bot_group_chat_system_sender">群聊</string>
     <string name="v1_bot_group_chat_followup_badge">跟进 · 第 %1$d 轮</string>
-    <string name="v1_bot_group_chat_round_badge">第 %1$d 轮</string>
     <string name="v1_bot_group_chat_tools_title">工具</string>
-    <string name="v1_bot_group_chat_tools_more">另有 %1$d 项</string>
     <string name="v1_bot_group_chat_store_error_title">群聊存储提示</string>
     <string name="v1_bot_group_chat_reload_store">重新加载</string>
     <string name="v1_bot_group_chat_rename_title">重命名群聊</string>

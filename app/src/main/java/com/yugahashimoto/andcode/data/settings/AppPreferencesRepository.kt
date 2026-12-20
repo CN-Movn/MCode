@@ -7,7 +7,6 @@ import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.feature.assistant.TtsTuning
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordGrammar
-import com.yugahashimoto.andcode.runtime.local.LEGACY_OPENCODE_PROVIDER_ID
 import com.yugahashimoto.andcode.runtime.local.OPENCODE_GO_PROVIDER_ID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,7 +82,6 @@ data class AppPreferences(
     val androidDeviceControlEnabled: Boolean = false,
     val androidApkInstallEnabled: Boolean = false,
     val androidAgentDisplayEnabled: Boolean = false,
-    val promptedMcpOptInIds: Set<String> = emptySet(),
     val autoArchiveStaleEnabled: Boolean = false,
     val autoArchiveStaleDays: Int = 30,
     val autoArchiveMaxSessionsEnabled: Boolean = false,
@@ -146,7 +144,6 @@ class AppPreferencesRepository(
                 androidDeviceControlEnabled = settings.androidDeviceControlEnabled,
                 androidApkInstallEnabled = settings.androidApkInstallEnabled,
                 androidAgentDisplayEnabled = settings.androidAgentDisplayEnabled,
-                promptedMcpOptInIds = settings.promptedMcpOptInIds,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
                 autoArchiveStaleDays = settings.autoArchiveStaleDays,
                 autoArchiveMaxSessionsEnabled = settings.autoArchiveMaxSessionsEnabled,
@@ -474,16 +471,6 @@ class AppPreferencesRepository(
         mutableState.update { it.copy(androidAgentDisplayEnabled = enabled) }
     }
 
-    fun markMcpOptInPrompted(mcpId: String) {
-        setPromptedMcpOptInIds(settings.promptedMcpOptInIds + mcpId)
-    }
-
-    fun setPromptedMcpOptInIds(ids: Set<String>) {
-        val copy = ids.toSet()
-        settings.promptedMcpOptInIds = copy
-        mutableState.update { it.copy(promptedMcpOptInIds = copy) }
-    }
-
     fun setAutoArchiveStaleEnabled(enabled: Boolean) {
         settings.autoArchiveStaleEnabled = enabled
         mutableState.update { it.copy(autoArchiveStaleEnabled = enabled) }
@@ -540,17 +527,6 @@ internal fun reconcileModelSelection(
         return ReconciledModelSelection(currentProviderId, modelId)
     }
 
-    // The legacy pay-as-you-go `opencode` provider is no longer offered; carry the same model over
-    // to OpenCode Go when it is part of the subscription catalog.
-    if (currentProviderId == LEGACY_OPENCODE_PROVIDER_ID && OPENCODE_GO_PROVIDER_ID in connected) {
-        val models = modelsOf(OPENCODE_GO_PROVIDER_ID)
-        val modelId =
-            currentModelId?.takeIf { it in models }
-                ?: catalog.default[OPENCODE_GO_PROVIDER_ID]?.takeIf { it in models }
-                ?: models.values.firstOrNull { it.status == null || it.status == "active" }?.id
-        return ReconciledModelSelection(OPENCODE_GO_PROVIDER_ID, modelId)
-    }
-
     // A restart often reports only the default provider as connected before NVIDIA / Copilot /
     // DeepSeek credentials are applied. Overwriting the saved pick with that default is what made
     // configuration appear to reset after every restart.
@@ -561,8 +537,7 @@ internal fun reconcileModelSelection(
     val recent =
         recentModelKeys.asSequence()
             .mapNotNull { key ->
-                val providerId =
-                    key.substringBefore('/').let { if (it == LEGACY_OPENCODE_PROVIDER_ID) OPENCODE_GO_PROVIDER_ID else it }
+                val providerId = key.substringBefore('/')
                 providerId.takeIf { it in connected }?.to(key.substringAfter('/'))
             }
             .firstOrNull { (provider, model) -> model in modelsOf(provider) }

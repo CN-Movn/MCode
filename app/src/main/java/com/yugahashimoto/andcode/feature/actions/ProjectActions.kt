@@ -151,20 +151,6 @@ interface ProjectActionTrustStore {
     )
 }
 
-/** For tests and previews. */
-class InMemoryProjectActionTrustStore : ProjectActionTrustStore {
-    private val hashes = mutableMapOf<String, String>()
-
-    override fun trustedHash(projectPath: String): String? = synchronized(hashes) { hashes[projectPath] }
-
-    override fun trust(
-        projectPath: String,
-        hash: String,
-    ) {
-        synchronized(hashes) { hashes[projectPath] = hash }
-    }
-}
-
 object ProjectActionTrust {
     fun hash(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 

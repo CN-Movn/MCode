@@ -52,27 +52,9 @@ class V1OnboardingStateTest {
     }
 
     @Test
-    fun legacyStepKeysMigrateToSurvivingSteps() {
-        assertEquals(V1OnboardingStep.PERMISSIONS, V1OnboardingStep.fromKey("environment"))
-        assertEquals(V1OnboardingStep.AGENTS, V1OnboardingStep.fromKey("runtime"))
-        assertEquals(V1OnboardingStep.PERMISSIONS.key, V1OnboardingStep.canonicalKey("environment"))
-        assertEquals(V1OnboardingStep.AGENTS.key, V1OnboardingStep.canonicalKey("runtime"))
+    fun unknownStepKeyFallsBackToWelcome() {
         assertEquals(V1OnboardingStep.WELCOME, V1OnboardingStep.fromKey("removed-step"))
         assertEquals(V1OnboardingStep.AUTH, V1OnboardingStep.fromKey(V1OnboardingStep.AUTH.key))
-        assertEquals(
-            V1OnboardingStep.PERMISSIONS,
-            resolveInitialOnboardingStep(
-                false,
-                V1OnboardingProgress(started = true, currentStepKey = "environment"),
-            ),
-        )
-        assertEquals(
-            V1OnboardingStep.AGENTS,
-            resolveInitialOnboardingStep(
-                false,
-                V1OnboardingProgress(started = true, currentStepKey = "runtime"),
-            ),
-        )
     }
 
     @Test

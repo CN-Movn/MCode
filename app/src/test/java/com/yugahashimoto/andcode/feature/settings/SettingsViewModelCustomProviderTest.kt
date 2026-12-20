@@ -74,147 +74,22 @@ class SettingsViewModelCustomProviderTest {
     }
 
     @Test
-    fun `local V2 target enables custom provider UI and opens add dialog`() =
+    fun `disconnecting OpenCode Go on a local target keeps it listed and restarts the runtime`() =
         runTest(dispatcher) {
-            val f = fixture(target = FakeProviderTarget.localV2())
-            advanceUntilIdle()
-
-            assertTrue(f.viewModel.state.value.customProvidersEditable)
-
-            f.viewModel.openAddCustomProvider()
-            advanceUntilIdle()
-
-            assertNotNull(f.viewModel.state.value.customProviderDialog)
-        }
-
-    @Test
-    fun `submitting custom provider on local V2 saves store, restarts locally without updateConfig, and opens auth`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2()
+            val target = FakeProviderTarget.localV2().apply { providers = ProviderCatalog(connected = listOf(OPENCODE_GO_ID)) }
             val f = fixture(target = target)
-            var extraRestarts = 0
-            f.viewModel.onLocalRuntimeRestartNeeded = { extraRestarts++ }
-            advanceUntilIdle()
-
-            f.viewModel.openAddCustomProvider()
-            f.viewModel.updateCustomProviderId(PROVIDER_ID)
-            f.viewModel.updateCustomProviderName(PROVIDER_NAME)
-            f.viewModel.updateCustomProviderBaseUrl(PROVIDER_BASE_URL)
-            f.viewModel.updateCustomProviderModels(MODEL_FLASH)
-            f.viewModel.updateCustomProviderApiKey(API_KEY_TEST)
-            f.viewModel.submitCustomProvider()
-            advanceUntilIdle()
-
-            assertEquals(0, target.updateConfigCalls)
-            assertEquals(1, target.applyLocalConfigCalls)
-            assertEquals(0, extraRestarts)
-            assertEquals(
-                listOf(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_FLASH))),
-                f.customProviders.definitions(),
-            )
-            assertNull(f.viewModel.state.value.customProviderDialog)
-            val authDialog = requireNotNull(f.viewModel.state.value.providerAuthDialog)
-            assertEquals(PROVIDER_ID, authDialog.providerId)
-            assertEquals(API_KEY_TEST, authDialog.apiKey)
-        }
-
-    @Test
-    fun `editing custom provider with stored key on local V2 skips extra restart callback`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2()
-            val f = fixture(target = target)
-            val original = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE))
-            f.customProviders.upsert(original)
-            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
-            var extraRestarts = 0
-            f.viewModel.onLocalRuntimeRestartNeeded = { extraRestarts++ }
-            advanceUntilIdle()
-
-            f.viewModel.openEditCustomProvider(PROVIDER_ID)
-            f.viewModel.updateCustomProviderModels("$MODEL_ONE, $MODEL_TWO")
-            f.viewModel.submitCustomProvider()
-            advanceUntilIdle()
-
-            assertEquals(1, target.applyLocalConfigCalls)
-            assertEquals(0, extraRestarts)
-            assertEquals(listOf(MODEL_ONE, MODEL_TWO), f.customProviders.definitions().single().models)
-            assertNull(f.viewModel.state.value.providerAuthDialog)
-        }
-
-    @Test
-    fun `failed local restart during custom provider submit rolls back store and shows error`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2().apply { failApplyLocalConfig = true }
-            val f = fixture(target = target)
-            val existing = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, "https://old.example/v1", listOf("old-model"))
-            f.customProviders.upsert(existing)
-            advanceUntilIdle()
-
-            f.viewModel.openEditCustomProvider(PROVIDER_ID)
-            f.viewModel.updateCustomProviderBaseUrl("https://new.example/v1")
-            f.viewModel.submitCustomProvider()
-            advanceUntilIdle()
-
-            assertEquals(listOf(existing), f.customProviders.definitions())
-            val dialog = requireNotNull(f.viewModel.state.value.customProviderDialog)
-            assertFalse(dialog.isSubmitting)
-            assertEquals(RESTART_FAILED_MESSAGE, dialog.error)
-        }
-
-    @Test
-    fun `removing custom provider on local V2 clears definition and credential and restarts locally`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2()
-            val f = fixture(target = target)
-            f.customProviders.upsert(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE)))
-            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
-            advanceUntilIdle()
-
-            f.viewModel.removeCustomProvider(PROVIDER_ID)
-            advanceUntilIdle()
-
-            assertEquals(1, target.applyLocalConfigCalls)
-            assertEquals(listOf(PROVIDER_ID), target.removedAuthIds)
-            assertTrue(f.customProviders.definitions().isEmpty())
-            assertFalse(f.credentials.hasCredential(PROVIDER_ID))
-            assertEquals(ProviderAuthNotice.DISCONNECTED, f.viewModel.state.value.providerAuthNotice)
-        }
-
-    @Test
-    fun `failed local restart during custom provider removal restores definition and credential`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2().apply { failApplyLocalConfig = true }
-            val f = fixture(target = target)
-            val existing = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE))
-            f.customProviders.upsert(existing)
-            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
-            advanceUntilIdle()
-
-            f.viewModel.removeCustomProvider(PROVIDER_ID)
-            advanceUntilIdle()
-
-            assertEquals(listOf(existing), f.customProviders.definitions())
-            assertTrue(f.credentials.hasCredential(PROVIDER_ID))
-            assertEquals(RESTART_FAILED_MESSAGE, f.viewModel.state.value.oauthMessage)
-        }
-
-    @Test
-    fun `disconnecting the OpenCode provider on a local target keeps its free models and restarts the runtime`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2().apply { providers = ProviderCatalog(connected = listOf(OPENCODE_ID)) }
-            val f = fixture(target = target)
-            f.credentials.setCredential(OPENCODE_ID, API_KEY_STORED)
+            f.credentials.setCredential(OPENCODE_GO_ID, API_KEY_STORED)
             var restarts = 0
             f.viewModel.onLocalRuntimeRestartNeeded = { restarts++ }
             advanceUntilIdle()
 
-            f.viewModel.disconnectProvider(OPENCODE_ID)
+            f.viewModel.disconnectProvider(OPENCODE_GO_ID)
             advanceUntilIdle()
 
-            assertEquals(listOf(OPENCODE_ID), target.removedAuthIds)
-            assertFalse(f.credentials.hasCredential(OPENCODE_ID))
+            assertEquals(listOf(OPENCODE_GO_ID), target.removedAuthIds)
+            assertFalse(f.credentials.hasCredential(OPENCODE_GO_ID))
             assertEquals(1, restarts)
-            assertTrue(OPENCODE_ID in f.viewModel.state.value.connectedProviderIds)
+            assertTrue(OPENCODE_GO_ID in f.viewModel.state.value.connectedProviderIds)
             assertEquals(ProviderAuthNotice.DISCONNECTED, f.viewModel.state.value.providerAuthNotice)
         }
 
@@ -235,26 +110,6 @@ class SettingsViewModelCustomProviderTest {
             assertFalse(PROVIDER_ID in f.viewModel.state.value.connectedProviderIds)
             assertEquals(setOf(PROVIDER_ID), f.viewModel.disconnectedProviderIds(target.id))
             assertTrue(f.viewModel.disconnectedProviderIds(FakeProviderTarget.remoteV2().id).isEmpty())
-        }
-
-    @Test
-    fun `remote V2 target hides custom provider UI and blocks open dialogs`() =
-        runTest(dispatcher) {
-            val target = FakeProviderTarget.remoteV2()
-            val f = fixture(target = target)
-            f.customProviders.upsert(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE)))
-            advanceUntilIdle()
-
-            assertFalse(f.viewModel.state.value.customProvidersEditable)
-
-            f.viewModel.openAddCustomProvider()
-            f.viewModel.openEditCustomProvider(PROVIDER_ID)
-            f.viewModel.removeCustomProvider(PROVIDER_ID)
-            advanceUntilIdle()
-
-            assertNull(f.viewModel.state.value.customProviderDialog)
-            assertEquals(0, target.applyLocalConfigCalls)
-            assertEquals(listOf(PROVIDER_ID), f.customProviders.definitions().map { it.id })
         }
 
     @Test
@@ -386,7 +241,6 @@ class SettingsViewModelCustomProviderTest {
                 catalog = catalog,
                 preferences = preferences,
                 credentials = credentials,
-                customProviders = customProviders,
                 settings = settings,
                 registry = registry,
                 voskModels = voskModels,
@@ -548,6 +402,7 @@ class SettingsViewModelCustomProviderTest {
     private companion object {
         const val PROVIDER_ID = "freepi"
         const val OPENCODE_ID = "opencode"
+        const val OPENCODE_GO_ID = "opencode-go"
         const val PROVIDER_NAME = "Freepi"
         const val PROVIDER_BASE_URL = "https://inference.freepi.ai/v1"
         const val MODEL_FLASH = "deepseek-v4.1-flash"

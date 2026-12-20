@@ -42,8 +42,8 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 从 GitHub Releases 下载最新 APK：
 
 - **最新版本**：https://github.com/CN-Movn/MCode/releases/latest
-- **当前版本**：`1.0.3`
-- **安装包命名**：`MCode-universal-<版本>.apk`，当前发布包为 `MCode-universal-1.0.3.apk`（同时包含 `arm64-v8a` 与 `x86_64` 原生库）
+- **当前版本**：`1.0.5`
+- **安装包命名**：`MCode-universal-<版本>.apk`，当前发布包为 `MCode-universal-1.0.5.apk`（同时包含 `arm64-v8a` 与 `x86_64` 原生库）
 - **支持架构**：`arm64-v8a`、`x86_64`
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`
@@ -94,13 +94,11 @@ app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
 ## 仓库结构
 
 ```text
-app/                 Android 主应用：入口、业务页面、资源、单测与仪器测试
-core/                共享模块：模型、通用工具与 Compose 设计系统
-feature/             功能模块：应用外壳（feature:shell）
+app/                 Android 主应用：入口、业务页面、设计系统、模型、资源、单测与仪器测试
 agentdisplay/        后台 Agent 显示辅助 APK 源码
 benchmark/           Baseline Profile 基准模块
 runtime_tools/       运行时资源锁文件与 Termux 构建配方
-scripts/             运行时资源准备与模块边界校验脚本
+scripts/             运行时资源准备与报告脚本
 docs/                架构、运行时、认证数据流与安全文档
 THIRD_PARTY_LICENSES/ 第三方许可证原文与 NOTICE 汇总
 ```

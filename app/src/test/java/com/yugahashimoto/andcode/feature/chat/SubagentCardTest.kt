@@ -110,7 +110,6 @@ class SubagentCardTest {
         assertEquals("helper_beta", activity.agentName)
         assertEquals(SubagentState.FINISHED, activity.state)
         assertEquals("thread-child-2", activity.targetThreadId)
-        assertEquals("gpt-5.4 \u00B7 high", formatSubagentModelLine(activity.model, activity.reasoningEffort))
 
         val rawCollab =
             buildJsonObject {
@@ -199,12 +198,6 @@ class SubagentCardTest {
 
         assertEquals(SubagentCollabAction.WAIT, legacySettled.action)
         assertEquals(SubagentState.FAILED, legacySettled.state)
-    }
-
-    @Test
-    fun `showsChatWelcome returns false when read-only even if transcript is empty`() {
-        assertTrue(showsChatWelcome(ChatUiState()))
-        assertFalse(showsChatWelcome(ChatUiState(isReadOnly = true)))
     }
 
     @Test

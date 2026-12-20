@@ -62,6 +62,7 @@ class BotRepository(
     private var storedBots: List<StoredBot> = boot.load.bots
     private var storedMemories: List<StoredBotMemory> = boot.load.memories
     private var storedConversations: List<StoredBotConversation> = boot.load.conversations
+    private var storedKnownConversationIds: List<String> = boot.load.knownConversationIds
     private var corruptBackupPending: Boolean = boot.load.corrupt
     private var lastObservedFingerprint: FileFingerprint? = boot.fingerprint
 
@@ -76,6 +77,13 @@ class BotRepository(
 
     private val mutableConversations = MutableStateFlow(storedConversations.map { it.toModel() })
     val conversations: StateFlow<List<BotConversationMeta>> = mutableConversations.asStateFlow()
+
+    private val mutableOwnedConversationIds = MutableStateFlow(storedKnownConversationIds.toSet())
+    /**
+     * Every runtime session ever linked to a Bot, including links whose conversation entry or Bot
+     * was later removed. The Home sidebar keeps these internal Bot chats hidden even after cleanup.
+     */
+    val ownedConversationIds: StateFlow<Set<String>> = mutableOwnedConversationIds.asStateFlow()
 
     private val mutableLoadError = MutableStateFlow(boot.load.error)
     val loadError: StateFlow<String?> = mutableLoadError.asStateFlow()
@@ -330,6 +338,7 @@ class BotRepository(
                     updatedAtMillis = now,
                 )
             transactLocked {
+                rememberKnownConversationIdLocked(normalizedConversationId)
                 storedConversations =
                     storedConversations.filterNot {
                         it.botId == botId && it.conversationId == normalizedConversationId
@@ -419,6 +428,7 @@ class BotRepository(
             storedBots = store.bots
             storedMemories = store.memories
             storedConversations = store.conversations
+            storedKnownConversationIds = store.knownConversationIds
             corruptBackupPending = store.corrupt
             lastObservedFingerprint = snapshot.fingerprint
             mutableLoadError.value = store.error
@@ -449,6 +459,17 @@ class BotRepository(
         mutableBots.value = storedBots.map { it.toModel() }.sortedForDisplay()
         mutableMemories.value = storedMemories.associate { it.botId to it.toModel() }
         mutableConversations.value = storedConversations.map { it.toModel() }
+        val ownedIds = storedKnownConversationIds.toSet()
+        if (mutableOwnedConversationIds.value != ownedIds) {
+            mutableOwnedConversationIds.value = ownedIds
+        }
+    }
+
+    private fun rememberKnownConversationIdLocked(conversationId: String) {
+        val normalized = conversationId.trim()
+        if (normalized.isEmpty() || normalized in storedKnownConversationIds) return
+        storedKnownConversationIds =
+            (storedKnownConversationIds + normalized).takeLast(MAX_TRACKED_CONVERSATION_IDS)
     }
 
     /**
@@ -459,6 +480,7 @@ class BotRepository(
         val previousBots = storedBots
         val previousMemories = storedMemories
         val previousConversations = storedConversations
+        val previousKnownConversationIds = storedKnownConversationIds
         val previousCorruptPending = corruptBackupPending
         val previousError = mutableLoadError.value
         val previousFingerprint = lastObservedFingerprint
@@ -470,6 +492,7 @@ class BotRepository(
             storedBots = previousBots
             storedMemories = previousMemories
             storedConversations = previousConversations
+            storedKnownConversationIds = previousKnownConversationIds
             corruptBackupPending = previousCorruptPending
             mutableLoadError.value = previousError
             lastObservedFingerprint = previousFingerprint
@@ -497,6 +520,7 @@ class BotRepository(
         storedBots = load.bots
         storedMemories = load.memories
         storedConversations = load.conversations
+        storedKnownConversationIds = load.knownConversationIds
         corruptBackupPending = load.corrupt
         mutableLoadError.value = load.error
     }
@@ -512,6 +536,7 @@ class BotRepository(
                 bots = storedBots,
                 memories = storedMemories,
                 conversations = storedConversations,
+                knownConversationIds = storedKnownConversationIds,
             )
         val encoded = json.encodeToString(store)
         storeDirectory.mkdirs()
@@ -587,7 +612,7 @@ class BotRepository(
             return if (recovered != null) {
                 recovered.copy(error = "Bot 数据文件缺失，已从最近备份恢复")
             } else {
-                StoredLoad(emptyList(), emptyList(), emptyList(), corrupt = false, error = null)
+                StoredLoad(emptyList(), emptyList(), emptyList(), emptyList(), corrupt = false, error = null)
             }
         }
         val raw = snapshot.rawText
@@ -613,6 +638,7 @@ class BotRepository(
                 bots = recovered.bots,
                 memories = recovered.memories,
                 conversations = recovered.conversations,
+                knownConversationIds = recovered.knownConversationIds,
                 corrupt = true,
                 error = "Bot 数据文件损坏，已从最近备份恢复：$reason",
             )
@@ -622,6 +648,7 @@ class BotRepository(
             bots = emptyList(),
             memories = emptyList(),
             conversations = emptyList(),
+            knownConversationIds = emptyList(),
             corrupt = true,
             error = "Bot 数据文件损坏$detail：$reason",
         )
@@ -717,7 +744,24 @@ class BotRepository(
                     )
                 }
             }
-        return StoredLoad(normalizedBots, memories, conversations, corrupt = false, error = null)
+        val knownConversationIds =
+            buildList {
+                    addAll(decoded.knownConversationIds)
+                    decoded.conversations.forEach { add(it.conversationId) }
+                    normalizedBots.forEach { bot -> bot.lastConversationId?.let(::add) }
+                }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .takeLast(MAX_TRACKED_CONVERSATION_IDS)
+        return StoredLoad(
+            normalizedBots,
+            memories,
+            conversations,
+            knownConversationIds,
+            corrupt = false,
+            error = null,
+        )
     }
 
     private fun StoredBot.toModel(): Bot =
@@ -844,6 +888,7 @@ class BotRepository(
         val bots: List<StoredBot>,
         val memories: List<StoredBotMemory>,
         val conversations: List<StoredBotConversation>,
+        val knownConversationIds: List<String>,
         val corrupt: Boolean,
         val error: String?,
     )
@@ -854,6 +899,8 @@ class BotRepository(
         val bots: List<StoredBot> = emptyList(),
         val memories: List<StoredBotMemory> = emptyList(),
         val conversations: List<StoredBotConversation> = emptyList(),
+        /** Tombstone ids for Home-sidebar filtering even after a Bot/conversation is deleted. */
+        val knownConversationIds: List<String> = emptyList(),
     )
 
     @Serializable
@@ -946,6 +993,7 @@ class BotRepository(
         const val MAX_MEMORY_REVISIONS = 50
         const val MAX_CONVERSATION_TITLE_CHARS = 120
         const val MAX_CONVERSATION_PREVIEW_CHARS = 280
+        private const val MAX_TRACKED_CONVERSATION_IDS = 2_000
 
         private val sharedLocks = ConcurrentHashMap<String, ReentrantLock>()
 

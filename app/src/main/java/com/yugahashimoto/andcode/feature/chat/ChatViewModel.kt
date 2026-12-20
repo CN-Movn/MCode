@@ -602,12 +602,6 @@ internal fun previewIndexForAttachment(
     return attachments.take(attachmentIndex).count { it.mime.startsWith("image/") }
 }
 
-/** Inverse of [previewIndexForAttachment]: the attachment behind the preview thumbnail at [previewIndex]. */
-internal fun attachmentIndexForPreview(
-    attachments: List<PromptAttachment>,
-    previewIndex: Int,
-): Int? = attachments.indices.filter { attachments[it].mime.startsWith("image/") }.getOrNull(previewIndex)
-
 /**
  * Appends the message-level error reported by the runtime when the turn itself carries no error
  * part. A failed provider request is persisted with the error on the message (`info.error`) and
@@ -721,10 +715,7 @@ data class ChatUiState(
     val isLoadingHistory: Boolean = false,
     /** The initial transcript read failed or timed out, so the error card offers a retry (#652). */
     val historyLoadFailed: Boolean = false,
-    val isListening: Boolean = false,
-    val isSpeechProcessing: Boolean = false,
     val isThinking: Boolean = false,
-    val partialText: String = "",
     val contextTokensUsed: Long = 0L,
     /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
     val sessionUsage: SessionUsage? = null,
@@ -787,7 +778,7 @@ data class ChatUiState(
      * Set by [ChatViewModel.editLastUserMessage] to the text of the message it just removed, so the
      * composer can drop it back into the input for editing. One-shot: the screen clears it with
      * [ChatViewModel.consumeEditDraft] once it has copied the text into its own input state, the
-     * same handoff [partialText] uses for dictation.
+     * carries the runtime error/message metadata.
      */
     val editDraft: String? = null,
     /**
@@ -1191,9 +1182,6 @@ class ChatViewModel(
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
 
-    /** Guards against double-tapping Fork creating duplicate sessions while in flight. */
-    private var isForking = false
-
     /** When the runtime was last asked about a quiet run, so the watchdog can space its probes. */
     private var lastStallProbeAt: Long = 0L
 
@@ -1373,14 +1361,6 @@ class ChatViewModel(
                 .distinctUntilChanged()
                 .collect { pullRequests -> _uiState.update { it.copy(pullRequests = pullRequests) } }
         }
-    }
-
-    /**
-     * Refetches any pull request state that has gone stale. The chat screen calls this on a timer
-     * while it is on screen, so a badge follows a pull request that is merged or closed elsewhere.
-     */
-    fun refreshPullRequests() {
-        pullRequestStatuses?.track(pullRequestRefs.value)
     }
 
     /**
@@ -2463,9 +2443,6 @@ class ChatViewModel(
                 isRunning = false,
                 processingStartedAt = null,
                 isThinking = false,
-                isListening = false,
-                isSpeechProcessing = false,
-                partialText = "",
                 imagePreviews = emptyList(),
                 dismissedTodoBarId = null,
                 restoredDraft = null,
@@ -2536,7 +2513,6 @@ class ChatViewModel(
         dismissedQuestionIds.clear()
         dismissedPullRequestKeys.clear()
         pendingInterrupts.clear()
-        isForking = false
         stickySessionError = null
         messageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         offlineMessageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
@@ -2562,9 +2538,6 @@ class ChatViewModel(
                 isRunning = false,
                 processingStartedAt = null,
                 isThinking = false,
-                isListening = false,
-                isSpeechProcessing = false,
-                partialText = "",
                 attachments = continuation.attachments,
                 imagePreviews = continuation.imagePreviews,
                 dismissedTodoBarId = null,
@@ -2601,7 +2574,7 @@ class ChatViewModel(
      * silent — there is nothing left to reconcile the optimistic deletion against.
      *
      * The original text comes back through [ChatUiState.editDraft] rather than a return value, so it
-     * reaches the composer the same one-shot way [ChatUiState.partialText] carries dictation in —
+     * reaches the composer the same one-shot way the runtime error metadata does.
      * see [consumeEditDraft].
      */
     fun editLastUserMessage() {
@@ -2700,72 +2673,6 @@ class ChatViewModel(
                     if (error is CancellationException) throw error
                     reportError(error)
                 }
-        }
-    }
-
-    /**
-     * Forks the active session into a new chat that ends with [messageId], and opens it.
-     *
-     * Backends with [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] (OpenCode)
-     * perform a native server-side fork. Other agents (Claude Code, Codex, Antigravity) create a
-     * new session in the same workspace and pre-fill the composer with the transcript up to
-     * [messageId] so the user can continue the branched conversation seamlessly.
-     */
-    fun forkSessionAt(messageId: String) {
-        val currentBackend = backend ?: return
-        val sessionId = _uiState.value.sessionId ?: return
-        if (_uiState.value.isRunning || _uiState.value.isReadOnly || isForking) return
-        if (isCarriedMessageId(messageId)) return
-        val nativeFork = (currentBackend as? RuntimeTarget)?.capabilities?.forkSessions == true
-        val snapshotMessages = _uiState.value.messages
-        val generation = _uiState.value.chatGeneration
-        val currentTitle = _uiState.value.sessionTitle
-        val currentDirectory = _uiState.value.sessionDirectory ?: _uiState.value.selectedWorkspacePath
-        isForking = true
-        viewModelScope.launch {
-            try {
-                if (nativeFork) {
-                    val boundary = forkBoundaryAfter(snapshotMessages, messageId)
-                    runCatching { currentBackend.forkSession(sessionId, boundary) }
-                        .onSuccess { forked ->
-                            onSessionCreated()
-                            // The user may have opened another chat while the fork was in flight;
-                            // the new chat still appears in the list, but it must not replace what
-                            // they are reading.
-                            if (_uiState.value.chatGeneration != generation) return@onSuccess
-                            openSession(
-                                sessionId = forked.id,
-                                title = forked.title.orEmpty(),
-                                directory = forked.directory,
-                            )
-                        }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                            reportError(error)
-                        }
-                } else {
-                    val targetMessageId = messageId.takeIf { it.isNotBlank() }
-                    val forkedTitle = formatForkedTitle(currentTitle)
-                    val contextPrompt = buildForkContextPrompt(snapshotMessages, targetMessageId)
-                    runCatching { currentBackend.createSession(title = forkedTitle, directory = currentDirectory) }
-                        .onSuccess { created ->
-                            onSessionCreated()
-                            if (_uiState.value.chatGeneration != generation) return@onSuccess
-                            openSession(
-                                sessionId = created.id,
-                                title = created.title.orEmpty(),
-                                directory = created.directory,
-                                initialDraft = contextPrompt.takeIf(String::isNotBlank),
-                            )
-                        }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                            reportError(error)
-                        }
-                }
-            } finally {
-                isForking = false
-            }
         }
     }
 
@@ -3049,41 +2956,6 @@ class ChatViewModel(
 
     fun sendMessage(text: String) {
         sendMessage(text, fromQueue = false)
-    }
-
-    /** Send just the card answer. Never consume the composer or interrupt the current turn. */
-    fun sendAsyncReply(
-        sessionId: String,
-        text: String,
-    ): Boolean {
-        val state = _uiState.value
-        if (state.sessionId != sessionId || state.isReadOnly || !state.isConnected) return false
-        val target = backend as? RuntimeTarget ?: return false
-        val bubble = optimisticBubble(text, emptyList(), emptyList())
-        if (state.isRunning) {
-            if (!target.capabilities.supportsSteering) return false
-            submitSteer(target, PromptRequest(text = injectBotContext(text)), bubble, text, preserveComposer = true)
-        } else {
-            val prompt =
-                QueuedPrompt(
-                    text = injectBotContext(text),
-                    attachments = emptyList(),
-                    imagePreviews = emptyList(),
-                    sessionId = sessionId,
-                    draftGeneration = state.chatGeneration,
-                    drawn = false,
-                    preserveComposer = true,
-                )
-            startPrompt(target, prompt, bubble)
-        }
-        return true
-    }
-
-    fun sendWithBehavior(
-        text: String,
-        behavior: SendBehavior,
-    ) {
-        sendMessage(text, fromQueue = false, overrideBehavior = behavior)
     }
 
     /** Restore only on an explicit tap. Never overwrite a draft typed while the RPC was in flight. */
@@ -3558,7 +3430,6 @@ class ChatViewModel(
                 processingStartedAt = startedAt,
                 isThinking = true,
                 retry = null,
-                partialText = "",
                 error = null,
             )
         }
@@ -3925,7 +3796,6 @@ class ChatViewModel(
                 processingStartedAt = startedAt,
                 isThinking = true,
                 retry = null,
-                partialText = "",
                 error = null,
             )
         }
@@ -5481,57 +5351,6 @@ class ChatViewModel(
         )
     }
 
-    fun startListening() {
-        _uiState.update {
-            it.copy(
-                isListening = true,
-                isSpeechProcessing = false,
-                partialText = "",
-                error = null,
-            )
-        }
-    }
-
-    fun updateSpeechPartial(text: String) {
-        _uiState.update {
-            it.copy(
-                isListening = true,
-                isSpeechProcessing = false,
-                partialText = text,
-            )
-        }
-    }
-
-    fun showSpeechProcessing() {
-        _uiState.update {
-            it.copy(
-                isListening = false,
-                isSpeechProcessing = true,
-                partialText = it.partialText,
-            )
-        }
-    }
-
-    fun reportSpeechError(message: String) {
-        _uiState.update {
-            it.copy(
-                isListening = false,
-                isSpeechProcessing = false,
-                error = message,
-            )
-        }
-    }
-
-    fun stopListening() {
-        _uiState.update {
-            it.copy(
-                isListening = false,
-                isSpeechProcessing = false,
-                partialText = it.partialText,
-            )
-        }
-    }
-
     /**
      * Prompts waiting in [messageQueue] for [sessionId], by text. A transcript reload must keep
      * their optimistic bubbles on screen even though the runtime has not been given them yet, and
@@ -5949,23 +5768,6 @@ private fun sanitizeQuestionAnswer(
             ?: fallback?.let(::listOf)
             ?: emptyList()
     }
-}
-
-/**
- * The `messageID` to send to OpenCode's fork endpoint so the fork keeps [messageId] itself.
- *
- * OpenCode copies only the messages strictly before the given boundary, so forking "at" a response
- * means passing the id of the message after it. Null (copy everything) when [messageId] is the last
- * message; [messageId] itself when it is not in [messages], which keeps the server's own behaviour.
- */
-internal fun forkBoundaryAfter(
-    messages: List<ChatMessage>,
-    messageId: String,
-): String? {
-    if (messageId.isBlank()) return null
-    val index = messages.indexOfFirst { it.id == messageId }
-    if (index < 0) return messageId
-    return messages.getOrNull(index + 1)?.id
 }
 
 private fun PromptAttachment.hasWorkspaceCopy(): Boolean = !workspacePath.isNullOrBlank()

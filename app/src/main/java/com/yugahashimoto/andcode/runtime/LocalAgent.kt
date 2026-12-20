@@ -16,7 +16,7 @@ enum class LocalAgent(
     val iconRes: Int,
 ) {
     OPEN_CODE("opencode", R.string.agent_opencode_name, "local-android", R.drawable.ic_agent_opencode),
-    ANTIGRAVITY("antigravity", R.string.agent_antigravity_name, "antigravity-local", R.drawable.ic_agent_antigravity),
+    ANTIGRAVITY("antigravity", R.string.agent_antigravity_name, "antigravity-local", R.drawable.ic_agent_antigravity_mono),
     CODEX("codex", R.string.agent_codex_name, "codex-local", R.drawable.ic_agent_codex),
     ;
 

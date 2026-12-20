@@ -3,10 +3,6 @@
     <string name="v1_settings_section_devices">设备与集成</string>
     <string name="v1_syntax_theme_title">代码高亮主题</string>
     <string name="v1_syntax_theme_subtitle">保留给智能体与工具读取的语法配色偏好</string>
-    <string name="v1_syntax_theme_one_dark">One Dark</string>
-    <string name="v1_syntax_theme_monokai">Monokai</string>
-    <string name="v1_syntax_theme_github_dark">GitHub Dark</string>
-    <string name="v1_syntax_theme_solarized_dark">Solarized Dark</string>
     <string name="v1_voice_settings_row">语音与唤醒词</string>
     <string name="v1_voice_settings_subtitle">语音朗读、连续对话与唤醒词</string>
     <string name="v1_voice_value_off">关闭</string>
@@ -163,7 +159,6 @@
     <string name="v1_adb_port_label">端口</string>
     <string name="v1_adb_connect_to_port">连接到端口</string>
     <string name="v1_adb_error_label">最近错误</string>
-    <string name="v1_adb_discovery_failed">设备发现失败</string>
     <string name="v1_adb_cancel">取消</string>
 
     <string name="v1_diag_page_title">诊断报告</string>
@@ -219,7 +214,6 @@
     <string name="v1_diag_section_crash">最近崩溃</string>
     <string name="v1_diag_no_crash">没有崩溃记录。</string>
     <string name="v1_diag_log_tail_title">运行时日志尾部</string>
-    <string name="v1_diag_log_empty">暂无运行时日志。</string>
     <string name="v1_diag_copy">复制报告</string>
     <string name="v1_diag_share">分享报告</string>
     <string name="v1_diag_copied">已复制诊断报告。</string>
@@ -243,7 +237,6 @@
     <string name="v1_github_verification_failed">无法打开验证页面，请在浏览器中手动打开。</string>
     <string name="v1_github_verification_url">验证地址：%1$s</string>
     <string name="v1_github_request_failed">GitHub 授权失败。</string>
-    <string name="v1_github_refresh">刷新 GitHub 状态</string>
 
     <string name="v1_model_vis_page_title">模型可见性</string>
     <string name="v1_model_vis_intro">选择在模型选择器中显示的模型。隐藏的模型仍会保留给已有会话。</string>
@@ -266,7 +259,6 @@
 
     <string name="v1_common_untitled_chat">无标题聊天</string>
     <string name="v1_common_close">关闭</string>
-    <string name="v1_common_cancel">取消</string>
     <string name="v1_common_back">返回</string>
     <string name="v1_time_just_now">刚刚</string>
     <string name="v1_time_minutes_ago">%1$d 分钟前</string>
@@ -284,7 +276,6 @@
     <string name="v1_archive_more_actions">更多操作</string>
     <string name="v1_archive_archived_ago">归档于 %1$s</string>
     <string name="v1_archive_selected_count">已选 %1$d 项</string>
-    <string name="v1_archive_clear_selection">取消选择</string>
     <string name="v1_archive_delete_title_one">永久删除“%1$s”？</string>
     <string name="v1_archive_delete_title_many">永久删除 %1$d 个聊天？</string>
     <string name="v1_archive_delete_title_all">永久删除所有已归档聊天？</string>
@@ -297,7 +288,6 @@
     <string name="v1_archive_reason_unsupported">所属运行时不支持此操作。</string>
     <string name="v1_archive_reason_generic">运行时返回了错误。</string>
     <string name="v1_archive_search_no_results">没有匹配搜索条件的已归档聊天。</string>
-    <string name="v1_message_search_title">搜索消息</string>
     <string name="v1_message_search_hint">搜索所有聊天</string>
     <string name="v1_message_search_include_archived">包含已归档</string>
     <string name="v1_message_search_progress">已搜索 %1$d / %2$d 个聊天</string>
@@ -321,11 +311,9 @@
     <string name="v1_inbox_mark_read">标记为已读</string>
     <string name="v1_inbox_mark_all_read">全部标记为已读</string>
     <string name="v1_inbox_open_to_reply">打开聊天以回复</string>
-    <string name="v1_inbox_sending">正在发送…</string>
     <string name="v1_inbox_failed_approval">无法发送回答，请在聊天中重试。</string>
     <string name="v1_inbox_failed_stop">无法停止运行。</string>
     <string name="v1_inbox_failed_reply">无法发送回复。</string>
-    <string name="v1_inbox_approval_title">需要批准</string>
     <string name="v1_inbox_allow_once">允许一次</string>
     <string name="v1_inbox_always_allow">始终允许</string>
     <string name="v1_inbox_reject">拒绝</string>
@@ -333,5 +321,4 @@
     <string name="v1_inbox_stop">停止</string>
     <string name="v1_inbox_dismiss_error">关闭</string>
     <string name="v1_inbox_send">发送</string>
-    <string name="v1_inbox_open_chat">打开聊天</string>
 </resources>

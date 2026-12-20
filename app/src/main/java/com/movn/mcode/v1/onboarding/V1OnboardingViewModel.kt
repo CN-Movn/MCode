@@ -543,7 +543,6 @@ class V1OnboardingViewModel(
                 installInterrupted = false,
             )
         }
-        runCatching { app.settings.onboardingCompleted = true }
     }
 
     private fun isAnyInstallRunning(): Boolean {

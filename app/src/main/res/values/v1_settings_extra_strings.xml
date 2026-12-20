@@ -4,10 +4,6 @@
     <string name="v1_settings_section_devices">Devices &amp; integrations</string>
     <string name="v1_syntax_theme_title">Syntax theme</string>
     <string name="v1_syntax_theme_subtitle">Stored syntax color scheme preference shared with agents and tools</string>
-    <string name="v1_syntax_theme_one_dark">One Dark</string>
-    <string name="v1_syntax_theme_monokai">Monokai</string>
-    <string name="v1_syntax_theme_github_dark">GitHub Dark</string>
-    <string name="v1_syntax_theme_solarized_dark">Solarized Dark</string>
     <string name="v1_voice_settings_row">Voice &amp; wake word</string>
     <string name="v1_voice_settings_subtitle">Speech output, continuous conversation and wake word</string>
     <string name="v1_voice_value_off">Off</string>
@@ -166,7 +162,6 @@
     <string name="v1_adb_port_label">Port</string>
     <string name="v1_adb_connect_to_port">Connect to port</string>
     <string name="v1_adb_error_label">Last error</string>
-    <string name="v1_adb_discovery_failed">Discovery failed</string>
     <string name="v1_adb_cancel">Cancel</string>
 
     <!-- Diagnostics page -->
@@ -223,7 +218,6 @@
     <string name="v1_diag_section_crash">Last crash</string>
     <string name="v1_diag_no_crash">No crash recorded.</string>
     <string name="v1_diag_log_tail_title">Runtime log tail</string>
-    <string name="v1_diag_log_empty">No runtime log output.</string>
     <string name="v1_diag_copy">Copy report</string>
     <string name="v1_diag_share">Share report</string>
     <string name="v1_diag_copied">Diagnostics report copied.</string>
@@ -248,7 +242,6 @@
     <string name="v1_github_verification_failed">Could not open the verification page. Open it manually in a browser.</string>
     <string name="v1_github_verification_url">Verification URL: %1$s</string>
     <string name="v1_github_request_failed">GitHub authorization failed.</string>
-    <string name="v1_github_refresh">Refresh GitHub status</string>
 
     <!-- Model visibility page -->
     <string name="v1_model_vis_page_title">Model visibility</string>
@@ -274,7 +267,6 @@
     <!-- Archive / search / inbox screens -->
     <string name="v1_common_untitled_chat">Untitled chat</string>
     <string name="v1_common_close">Close</string>
-    <string name="v1_common_cancel">Cancel</string>
     <string name="v1_common_back">Back</string>
     <string name="v1_time_just_now">just now</string>
     <string name="v1_time_minutes_ago">%1$d min ago</string>
@@ -292,7 +284,6 @@
     <string name="v1_archive_more_actions">More actions</string>
     <string name="v1_archive_archived_ago">Archived %1$s</string>
     <string name="v1_archive_selected_count">%1$d selected</string>
-    <string name="v1_archive_clear_selection">Clear selection</string>
     <string name="v1_archive_delete_title_one">Delete \"%1$s\" forever?</string>
     <string name="v1_archive_delete_title_many">Delete %1$d chats forever?</string>
     <string name="v1_archive_delete_title_all">Delete all archived chats forever?</string>
@@ -305,7 +296,6 @@
     <string name="v1_archive_reason_unsupported">The owning runtime does not support this operation.</string>
     <string name="v1_archive_reason_generic">The runtime reported an error.</string>
     <string name="v1_archive_search_no_results">No archived chats match the search.</string>
-    <string name="v1_message_search_title">Search messages</string>
     <string name="v1_message_search_hint">Search all chats</string>
     <string name="v1_message_search_include_archived">Include archived</string>
     <string name="v1_message_search_progress">Searched %1$d / %2$d chats</string>
@@ -329,11 +319,9 @@
     <string name="v1_inbox_mark_read">Mark read</string>
     <string name="v1_inbox_mark_all_read">Mark all read</string>
     <string name="v1_inbox_open_to_reply">Open chat to reply</string>
-    <string name="v1_inbox_sending">Sending…</string>
     <string name="v1_inbox_failed_approval">Could not send your answer. Retry in the chat.</string>
     <string name="v1_inbox_failed_stop">Could not stop the run.</string>
     <string name="v1_inbox_failed_reply">Could not send the reply.</string>
-    <string name="v1_inbox_approval_title">Permission required</string>
     <string name="v1_inbox_allow_once">Allow once</string>
     <string name="v1_inbox_always_allow">Always allow</string>
     <string name="v1_inbox_reject">Reject</string>
@@ -341,5 +329,4 @@
     <string name="v1_inbox_stop">Stop</string>
     <string name="v1_inbox_dismiss_error">Dismiss</string>
     <string name="v1_inbox_send">Send</string>
-    <string name="v1_inbox_open_chat">Open chat</string>
 </resources>

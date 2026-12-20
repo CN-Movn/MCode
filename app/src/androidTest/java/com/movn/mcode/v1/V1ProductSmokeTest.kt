@@ -7,9 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.movn.mcode.feature.shell.R as ShellR
 import com.yugahashimoto.andcode.MainActivity
-import com.yugahashimoto.andcode.R as AppR
+import com.yugahashimoto.andcode.R
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,9 +34,9 @@ class V1ProductSmokeTest {
 
     @Test
     fun mainActivityStartsInNewOnboardingOrShellWithThreeTabsAndEightMoreCards() {
-        val onboardingTitle = string(AppR.string.v1_onboarding_title)
-        val welcomeTitle = string(AppR.string.v1_onboarding_welcome_title)
-        val homeSubtitle = string(ShellR.string.v1_home_subtitle)
+        val onboardingTitle = string(R.string.v1_onboarding_title)
+        val welcomeTitle = string(R.string.v1_onboarding_welcome_title)
+        val homeSubtitle = string(R.string.v1_home_subtitle)
         composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithText(homeSubtitle).fetchSemanticsNodes().isNotEmpty()
@@ -52,39 +51,39 @@ class V1ProductSmokeTest {
             // A fresh install must enter the new onboarding flow, never the legacy UI or bare Home.
             composeRule.onNodeWithText(onboardingTitle).assertIsDisplayed()
             composeRule.onNodeWithText(welcomeTitle).assertIsDisplayed()
-            composeRule.onNodeWithText(string(AppR.string.v1_onboarding_welcome_start)).assertIsDisplayed()
+            composeRule.onNodeWithText(string(R.string.v1_onboarding_welcome_start)).assertIsDisplayed()
             return
         }
         dismissInterruptedRunDialogIfPresent()
         composeRule.onNodeWithText(homeSubtitle).assertIsDisplayed()
 
         // All three bottom navigation tabs exist.
-        composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_home)).assertExists()
-        composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_bots)).assertExists()
-        composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_more)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).assertExists()
 
         // Bots tab is real: empty state has a create action rather than a preview notice.
-        composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_bots)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(string(ShellR.string.v1_bots_title)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(string(R.string.v1_bots_title)).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(string(ShellR.string.v1_bots_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertIsDisplayed()
 
         // More tab exposes all 8 destinations, none marked as coming later.
-        composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_more)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(string(ShellR.string.v1_card_projects)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(string(R.string.v1_card_projects)).fetchSemanticsNodes().isNotEmpty()
         }
         val cards =
             listOf(
-                ShellR.string.v1_card_projects,
-                ShellR.string.v1_card_files,
-                ShellR.string.v1_card_subscriptions,
-                ShellR.string.v1_card_agents,
-                ShellR.string.v1_card_terminal,
-                ShellR.string.v1_card_git,
-                ShellR.string.v1_card_schedules,
-                ShellR.string.v1_card_mcp,
+                R.string.v1_card_projects,
+                R.string.v1_card_files,
+                R.string.v1_card_subscriptions,
+                R.string.v1_card_agents,
+                R.string.v1_card_terminal,
+                R.string.v1_card_git,
+                R.string.v1_card_schedules,
+                R.string.v1_card_mcp,
             )
         cards.forEach { id ->
             composeRule.onNodeWithText(string(id)).assertExists()

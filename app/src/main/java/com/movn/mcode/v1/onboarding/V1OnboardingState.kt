@@ -26,24 +26,7 @@ enum class V1OnboardingStep(
     companion object {
         val total: Int get() = entries.size
 
-        /**
-         * Persisted keys from earlier builds whose standalone steps were folded into the current
-         * six-step flow. Old progress migrates to the nearest meaningful surviving step instead of
-         * being dropped or crashing on a missing enum entry.
-         */
-        private val legacyKeys: Map<String, V1OnboardingStep> =
-            mapOf(
-                "environment" to PERMISSIONS,
-                "runtime" to AGENTS,
-            )
-
-        fun fromKey(key: String?): V1OnboardingStep =
-            entries.firstOrNull { it.key == key }
-                ?: legacyKeys[key]
-                ?: WELCOME
-
-        /** Canonical persisted key after migrating legacy step keys. */
-        fun canonicalKey(key: String?): String = fromKey(key).key
+        fun fromKey(key: String?): V1OnboardingStep = entries.firstOrNull { it.key == key } ?: WELCOME
     }
 }
 

@@ -51,14 +51,6 @@ internal fun summarizeTokenUsage(
     )
 }
 
-/** `950`, `12.3k`, `4.1M`: compact enough for a menu row. */
-internal fun formatUsageTokens(count: Long): String =
-    when {
-        count < 1_000 -> count.toString()
-        count < 1_000_000 -> String.format(Locale.US, "%.1fk", count / 1_000.0)
-        else -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
-    }
-
 /** Cents for anything a cent or more, four decimals below that so a cheap turn isn't shown as $0.00. */
 internal fun formatUsd(amount: Double): String =
     if (amount >= 0.01 || amount == 0.0) {

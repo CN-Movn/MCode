@@ -54,8 +54,6 @@ import com.yugahashimoto.andcode.feature.schedule.ScheduleBridge
 import com.yugahashimoto.andcode.feature.schedule.ScheduleManager
 import com.yugahashimoto.andcode.feature.settings.AgentSettingsBridge
 import com.yugahashimoto.andcode.feature.settings.AppAgentSettingsStore
-import com.yugahashimoto.andcode.feature.support.GitHubStarCoordinator
-import com.yugahashimoto.andcode.feature.support.GitHubStarService
 import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoOverlayController
 import com.yugahashimoto.andcode.feature.todooverlay.canDrawOverlays
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelStore
@@ -251,9 +249,6 @@ class AndCodeApplication : Application() {
     lateinit var runtimeMessages: LocalRuntimeMessages
         private set
 
-    lateinit var githubStarCoordinator: GitHubStarCoordinator
-        private set
-
     lateinit var pullRequestStatusRepository: PullRequestStatusRepository
         private set
     internal lateinit var httpClient: OkHttpClient
@@ -322,12 +317,6 @@ class AndCodeApplication : Application() {
         // Application-scoped so that navigating away from voice settings does not abandon a model
         // download half-written.
         voskModels = VoskModelStore(this, applicationScope, httpClient)
-        githubStarCoordinator =
-            GitHubStarCoordinator(
-                settings = settings,
-                service = GitHubStarService(client = httpClient, tokenProvider = { settings.githubToken }),
-                scope = applicationScope,
-            )
         pullRequestStatusRepository =
             PullRequestStatusRepository(
                 api = GitHubApiClient(token = { settings.githubToken }, client = httpClient),
@@ -674,7 +663,6 @@ class AndCodeApplication : Application() {
                     AnalyticsReporter.recordRuntimeSessionCompleted()
                     val botId = runCatching { bots.botIdForConversation(sessionId, runtimeId) }.getOrNull()
                     notifications.notifySessionComplete(sessionId, title, runtimeId, botId = botId)
-                    githubStarCoordinator.onSessionCompleted()
                 },
                 onSessionError = { sessionId, message, errorType, runtimeId ->
                     AnalyticsReporter.recordRuntimeSessionError()
@@ -732,7 +720,6 @@ class AndCodeApplication : Application() {
             activeSessionIds = activityRepository.state.map { it.activeSessionIds },
             scope = applicationScope,
         )
-        githubStarCoordinator.refresh()
         scheduleManager = ScheduleManager(this, scheduleRepository)
         // Re-arm alarms for schedules that were saved in a previous process lifetime.
         scheduleManager.rescheduleAll()
@@ -802,26 +789,7 @@ class AndCodeApplication : Application() {
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
-        observeForegroundForRuntimeRestart()
         scheduleDeferredInitialization()
-    }
-
-    /**
-     * Keeps onboarding in step with the installed runtime on every actual entry into the foreground
-     * - the app's own cold start included. A reinstalled APK landing on a device with the runtime
-     * already set up must not be sent back through onboarding.
-     *
-     * There is no resident server to bring back any more: the on-device OpenCode process is spawned
-     * on demand by [LocalOpenCodeAcpRuntime], so nothing is restarted here.
-     */
-    private fun observeForegroundForRuntimeRestart() {
-        applicationScope.launch {
-            appForeground.foreground.collect { inForeground ->
-                if (!inForeground) return@collect
-                val installedMetadata = localRuntimeInstaller::installedMetadata
-                RuntimeAutoStartInitializer.syncOnboardingCompleted(this@AndCodeApplication, installedMetadata)
-            }
-        }
     }
 
     /**

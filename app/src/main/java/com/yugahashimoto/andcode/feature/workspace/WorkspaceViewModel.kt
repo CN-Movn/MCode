@@ -2,8 +2,6 @@ package com.yugahashimoto.andcode.feature.workspace
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yugahashimoto.andcode.core.api.OpenCodeHealth
-import com.yugahashimoto.andcode.core.api.ProtocolDetectingOpenCodeApi
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
@@ -16,7 +14,6 @@ import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeManager
-import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,10 +87,8 @@ class WorkspaceViewModel(
     private val registry: RuntimeRegistry,
     private val catalog: RuntimeCatalogRepository,
     private val localRuntimeManager: LocalRuntimeManager,
-    private val localRuntimeController: LocalRuntimeServiceController,
     private val settings: SecureSettingsRepository,
     private val workspaceHostDir: File,
-    private val incompleteConnectionMessage: String = "Connection information is incomplete",
     private val deviceStorage: () -> DeviceStorage.Mounts = DeviceStorage::mounts,
     private val folderBrowser: RuntimeFolderBrowser =
         RuntimeFolderBrowser(
@@ -364,35 +359,9 @@ class WorkspaceViewModel(
         )
     }
 
-    /**
-     * Saves a PC connection. [activate] makes it the running target, which is what the connection
-     * screen wants: the user pressed "connect", so the app has to move to that machine even when a
-     * local runtime is already set up and selected.
-     */
-    fun saveConnection(
-        form: ConnectionFormState,
-        activate: Boolean = true,
-    ) {
-        if (!form.canSave) return
-        registry.upsertRemote(form.toProfile(), select = activate)
-    }
-
     fun deleteConnection(id: String) {
         registry.deleteRemote(id)
     }
-
-    suspend fun testConnection(form: ConnectionFormState): Result<OpenCodeHealth> {
-        if (!form.canSave) {
-            return Result.failure(IllegalArgumentException(incompleteConnectionMessage))
-        }
-        return runCatching { ProtocolDetectingOpenCodeApi(form.toProfile()).health() }
-    }
-
-    /** [agents] is the setup guide's selection; every other caller means OpenCode alone. */
-    fun setupLocalRuntime(
-        agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
-        installFullDevelopmentTools: Boolean = false,
-    ) = localRuntimeController.installAndStart(agents, installFullDevelopmentTools)
 
     fun restartLocalRuntime() {
         viewModelScope.launch { localRuntimeManager.restart() }

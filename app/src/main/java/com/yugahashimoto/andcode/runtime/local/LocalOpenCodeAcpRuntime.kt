@@ -1296,8 +1296,7 @@ class LocalOpenCodeAcpRuntime(
             val connectedFromAuth = readConnectedProviderIds(rootfs)
             val hasOpenCodeGoKey =
                 OPENCODE_GO_PROVIDER_ID in connectedFromAuth ||
-                    providerCredentials?.hasCredential(OPENCODE_GO_PROVIDER_ID) == true ||
-                    providerCredentials?.hasCredential(LEGACY_OPENCODE_PROVIDER_ID) == true
+                    providerCredentials?.hasCredential(OPENCODE_GO_PROVIDER_ID) == true
             val customDefs = customProviders?.definitions().orEmpty()
             val v2 = isOpenCodeV2()
             val httpCatalog = if (v2) httpProviderCatalog() else null
@@ -1329,11 +1328,6 @@ class LocalOpenCodeAcpRuntime(
                     bucket.putIfAbsent(modelId, OpenCodeModel(id = modelId, providerId = def.id, name = modelId))
                 }
             }
-            // Only OpenCode Go subscription models are offered. The legacy pay-as-you-go
-            // `opencode` provider shares the same credentials but is billed from balance, so it is
-            // hidden entirely; its Go-eligible models live under `opencode-go`.
-            mergedProviders.remove(LEGACY_OPENCODE_PROVIDER_ID)
-            providerNames.remove(LEGACY_OPENCODE_PROVIDER_ID)
             // Keep the OpenCode Go row visible even before a key exists so it can be connected
             // from provider settings; the official CLI supplies its model list once the key is set.
             mergedProviders.getOrPut(OPENCODE_GO_PROVIDER_ID) { linkedMapOf() }
@@ -1351,7 +1345,6 @@ class LocalOpenCodeAcpRuntime(
                 buildSet {
                     addAll(connectedFromAuth)
                     httpCatalog?.let { addAll(it.connected) }
-                    remove(LEGACY_OPENCODE_PROVIDER_ID)
                     if (hasOpenCodeGoKey) add(OPENCODE_GO_PROVIDER_ID)
                     customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
                 }.toList()
@@ -1367,12 +1360,8 @@ class LocalOpenCodeAcpRuntime(
                         mapOf(providerId to modelId)
                     }
                     ?: httpCatalog?.default.orEmpty()
-            val defaults =
-                rawDefaults.mapKeys { (providerId, _) ->
-                    if (providerId == LEGACY_OPENCODE_PROVIDER_ID) OPENCODE_GO_PROVIDER_ID else providerId
-                }
 
-            ProviderCatalog(all = allProviders, default = defaults, connected = connected)
+            ProviderCatalog(all = allProviders, default = rawDefaults, connected = connected)
         }
 
     /** Whether the installed OpenCode is 2.x, whose HTTP API, CLI and credential store differ from 1.x. */
@@ -1467,29 +1456,23 @@ class LocalOpenCodeAcpRuntime(
     ): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
-            val canonicalId =
-                if (providerId == LEGACY_OPENCODE_PROVIDER_ID) OPENCODE_GO_PROVIDER_ID else providerId
-            val isOpenCodeGo = canonicalId == OPENCODE_GO_PROVIDER_ID
-            val custom = customProviders?.isCustom(canonicalId) == true
+            val isOpenCodeGo = providerId == OPENCODE_GO_PROVIDER_ID
+            val custom = customProviders?.isCustom(providerId) == true
             // 2.x keeps credentials in its database and reads auth.json only once, when it first
             // migrates, so a key written there later never reaches it. A provider defined in
             // opencode.json has no integration there (the call answers 404); its key goes into
             // the provider's own options in opencode.json instead.
-            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.setProviderApiKey(canonicalId, apiKey) }) {
+            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
                 return@withContext false
             }
-            providerCredentials?.setCredential(canonicalId, apiKey)
+            providerCredentials?.setCredential(providerId, apiKey)
             if (providerCredentials != null) {
                 providerCredentials.syncToRuntime(rootfs)
             }
             if (isOpenCodeGo) {
-                // One OpenCode personal API key serves OpenCode Go; drop the legacy pay-as-you-go
-                // entry so no request can ever be billed from balance through it.
-                providerCredentials?.clearCredential(LEGACY_OPENCODE_PROVIDER_ID)
-                removeAuthEntry(rootfs, LEGACY_OPENCODE_PROVIDER_ID)
                 writeAuthEntry(rootfs, OPENCODE_GO_PROVIDER_ID, apiKey)
             } else if (providerCredentials == null) {
-                writeAuthEntry(rootfs, canonicalId, apiKey)
+                writeAuthEntry(rootfs, providerId, apiKey)
             }
             if (custom) customProviders?.syncToRuntime(rootfs)
             forgetHttpCatalog()
@@ -1500,14 +1483,8 @@ class LocalOpenCodeAcpRuntime(
     suspend fun removeProviderAuth(providerId: String): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
-            val isOpenCodeGo =
-                providerId == OPENCODE_GO_PROVIDER_ID || providerId == LEGACY_OPENCODE_PROVIDER_ID
-            val ids =
-                if (isOpenCodeGo) {
-                    listOf(OPENCODE_GO_PROVIDER_ID, LEGACY_OPENCODE_PROVIDER_ID)
-                } else {
-                    listOf(providerId)
-                }
+            val isOpenCodeGo = providerId == OPENCODE_GO_PROVIDER_ID
+            val ids = listOf(providerId)
             val custom = customProviders?.isCustom(providerId) == true
             if (isOpenCodeV2() && !custom) {
                 val removed =
@@ -1753,9 +1730,7 @@ class LocalOpenCodeAcpRuntime(
         val authFile = File(rootfs, OPENCODE_AUTH_PATH)
         if (!authFile.isFile) return emptySet()
         val obj = runCatching { json.parseToJsonElement(authFile.readText()).jsonObject }.getOrNull() ?: return emptySet()
-        return obj.keys.map { id ->
-            if (id == LEGACY_OPENCODE_PROVIDER_ID) OPENCODE_GO_PROVIDER_ID else id
-        }.toSet()
+        return obj.keys.toSet()
     }
 
     private fun writeAuthEntry(
