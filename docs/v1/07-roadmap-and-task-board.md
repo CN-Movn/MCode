@@ -189,3 +189,14 @@
 - [x] T-1025 Bot 默认完全访问与 9+1 头像：Bot 对话/群聊/Bot 计划默认自动允许权限（显式计划覆写保留）、Bot 编辑页展示完全访问；9 个 icon+color 预设 + 随机按钮 5 列 2 行；`BotAvatarPresetsTest` 与隔离 AVD `06`–`08` 通过。
 - [x] T-1026 Orca Runtime 终止清理与独立审计：清理提交 `ee80d2e` 合并 `321760b`，ADR-0006/README/05/06/07/08/09/11/12/13 更新，历史保留 Git `6fbab60`；独立二次审计 PASS WITH NOTES 两处 P3 在 `f51a848` 修复；边界 19 PASS、最终 APK `37,411,828` 字节、同条件启动/内存实测与 `emulator-5554` 保留数据 `install -r` 验证完成。
 - [ ] T-1027 外部凭据与平台矩阵继续项（延续 T-1022）：真实凭据三 Agent 登录/工具/交付 E2E、跨 Runtime 真实发送、真实多 Bot 群聊后台回合、ARM64 与多 Android 版本矩阵、Linux CI 归因、旧非核心设置能力逐项设备签核。
+
+## 9. M1 迭代 5 · v5 用户反馈 7 项整改（2026-12-20，详见 15 与 `v1-evidence-20261220-v5`）
+
+- [x] T-1028 默认对话不再静默写入 `/workspace`：首页存储权限提示、新建对话/Bot 权限门控与授权后自动继续、`normalizeGuestCwd(requireDeviceStorage=true)` 拒绝静默回退、本地会话路径净化；隔离 AVD 授权流程、Download 会话与真实设备 `install -r` 验证通过。
+- [x] T-1029 Download 筛选下新建对话可见：新会话目录实际为 `/sdcard/Download`，侧边栏 Download 筛选命中 `Download · OpenCode`；证据 `03`/`04`。
+- [x] T-1030 群聊 `@` 成员插入后光标置尾：`MProgressiveComposer` 新增 `TextFieldValue` 受控重载，插入后设置 `TextRange(inserted.length)`；证据 `08`/`09` 文本 `@代码审查 A`。
+- [x] T-1031 群聊滚动与成员 @ 后跟进：`LazyColumn` 智能底部跟随 + `BotGroupPromptComposer` 精确成员名单；隔离 AVD `06`/`07` 滚动实测、提示词/编排单测通过；真实凭据模型回合列继续项。
+- [x] T-1032 侧边栏隐藏 Bot 与群聊会话：`BotGroupRepository.ownedSessionIds`（当前成员映射 + 历史消息 sessionId）+ `BotRepository.conversations` 排除 recentSessions/搜索/Inbox；用户数据副本与真实设备侧边栏证据 `05`、`real-device-v5-sidebar`。
+- [x] T-1033 交付卡片文件类型图标：移植 `master` `fea57f8` `FileTypeIcon.kt` 并接入时间线交付/更改行、交付记录库、文件附件与文件列表/搜索；`FileTypeIconTest` 3/3、证据 `10`–`12`。
+- [x] T-1034 FlClash 参考克制动效与性能：弹簧按压 `mPressScale`（`graphicsLayer`）、按钮/卡片/底部导航/侧边栏/Bots 行/More/Composer 过渡、Shell Tab `AnimatedContent` 轻滑淡入、抽屉弹簧、群聊弹层与回到底部动画；同条件冷启动/PSS 实测与测试通过。
+- [ ] T-1035 外部凭据与平台矩阵继续项（延续 T-1027）：真实模型群聊「成员 @ 后自动跟进」端到端回合、真实三 Agent 凭据 E2E、真实跨 Runtime 发送、ARM64 与多 Android 版本矩阵、Linux CI 归因、真实设备用户授予共享存储权限后的 UI 回归。

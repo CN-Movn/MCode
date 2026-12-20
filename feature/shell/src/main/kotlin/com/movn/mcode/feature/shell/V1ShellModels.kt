@@ -62,6 +62,8 @@ data class V1HomeState(
     val agentAvailable: Boolean = true,
     /** Non-null when the active runtime/agent needs the user's attention (not installed, auth, etc.). */
     val runtimeNotice: String? = null,
+    /** True when the local runtime needs the shared-storage grant before Download can be mounted. */
+    val workspaceAccessRequired: Boolean = false,
     val projectOptions: List<V1ProjectOption> = emptyList(),
     val selectedProjectPath: String? = null,
     val agentOptions: List<V1AgentOption> = emptyList(),
@@ -198,6 +200,8 @@ data class V1ShellActions(
     /** Existing "Create Bot" item in the same "+" menu. Null hides that menu item. */
     val onCreateBot: (() -> Unit)? = null,
     val onOpenVoiceInput: (() -> Unit)? = null,
+    /** Opens the system grant for the local shared-storage mount (Download workspace). */
+    val onRequestWorkspaceAccess: (() -> Unit)? = null,
     val onSelectAgent: (V1AgentOption) -> Unit = {},
     val onSelectModel: (V1ModelOption) -> Unit = {},
     val onOpenAgents: () -> Unit = {},

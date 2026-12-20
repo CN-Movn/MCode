@@ -34,6 +34,7 @@ object BotGroupPromptComposer {
     const val MAX_TRANSCRIPT_LINE_CHARS = 420
     const val MAX_TRIGGER_TEXT_CHARS = 2_400
     private const val MAX_CONTEXT_MESSAGES = 48
+    private const val MAX_MEMBER_NAME_CHARS = 80
     private const val ELLIPSIS = "…[truncated]"
 
     fun buildGroupContext(
@@ -118,11 +119,13 @@ object BotGroupPromptComposer {
                 memberNames = memberNames,
                 excludeMessageId = excludeMessageId,
             )
+        val rosterLine = memberRosterLine(bot.id, memberNames)
         val task = buildString {
             if (isFollowUp) {
                 val trigger = triggerBotName?.takeIf { it.isNotBlank() } ?: "另一位成员"
                 append("You are ").append(bot.name).append(" in the MCode Bot group chat \"")
                 append(groupName).append("\".\n")
+                if (rosterLine.isNotEmpty()) append(rosterLine)
                 append(trigger).append(" mentioned you in their group reply (round ").append(round).append("). ")
                 append("Continue the collaboration as yourself using your own role, tools and long-term memory. ")
                 append("If another member needs to follow up, mention them by exact name as @Name — mention only when needed. ")
@@ -138,6 +141,7 @@ object BotGroupPromptComposer {
             } else {
                 append("You are ").append(bot.name).append(" in the MCode Bot group chat \"")
                 append(groupName).append("\".\n")
+                if (rosterLine.isNotEmpty()) append(rosterLine)
                 append("Respond to the user's message as yourself using your own role, tools and long-term memory. ")
                 append("If you need another member to follow up, mention them by exact name as @Name — mention only when needed. ")
                 append("The shared group transcript is context only; do not copy it into your private long-term memory.\n\n")
@@ -151,6 +155,31 @@ object BotGroupPromptComposer {
             task = task,
             additionalSessionNote = groupContext,
         )
+    }
+
+    /**
+     * Makes the exact group roster visible to each turn. Without this the model only knows the
+     * transcript, so on a first message it tends to invent a plausible-looking @name (for
+     * example @代码开发人) that the orchestrator cannot route to any real member.
+     */
+    private fun memberRosterLine(
+        selfBotId: String,
+        memberNames: Map<String, String>,
+    ): String {
+        val names =
+            memberNames.entries.mapNotNull { (botId, rawName) ->
+                val name = rawName.trim().take(MAX_MEMBER_NAME_CHARS).takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null
+                if (botId == selfBotId) "@$name (you)" else "@$name"
+            }.distinct()
+        if (names.isEmpty()) return ""
+        val example = names.firstOrNull { !it.endsWith(" (you)") }?.substringBefore(" (you)")
+        return buildString {
+            append("Group members (exact @names): ").append(names.joinToString("、")).append(".\n")
+            append("To mention a member, write @ followed by their exact name from this list")
+            if (example != null) append(" (for example ").append(example).append(")")
+            append("; never invent, translate or abbreviate a member name. Use a mention only when that member should follow up.\n")
+        }
     }
 
     private fun formatTranscriptLine(

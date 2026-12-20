@@ -304,3 +304,12 @@ data class BotSchedule(val id: String, val botId: String, val prompt: String, va
 - **群聊与聊天 UI**：群聊 Composer 复用 `MProgressiveComposer`；移除接收者/广播全部/chips/共享上下文说明；输入 `@` 自动弹出成员列表并插入提及；群聊 Bot 气泡与头像顶部同一基线，标题/元信息/正文统一进气泡；用户气泡紧凑化。
 - **尺寸体系**：默认 UI 字号 16→15，收紧 spacing/radii/sizes token、按钮/Composer/反馈/聊天时间线与气泡内边距；保留 48dp 触控目标；同条件实测冷启动与空闲 PSS 未回退（14 §11.4）。
 - **Orca Runtime**：已按 ADR-0006 正式终止并清理 `:runtime:api`/`:runtime:orca`、双 Runtime 模型/依赖/R1 文档与验收项；历史研究保留在 Git `6fbab60`；MCode 原生 Runtime 是唯一正式运行架构，Orca 仅作设计参考。
+
+## 12. v5 用户反馈整改补充（2026-12-20，详见 15）
+
+- **手机工作区权限与路径保护**：本地运行时选择默认 `/sdcard/Download` 或手机工作区但缺少 `MANAGE_EXTERNAL_STORAGE` 时，首页显示授权提示；新建 Home 对话/Bot 会话先弹出权限说明并暂存待执行动作，授权通过 `ON_RESUME` 检测并重启本地运行时后自动继续，避免静默创建在内部 `/workspace`。`normalizeGuestCwd(requireDeviceStorage=true)` 对未授权的设备存储路径抛出可操作错误而不是回退 `/workspace`；本地新会话工作区统一 `WorkspaceFolders.sanitizedDefaultWorkspacePath` 净化，Bot 群聊执行器同步净化。
+- **会话归属边界**：`BotRepository.conversations` 与 `BotGroupRepository.ownedSessionIds`（当前成员会话映射 + 历史群聊消息 `sessionId`）用于从 `recentSessions`、聊天消息搜索与 Inbox 中排除 Bot/群聊内部运行时会话；历史旧会话 ID 不会因成员映射前进而重新泄漏到侧边栏。
+- **Composer 受控选区**：`MProgressiveComposer` 保留 String 重载并新增 `TextFieldValue` 受控重载，群聊 Composer 在 `@` 成员插入后显式设置选区到插入文本末尾，修复光标停留在 `@` 后的问题，同时保留 IME 组合输入能力。
+- **群聊滚动与协作提示词**：群聊列表仅在首次进入、用户发送消息或接近底部时自动跟随，用户上滑阅读不被强制拉回；`BotGroupPromptComposer` 在所有回合向模型暴露精确群成员名单（`@成员名`，自身标 `(you)`）并禁止编造/翻译成员名，配合既有 `@` 精确路由与轮次上限实现成员跟进。
+- **交付文件类型图标**：移植 `master` `fea57f8` 的 `FileTypeIcon.kt`（`classifyFileType`/`fileTypeVisual`），按文档、PDF、表格、演示、Markdown、文本、代码、数据、配置、归档、图片、音视频、APK、电子书等显示不同图标与语义色；聊天时间线交付/更改卡片、文件附件卡片、交付记录库与文件列表/搜索统一接入。
+- **克制动效与性能**：`MCodeMotion` 新增加速度/阻尼 token，`Modifier.mPressScale` 仅通过 `graphicsLayer` 做合成层缩放；按钮、卡片、底部导航、侧边栏/项目筛选、Bots 行、More 卡片、Composer 控件使用弹簧按压/颜色过渡，Shell Tab 使用 `AnimatedContent` 轻滑入淡入，抽屉使用弹簧滑入，群聊成员弹层与聊天“回到底部”按钮使用展开/淡入动画。避免流式消息与长列表逐项动画、模糊和重阴影；按压状态仅对可点击控件收集；根级移除组合期 Launcher 注册改为按需启动系统设置 Intent + 生命周期检查。

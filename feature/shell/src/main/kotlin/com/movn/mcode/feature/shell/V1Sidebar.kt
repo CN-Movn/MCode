@@ -1,5 +1,6 @@
 package com.movn.mcode.feature.shell
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,6 +14,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +100,7 @@ import androidx.compose.ui.zIndex
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.designsystem.theme.mPressScale
 
 /** Callbacks exposed to each sidebar chat row's overflow menu. */
 private data class SidebarChatMenuActions(
@@ -564,28 +567,53 @@ private fun SidebarDestination(
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val containerColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    selected -> colors.accentSoft
+                    pressed -> colors.surfaceMuted
+                    else -> colors.surfaceRaised.copy(alpha = 0f)
+                },
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "sidebarDestinationContainer",
+        )
+    val contentColor by
+        animateColorAsState(
+            targetValue = if (selected) colors.accent else colors.textPrimary,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "sidebarDestinationContent",
+        )
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .mPressScale(interaction, pressedScale = 0.98f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (selected) colors.accentSoft else colors.surfaceRaised.copy(alpha = 0f))
-                .clickable(role = Role.Tab, onClick = onClick)
+                .background(containerColor)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) colors.accent else colors.textPrimary,
+            tint = contentColor,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             style = MCode.typography.subhead,
-            color = if (selected) colors.accent else colors.textPrimary,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -626,19 +654,44 @@ private fun ProjectFilterChip(
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val containerColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    selected -> colors.accentSoft
+                    pressed -> colors.surfaceMuted
+                    else -> colors.surfaceRaised
+                },
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "projectFilterContainer",
+        )
+    val contentColor by
+        animateColorAsState(
+            targetValue = if (selected) colors.accent else colors.textSecondary,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "projectFilterContent",
+        )
     Box(
         modifier =
             Modifier
                 .height(44.dp)
+                .mPressScale(interaction, pressedScale = 0.95f)
                 .clip(RoundedCornerShape(MCode.radii.full))
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = RoundedCornerShape(MCode.radii.full),
-            color = if (selected) colors.accentSoft else colors.surfaceRaised,
-            contentColor = if (selected) colors.accent else colors.textSecondary,
+            color = containerColor,
+            contentColor = contentColor,
             border = BorderStroke(1.dp, if (selected) colors.accent.copy(alpha = 0.35f) else colors.cardBorder),
         ) {
             Row(
@@ -1090,14 +1143,29 @@ private fun SidebarChatRow(
         if (selectionMode) menuExpanded = false
     }
     val shape = RoundedCornerShape(14.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val rowColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    isDragging -> colors.surfaceStrong
+                    isSelected -> colors.accentSoft
+                    pressed -> colors.surfaceMuted.copy(alpha = 0.7f)
+                    else -> colors.surfaceRaised.copy(alpha = 0f)
+                },
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "sidebarChatRowColor",
+        )
     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp)) {
         Surface(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .mPressScale(interaction, enabled = !isDragging, pressedScale = 0.985f)
                     .clip(shape)
                     .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = interaction,
                         indication = null,
                         onClick = onClick,
                         onLongClick =
@@ -1111,12 +1179,7 @@ private fun SidebarChatRow(
                             },
                     ),
             shape = shape,
-            color =
-                when {
-                    isDragging -> colors.surfaceStrong
-                    isSelected -> colors.accentSoft
-                    else -> colors.surfaceRaised.copy(alpha = 0f)
-                },
+            color = rowColor,
             contentColor = colors.textPrimary,
             shadowElevation = if (isDragging) 6.dp else 0.dp,
         ) {

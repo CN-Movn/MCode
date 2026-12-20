@@ -2,6 +2,7 @@ package com.movn.mcode.feature.shell
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -322,7 +323,11 @@ private fun MoreCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = tween(durationMillis = MCode.motion.fastMillis),
+        animationSpec =
+            spring(
+                dampingRatio = MCode.motion.pressDampingRatio,
+                stiffness = MCode.motion.pressStiffness,
+            ),
         label = "moreCardPressScale",
     )
     val containerColor by animateColorAsState(

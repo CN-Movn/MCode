@@ -61,4 +61,31 @@ class V1RecentSessionsTest {
         assertEquals("普通会话", rows[1].title)
         assertEquals("t100", rows[1].relativeTime)
     }
+
+    @Test
+    fun `bot conversations and group member sessions are excluded from home recent chats`() {
+        val botOwned =
+            buildV1BotOwnedSessionIds(
+                botConversationIds = listOf("bot-chat", "  ", "shared"),
+                groupMemberSessionIds = listOf("group-member-1", "shared"),
+            )
+        assertEquals(setOf("bot-chat", "group-member-1", "shared"), botOwned)
+        val rows =
+            buildV1RecentSessions(
+                allSessions =
+                    listOf(
+                        session("normal", title = "Normal", updated = 200L),
+                        session("bot-chat", title = "New session - 2026", updated = 300L),
+                        session("group-member-1", title = "Group member turn", updated = 400L),
+                    ),
+                activeSessionIds = emptySet(),
+                completedSessionIds = emptySet(),
+                pinnedSessionIds = emptySet(),
+                excludedSessionIds = botOwned,
+                supersededIds = emptySet(),
+                projectWorkspaces = emptyList(),
+                timeLabel = { "t$it" },
+            )
+        assertEquals(listOf("normal"), rows.map { it.id })
+    }
 }

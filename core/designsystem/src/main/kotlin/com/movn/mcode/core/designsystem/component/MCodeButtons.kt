@@ -1,5 +1,7 @@
 package com.movn.mcode.core.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.designsystem.theme.mPressScale
 
 /** Compact circular floating action with a full-size touch target. */
 @Composable
@@ -63,6 +66,7 @@ fun MFloatingIconButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = MCode.sizes.touchTarget, minHeight = MCode.sizes.touchTarget)
+            .mPressScale(interaction, enabled = enabled, pressedScale = 0.93f)
             .semantics { this.contentDescription = contentDescription; role = Role.Button }
             .alpha(if (enabled) 1f else 0.38f)
             .clip(CircleShape)
@@ -107,9 +111,16 @@ fun MPrimaryButton(
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val containerColor by
+        animateColorAsState(
+            targetValue = if (pressed && enabled && !loading) colors.accentPressed else colors.accent,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "primaryButtonContainer",
+        )
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = MCode.sizes.touchTarget)
+            .mPressScale(interaction, enabled = enabled && !loading, pressedScale = 0.97f)
             .alpha(if (enabled || loading) 1f else 0.38f)
             .clip(RoundedCornerShape(MCode.radii.full))
             .clickable(
@@ -120,7 +131,7 @@ fun MPrimaryButton(
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(MCode.radii.full),
-        color = if (pressed && enabled && !loading) colors.accentPressed else colors.accent,
+        color = containerColor,
         contentColor = colors.onAccent,
     ) {
         Row(
@@ -163,11 +174,28 @@ fun MPillButton(
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
-    val background = if (selected) colors.accentSoft else colors.surfaceStrong
-    val foreground = if (selected) colors.accent else colors.textPrimary
+    val pressed by interaction.collectIsPressedAsState()
+    val background by
+        animateColorAsState(
+            targetValue =
+                when {
+                    selected -> colors.accentSoft
+                    pressed -> colors.surfaceMuted
+                    else -> colors.surfaceStrong
+                },
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "pillButtonBackground",
+        )
+    val foreground by
+        animateColorAsState(
+            targetValue = if (selected) colors.accent else colors.textPrimary,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "pillButtonForeground",
+        )
     Surface(
         modifier = modifier
             .height(MCode.sizes.chipHeight)
+            .mPressScale(interaction, enabled = enabled, pressedScale = 0.95f)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(MCode.radii.full))
             .semantics {
@@ -228,10 +256,27 @@ fun MCard(
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
+    val pressed =
+        if (onClick != null) {
+            interaction.collectIsPressedAsState().value
+        } else {
+            false
+        }
+    val animatedContainer by
+        animateColorAsState(
+            targetValue =
+                when {
+                    pressed && onClick != null && containerColor == null -> colors.surfaceMuted
+                    else -> containerColor ?: colors.surfaceRaised
+                },
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "cardContainer",
+        )
     val clickModifier =
         when {
             onClick != null && onLongClick != null ->
                 Modifier
+                    .mPressScale(interaction, pressedScale = 0.985f)
                     .clip(shape)
                     .combinedClickable(
                         interactionSource = interaction,
@@ -243,6 +288,7 @@ fun MCard(
                     )
             onClick != null ->
                 Modifier
+                    .mPressScale(interaction, pressedScale = 0.985f)
                     .clip(shape)
                     .clickable(
                         interactionSource = interaction,
@@ -255,7 +301,7 @@ fun MCard(
     Surface(
         modifier = modifier.then(clickModifier),
         shape = shape,
-        color = containerColor ?: colors.surfaceRaised,
+        color = animatedContainer,
         contentColor = colors.textPrimary,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 0.dp,

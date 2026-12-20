@@ -67,6 +67,7 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MListRow
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.fileTypeVisual
 import com.yugahashimoto.andcode.core.api.OpenCodeFileNode
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceExplorerUiState
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceExplorerViewModel
@@ -410,6 +411,7 @@ private fun ExplorerNodeCard(
 ) {
     val colors = MCode.colors
     val isDirectory = node.type == "directory"
+    val visual = remember(node.name) { fileTypeVisual(node.name) }
     MCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -420,8 +422,8 @@ private fun ExplorerNodeCard(
             subtitle = if (node.ignored) "已忽略" else null,
             leading = {
                 MIconTile(
-                    icon = if (isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
-                    tint = if (isDirectory) colors.categoryFiles else colors.textSecondary,
+                    icon = if (isDirectory) Icons.Rounded.Folder else visual.icon,
+                    tint = if (isDirectory) colors.categoryFiles else visual.color,
                     size = 36.dp,
                     iconSize = 20.dp,
                 )
@@ -542,6 +544,7 @@ private fun SearchFileRow(
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
+    val visual = remember(path) { fileTypeVisual(path.substringAfterLast('/')) }
     MCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -553,8 +556,8 @@ private fun SearchFileRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             MIconTile(
-                icon = Icons.Rounded.Description,
-                tint = colors.categoryFiles,
+                icon = visual.icon,
+                tint = visual.color,
                 size = 36.dp,
                 iconSize = 20.dp,
             )
@@ -584,6 +587,7 @@ private fun SearchMatchRow(
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
+    val visual = remember(path) { fileTypeVisual(path.substringAfterLast('/')) }
     MCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -595,8 +599,8 @@ private fun SearchMatchRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             MIconTile(
-                icon = Icons.Rounded.Code,
-                tint = colors.categoryGit,
+                icon = visual.icon,
+                tint = visual.color,
                 size = 36.dp,
                 iconSize = 20.dp,
             )

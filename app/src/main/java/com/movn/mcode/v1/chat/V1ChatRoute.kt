@@ -5,6 +5,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -816,21 +822,18 @@ fun V1ChatRoute(
                                 onCancelQuestion = chatViewModel::cancelQuestion,
                             )
                     }
-                    if (!loadingHistory && !showEmptyState && !atBottom) {
-                        MFloatingIconButton(
-                            icon = Icons.Rounded.ArrowDownward,
-                            contentDescription = "回到底部",
-                            onClick = {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem((totalListItems - 1).coerceAtLeast(0))
-                                }
-                            },
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 16.dp, bottom = 12.dp),
-                        )
-                    }
+                    V1BackToBottomButton(
+                        visible = !loadingHistory && !showEmptyState && !atBottom,
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem((totalListItems - 1).coerceAtLeast(0))
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 12.dp),
+                    )
                 }
 
                 V1ChatComposerArea(
@@ -896,6 +899,30 @@ fun V1ChatRoute(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun V1BackToBottomButton(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter =
+            fadeIn(tween(MCode.motion.fastMillis)) +
+                slideInVertically(tween(MCode.motion.standardMillis)) { height -> height / 2 },
+        exit =
+            fadeOut(tween(MCode.motion.fastMillis)) +
+                slideOutVertically(tween(MCode.motion.fastMillis)) { height -> height / 2 },
+        modifier = modifier,
+    ) {
+        MFloatingIconButton(
+            icon = Icons.Rounded.ArrowDownward,
+            contentDescription = "回到底部",
+            onClick = onClick,
+        )
     }
 }
 

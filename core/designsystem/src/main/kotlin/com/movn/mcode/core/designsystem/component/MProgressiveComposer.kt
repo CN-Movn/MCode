@@ -59,10 +59,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.designsystem.theme.mPressScale
 
 /** Pure action visibility for the composer's trailing slot. */
 data class MComposerActionState(
@@ -182,6 +184,147 @@ fun MProgressiveComposer(
     onModelChipClick: (() -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
+    MProgressiveComposerCore(
+        text = value,
+        placeholder = placeholder,
+        onSend = onSend,
+        modifier = modifier,
+        onAttach = onAttach,
+        onMic = onMic,
+        onStop = onStop,
+        isRunning = isRunning,
+        canSend = canSend,
+        enabled = enabled,
+        hasAttachments = hasAttachments,
+        sendContentDescription = sendContentDescription,
+        attachmentContentDescription = attachmentContentDescription,
+        micContentDescription = micContentDescription,
+        stopContentDescription = stopContentDescription,
+        modelChipLabel = modelChipLabel,
+        modelChipMeta = modelChipMeta,
+        modelChipContentDescription = modelChipContentDescription,
+        onModelChipClick = onModelChipClick,
+        footer = footer,
+        textField = { fieldModifier, fieldEnabled, expanded, keyboardActions, interaction ->
+            val colors = MCode.colors
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = fieldModifier.heightIn(max = if (expanded) 124.dp else 26.dp),
+                enabled = fieldEnabled,
+                textStyle = MCode.typography.body.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.textPrimary),
+                singleLine = !expanded,
+                maxLines = if (expanded) maxLines else 1,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = keyboardActions,
+                interactionSource = interaction,
+            )
+        },
+    )
+}
+
+/**
+ * TextFieldValue overload used by surfaces that need to place the cursor programmatically (for
+ * example inserting an `@member` mention in the group composer). Keeping the selection in the
+ * caller's value lets the mention insertion move the caret to the end of the inserted text without
+ * breaking IME composition during normal typing.
+ */
+@Composable
+fun MProgressiveComposer(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAttach: (() -> Unit)? = null,
+    onMic: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
+    isRunning: Boolean = false,
+    canSend: Boolean = value.text.isNotBlank(),
+    enabled: Boolean = true,
+    maxLines: Int = 6,
+    hasAttachments: Boolean = false,
+    sendContentDescription: String? = null,
+    attachmentContentDescription: String? = null,
+    micContentDescription: String? = null,
+    stopContentDescription: String? = null,
+    modelChipLabel: String? = null,
+    modelChipMeta: String? = null,
+    modelChipContentDescription: String? = null,
+    onModelChipClick: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    MProgressiveComposerCore(
+        text = value.text,
+        placeholder = placeholder,
+        onSend = onSend,
+        modifier = modifier,
+        onAttach = onAttach,
+        onMic = onMic,
+        onStop = onStop,
+        isRunning = isRunning,
+        canSend = canSend,
+        enabled = enabled,
+        hasAttachments = hasAttachments,
+        sendContentDescription = sendContentDescription,
+        attachmentContentDescription = attachmentContentDescription,
+        micContentDescription = micContentDescription,
+        stopContentDescription = stopContentDescription,
+        modelChipLabel = modelChipLabel,
+        modelChipMeta = modelChipMeta,
+        modelChipContentDescription = modelChipContentDescription,
+        onModelChipClick = onModelChipClick,
+        footer = footer,
+        textField = { fieldModifier, fieldEnabled, expanded, keyboardActions, interaction ->
+            val colors = MCode.colors
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = fieldModifier.heightIn(max = if (expanded) 124.dp else 26.dp),
+                enabled = fieldEnabled,
+                textStyle = MCode.typography.body.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.textPrimary),
+                singleLine = !expanded,
+                maxLines = if (expanded) maxLines else 1,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = keyboardActions,
+                interactionSource = interaction,
+            )
+        },
+    )
+}
+
+@Composable
+private fun MProgressiveComposerCore(
+    text: String,
+    placeholder: String,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAttach: (() -> Unit)? = null,
+    onMic: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
+    isRunning: Boolean = false,
+    canSend: Boolean = text.isNotBlank(),
+    enabled: Boolean = true,
+    hasAttachments: Boolean = false,
+    sendContentDescription: String? = null,
+    attachmentContentDescription: String? = null,
+    micContentDescription: String? = null,
+    stopContentDescription: String? = null,
+    modelChipLabel: String? = null,
+    modelChipMeta: String? = null,
+    modelChipContentDescription: String? = null,
+    onModelChipClick: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    textField: @Composable (
+        modifier: Modifier,
+        enabled: Boolean,
+        expanded: Boolean,
+        keyboardActions: KeyboardActions,
+        interactionSource: MutableInteractionSource,
+    ) -> Unit,
+) {
     val colors = MCode.colors
     val focusManager = LocalFocusManager.current
     val interaction = remember { MutableInteractionSource() }
@@ -190,7 +333,7 @@ fun MProgressiveComposer(
     val uiState =
         mComposerUiState(
             editing = focused,
-            hasDraft = value.isNotBlank(),
+            hasDraft = text.isNotBlank(),
             hasAttachments = hasAttachments,
             enabled = enabled,
             hasModelChip = hasModelChip,
@@ -201,7 +344,7 @@ fun MProgressiveComposer(
         mComposerActionState(
             isRunning = isRunning,
             hasStopHandler = onStop != null,
-            hasContent = value.isNotBlank(),
+            hasContent = text.isNotBlank(),
             canSend = canSend,
             hasMicHandler = onMic != null,
         )
@@ -284,7 +427,7 @@ fun MProgressiveComposer(
                             ),
                     contentAlignment = if (expanded) Alignment.TopStart else Alignment.CenterStart,
                 ) {
-                    if (value.isEmpty()) {
+                    if (text.isEmpty()) {
                         Text(
                             text = placeholder,
                             style = MCode.typography.body,
@@ -293,24 +436,12 @@ fun MProgressiveComposer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = if (expanded) 124.dp else 26.dp),
-                        enabled = enabled,
-                        textStyle = MCode.typography.body.copy(color = colors.textPrimary),
-                        cursorBrush = SolidColor(colors.textPrimary),
-                        singleLine = !expanded,
-                        maxLines = if (expanded) maxLines else 1,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions =
-                            KeyboardActions(
-                                onSend = { performSend() },
-                            ),
-                        interactionSource = interaction,
+                    textField(
+                        Modifier.fillMaxWidth(),
+                        enabled,
+                        expanded,
+                        KeyboardActions(onSend = { performSend() }),
+                        interaction,
                     )
                 }
                 if (!expanded) {
@@ -462,17 +593,30 @@ private fun ComposerIconAction(
     iconSize: Dp = 20.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val animatedContainer by
+        animateColorAsState(
+            targetValue = containerColor,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "composerActionContainer",
+        )
+    val animatedContent by
+        animateColorAsState(
+            targetValue = contentColor,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "composerActionContent",
+        )
     Box(
         modifier =
             modifier
                 .size(size)
+                .mPressScale(interaction, enabled = enabled, pressedScale = 0.9f)
                 .alpha(if (enabled) 1f else 0.5f)
                 .semantics {
                     this.contentDescription = contentDescription
                     role = Role.Button
                 }
                 .clip(CircleShape)
-                .background(containerColor, CircleShape)
+                .background(animatedContainer, CircleShape)
                 .clickable(
                     interactionSource = interaction,
                     indication = ripple(bounded = false),
@@ -482,7 +626,7 @@ private fun ComposerIconAction(
                 ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription = null, tint = animatedContent, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -502,6 +646,7 @@ fun MComposerModelChip(
     Surface(
         modifier =
             modifier
+                .mPressScale(interaction, enabled = enabled, pressedScale = 0.96f)
                 .clip(shape)
                 .semantics {
                     this.contentDescription = contentDescription ?: label

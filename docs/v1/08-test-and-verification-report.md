@@ -132,3 +132,35 @@ python metrics.py --repo <worktree> --deps-file deps.txt `
 - **同条件性能**（隔离 AVD `MCode_Test_API37`，相同数据状态：OpenCode 1.19.6、Onboarding 完成、2 Bot + 1 群聊；force-stop 冷启动 5 次，Home idle 12s 后 `meminfo` 3 次）：基线 APK（40,517,595 字节）冷启动 TotalTime `2407/2215/2253/2074/1989 ms`（中位 2215 ms，均值 2187.6 ms）→ 最终 APK `2080/2061/2147/2010/2151 ms`（中位 2080 ms，均值 2089.8 ms，均值 −4.5%，中位 −6.1%）；空闲 TOTAL PSS 中位 `127,417 → 126,745 KB`（−672 KB / −0.5%），TOTAL RSS 中位 `252,400 → 251,840 KB`（−560 KB）。原始输出见 `v4-baseline/perf-*.txt` 与证据目录。
 - **真实设备数据保留**：`emulator-5554` 仅 `adb install -r`；设备内 APK 哈希与最终 APK 一致；`files/bots/bots.json`（3847B）、`groups.json`（9641B）、`shared_prefs`、artifacts/catalog-cache/runtime 保留；Home 不重弹 Onboarding，保留 Bot 1/2(Codex) 与群聊 `ql`；详见 [14](14-v4-feedback-acceptance.md) §12 与证据目录 `v1-evidence-20261220-v4`。
 - **独立二次审计**：清理提交 `ee80d2e` 获 **PASS WITH NOTES**；两处 P3（ADR-0001 相对链接、`SecretRedactorTest` Basic/键值显式断言）已在 `f51a848` 修复并复测通过。未验证项（真实凭据三 Agent E2E、真实多 Bot 有凭据回合、ARM64/多 Android 版本矩阵等）继续在 06/07/14 §14 披露。
+
+## 11. v5 最终验收与测试、性能、真实设备记录（2026-12-20）
+
+> 本轮反馈 7 项逐项验收、根因、实现与证据索引见 [15-v5-feedback-acceptance.md](15-v5-feedback-acceptance.md)；证据目录 `D:\Workspace\Orca\MCode\v1-evidence-20261220-v5\`。
+
+### 11.1 最终构建与测试
+
+- **最终 APK**：`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`37,459,004` 字节，SHA-256 `D8132ABC0FFCC286A50A62A02EE9595597B131809E3CDB5CCE3203AD90A443CF`；`apksigner verify` v2 通过。
+- **模块边界**：`python scripts/verify_v1_module_boundaries.py` 19 passed / 0 failed（PASS）。
+- **模块单测**：`:core:common:test` 7/0；`:core:model:test` NO-SOURCE；`:core:designsystem` testDebugUnitTest 23/0、testReleaseUnitTest 23/0；`:feature:shell` testDebugUnitTest 52/0、testReleaseUnitTest 52/0。
+- **app 全量单测**：`:app:testFdroidDebugUnitTest` **2951 tests / 75 failed / 0 errors / 51 skipped**。75 项为既有 Windows 宿主环境失败（终端/进程树误报、符号链接/文件权限、路径长度等，与 v4 基线同类且 0 新增失败）；较 v4 2947 增加 4 项（`FileTypeIconTest` 3 + `V1RecentSessionsTest` 1），新增测试全部通过；未删除或降低有效测试标准。
+- **app 定向单测**：`--tests "com.movn.mcode.v1.*" --tests "com.yugahashimoto.andcode.feature.workspace.*"` **268 tests / 0 failed / 0 errors**。
+- **隔离 AVD connected**（`MCode_Test_API37`，5556）：`:feature:shell:connectedDebugAndroidTest` **17/17 通过**；`:app:connectedFdroidDebugAndroidTest` **1/1 通过**。
+- **隔离 AVD 真实流程**：API 37 x86_64 全新安装最终 APK，完成 Onboarding 并安装 OpenCode 1.19.6；验证未授权首页提示与新建对话权限拦截 → 系统授权 → 自动新对话 → Download 会话可见 → 侧边栏隐藏 Bot/群聊 → 群聊上下滑动 → 群聊 `@` 成员插入后光标置尾（`@代码审查 A`）→ 多类型交付图标同屏/交付记录库。
+
+### 11.2 同条件性能实测（隔离 AVD `MCode_Test_API37`，OpenCode 1.19.6 + Onboarding 完成 + 2 Bot + 1 群聊）
+
+| 指标 | v4 基线 `e502b7a` APK（与 v4 交付同哈希） | v5 最终 APK | 变化 |
+| --- | --- | --- | --- |
+| APK 大小 | 37,411,828 字节 | 37,459,004 字节 | +47,176 字节（+0.13%） |
+| 冷启动 TotalTime（5 次中位） | 第 1 轮 2838 ms；第 2 轮 2865 ms | 2851 ms（`2984/2952/2845/2851/2754 ms`，均值 2877.2 ms） | 处于基线两轮区间，基本持平 |
+| 空闲 TOTAL PSS（idle 12s，3 次中位） | 第 1 轮 137,993 KB；第 2 轮 137,539 KB | 138,879 KB（135.6 MiB） | +约 0.8%（约 1.1 MB） |
+| 空闲 TOTAL RSS（3 次中位） | 第 1 轮 254,128 KB；第 2 轮 254,112 KB | 255,428 KB（249.4 MiB） | +1,316 KB（+0.5%） |
+
+原始输出：`perf-v4-base.txt`、`perf-v4-base-r2.txt`、`perf-v5-final.txt`。动效实现说明与代码级性能约束见 15 §5。
+
+### 11.3 真实用户模拟器 `emulator-5554` 保留数据验证
+
+- 仅执行最终 APK 的 `adb install -r`；安装前后 `files/bots`（bots.json 3994 B / groups.json 10577 B）、`files/artifacts`、`files/catalog-cache`、`files/runtime` 顶层、`shared_prefs`（Onboarding completed=true、secure settings、continuity、drafts、effort 等）清单完全一致（`real-device-v5-before-listing.txt` / `real-device-v5-after-listing.txt`）。
+- 设备内 `base.apk` SHA-256 = `d8132abc0ffcc286a50a62a02ee9595597b131809e3cdb5cce3203ad90a443cf`，与最终交付 APK 一致。
+- 启动不重弹 Onboarding；Home/Bots（2 Bot + 开发小组群聊）/侧边栏（仅普通会话，无 Bot/群聊条目）已截图/XML 验证：`real-device-v5-home.png/.xml`、`real-device-v5-sidebar.png/.xml`。
+- 真实设备保持未开启 `MANAGE_EXTERNAL_STORAGE`；最终 APK 首页显示新的共享存储权限提示条，用户点击「授予权限」一次后即可启用 `/sdcard/Download` 工作区（未在真实设备上代替用户授权或创建新会话）。

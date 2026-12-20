@@ -143,7 +143,13 @@ class RuntimeBotGroupTurnExecutor(
             }
         }
 
-        val workspace = request.bot.workingDirectory.trim().takeIf { it.isNotEmpty() }
+        val requestedWorkspace = request.bot.workingDirectory.trim().takeIf { it.isNotEmpty() }
+        val workspace =
+            if (target.type == RuntimeType.LOCAL && requestedWorkspace != null) {
+                com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders.sanitizedDefaultWorkspacePath(requestedWorkspace)
+            } else {
+                requestedWorkspace
+            }
         val session =
             try {
                 target.createSession(

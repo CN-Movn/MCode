@@ -243,6 +243,14 @@ internal fun V1HomeScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             )
         }
+        if (home.workspaceAccessRequired && actions.onRequestWorkspaceAccess != null) {
+            HomeRuntimeNotice(
+                text = stringResource(R.string.v1_home_workspace_access_notice),
+                actionLabel = stringResource(R.string.v1_home_workspace_access_action),
+                onAction = actions.onRequestWorkspaceAccess,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            )
+        }
 
         MProgressiveComposer(
             value = prompt,

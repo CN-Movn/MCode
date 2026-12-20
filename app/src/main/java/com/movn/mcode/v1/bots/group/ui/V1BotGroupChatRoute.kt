@@ -1,6 +1,12 @@
 package com.movn.mcode.v1.bots.group.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -186,7 +195,9 @@ private fun BotGroupChatScreen(
     val memberRefs = remember(members) { members.map { BotGroupMemberRef(it.id, it.name) } }
     val botsById = remember(allBots) { allBots.associateBy { it.id } }
 
-    var input by rememberSaveable(groupId) { mutableStateOf("") }
+    var input by rememberSaveable(groupId, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
     var overflowOpen by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameDraft by remember { mutableStateOf("") }
@@ -197,8 +208,8 @@ private fun BotGroupChatScreen(
     }
 
     val mentionQuery =
-        remember(input) {
-            if (memberRefs.isEmpty()) null else BotGroupMentions.mentionQueryAtEnd(input)
+        remember(input.text) {
+            if (memberRefs.isEmpty()) null else BotGroupMentions.mentionQueryAtEnd(input.text)
         }
     val mentionCandidates =
         remember(mentionQuery, memberRefs) {
@@ -210,13 +221,13 @@ private fun BotGroupChatScreen(
         }
     val mentionBotsById = remember(members) { members.associateBy { it.id } }
 
-    val canSend = !isRunning && input.isNotBlank() && members.size >= 2
+    val canSend = !isRunning && input.text.isNotBlank() && members.size >= 2
     fun sendCurrent() {
-        val text = input.trim()
+        val text = input.text.trim()
         if (text.isEmpty() || isRunning) return
         when (val result = service.sendUserMessage(groupId, text)) {
             is BotGroupSendResult.Accepted -> {
-                input = ""
+                input = TextFieldValue("")
             }
             is BotGroupSendResult.Rejected -> {
                 notify(context.getString(R.string.v1_bot_group_chat_send_rejected, result.reason))
@@ -225,7 +236,11 @@ private fun BotGroupChatScreen(
     }
 
     fun insertMention(botName: String) {
-        input = BotGroupMentions.insertMention(input, botName).take(BotGroupRepository.MAX_MESSAGE_CHARS)
+        val inserted =
+            BotGroupMentions.insertMention(input.text, botName)
+                .take(BotGroupRepository.MAX_MESSAGE_CHARS)
+        // Move the caret to the end of the inserted mention instead of leaving it after `@`.
+        input = TextFieldValue(text = inserted, selection = TextRange(inserted.length))
     }
 
     BackHandler(onBack = onBack)
@@ -365,9 +380,34 @@ private fun BotGroupChatScreen(
                 )
             } else {
                 val listState = rememberLazyListState()
-                LaunchedEffect(messages.size, isRunning) {
-                    if (messages.isNotEmpty()) {
-                        listState.animateScrollToItem(messages.lastIndex)
+                val atBottom by remember {
+                    derivedStateOf {
+                        val info = listState.layoutInfo
+                        val last = info.visibleItemsInfo.lastOrNull()
+                        last == null ||
+                            (
+                                last.index >= info.totalItemsCount - 1 &&
+                                    last.offset + last.size <= info.viewportEndOffset + 48
+                            )
+                    }
+                }
+                var initialScrollDone by remember(groupId) { mutableStateOf(false) }
+                LaunchedEffect(groupId, messages.size) {
+                    if (messages.isEmpty()) {
+                        initialScrollDone = false
+                        return@LaunchedEffect
+                    }
+                    val firstRun = !initialScrollDone
+                    initialScrollDone = true
+                    val last = messages.last()
+                    val shouldFollow =
+                        firstRun || last.role == BotGroupMessageRole.USER || atBottom
+                    if (shouldFollow) {
+                        if (firstRun) {
+                            listState.scrollToItem(messages.lastIndex)
+                        } else {
+                            listState.animateScrollToItem(messages.lastIndex)
+                        }
                     }
                 }
                 if (messages.isEmpty()) {
@@ -380,7 +420,7 @@ private fun BotGroupChatScreen(
                 } else {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -426,7 +466,15 @@ private fun BotGroupChatScreen(
                             nameForBot = { id -> botsById[id]?.name ?: id },
                         )
                     }
-                    if (mentionQuery != null && mentionCandidates.isNotEmpty()) {
+                    AnimatedVisibility(
+                        visible = mentionQuery != null && mentionCandidates.isNotEmpty(),
+                        enter =
+                            expandVertically(animationSpec = tween(MCode.motion.standardMillis)) +
+                                fadeIn(animationSpec = tween(MCode.motion.fastMillis)),
+                        exit =
+                            shrinkVertically(animationSpec = tween(MCode.motion.fastMillis)) +
+                                fadeOut(animationSpec = tween(MCode.motion.fastMillis)),
+                    ) {
                         GroupMentionPicker(
                             app = app,
                             candidates = mentionCandidates.mapNotNull { ref -> mentionBotsById[ref.botId] },
@@ -435,7 +483,23 @@ private fun BotGroupChatScreen(
                     }
                     MProgressiveComposer(
                         value = input,
-                        onValueChange = { input = it.take(BotGroupRepository.MAX_MESSAGE_CHARS) },
+                        onValueChange = { updated ->
+                            val clipped = updated.text.take(BotGroupRepository.MAX_MESSAGE_CHARS)
+                            input =
+                                if (clipped.length == updated.text.length) {
+                                    updated
+                                } else {
+                                    updated.copy(
+                                        text = clipped,
+                                        selection =
+                                            TextRange(
+                                                updated.selection.start.coerceAtMost(clipped.length),
+                                                updated.selection.end.coerceAtMost(clipped.length),
+                                            ),
+                                        composition = null,
+                                    )
+                                }
+                        },
                         placeholder = stringResource(R.string.v1_bot_group_chat_input_placeholder),
                         onSend = ::sendCurrent,
                         modifier = Modifier.fillMaxWidth(),

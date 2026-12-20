@@ -12,6 +12,8 @@
     <string name="v1_greeting_evening">Good evening</string>
     <string name="v1_greeting_with_name">%1$s, %2$s</string>
     <string name="v1_home_subtitle">What do you want to build today?</string>
+    <string name="v1_home_workspace_access_notice">Default chats use phone Download, but MCode needs file access permission. Grant it so new chats do not write into internal /workspace.</string>
+    <string name="v1_home_workspace_access_action">Grant access</string>
     <string name="v1_home_composer_placeholder">Hand off to MCode</string>
     <string name="v1_home_send">Send</string>
     <string name="v1_home_attach">Add attachment</string>

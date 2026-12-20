@@ -12,6 +12,8 @@
     <string name="v1_greeting_evening">晚上好</string>
     <string name="v1_greeting_with_name">%1$s，%2$s</string>
     <string name="v1_home_subtitle">今天想开发什么？</string>
+    <string name="v1_home_workspace_access_notice">默认对话使用手机 Download，但 MCode 尚未获得文件访问权限。请先授权，避免新对话写入内部 /workspace。</string>
+    <string name="v1_home_workspace_access_action">授予权限</string>
     <string name="v1_home_composer_placeholder">交给 MCode</string>
     <string name="v1_home_send">发送</string>
     <string name="v1_home_attach">添加附件</string>

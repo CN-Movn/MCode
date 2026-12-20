@@ -1,12 +1,18 @@
 package com.movn.mcode.feature.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -179,54 +185,85 @@ fun V1ShellScreen(
                         .navigationBarsPadding()
                         .imePadding(),
             ) {
-                when (selectedTab) {
-                    V1ShellTab.HOME ->
-                        if (homeChatContent != null) {
-                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_CHAT_STATE_KEY) {
-                                homeChatContent(bottomInset)
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        (
+                            fadeIn(
+                                animationSpec =
+                                    tween(MCode.motion.standardMillis, easing = FastOutSlowInEasing),
+                            ) +
+                                slideInHorizontally(
+                                    animationSpec =
+                                        tween(MCode.motion.emphasizedMillis, easing = FastOutSlowInEasing),
+                                ) { width -> direction * (width / 18) }
+                        ).togetherWith(
+                            fadeOut(
+                                animationSpec = tween(MCode.motion.fastMillis, easing = FastOutSlowInEasing),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "shellTabContent",
+                ) { tab ->
+                    when (tab) {
+                        V1ShellTab.HOME ->
+                            if (homeChatContent != null) {
+                                saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_CHAT_STATE_KEY) {
+                                    homeChatContent(bottomInset)
+                                }
+                            } else {
+                                saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_OVERVIEW_STATE_KEY) {
+                                    V1HomeScreen(
+                                        state = state,
+                                        actions = actions,
+                                        bottomInset = bottomInset,
+                                        onOpenDrawer = { drawerOpen = true },
+                                    )
+                                }
                             }
-                        } else {
-                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.HOME_OVERVIEW_STATE_KEY) {
-                                V1HomeScreen(
+                        V1ShellTab.BOTS ->
+                            if (botsChatContent != null) {
+                                saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_CHAT_STATE_KEY) {
+                                    botsChatContent(bottomInset)
+                                }
+                            } else {
+                                saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_LIST_STATE_KEY) {
+                                    V1BotsScreen(
+                                        state = state,
+                                        actions = actions,
+                                        bottomInset = bottomInset,
+                                        onOpenDrawer = { drawerOpen = true },
+                                    )
+                                }
+                            }
+                        V1ShellTab.MORE ->
+                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.MORE_STATE_KEY) {
+                                V1MoreScreen(
                                     state = state,
                                     actions = actions,
                                     bottomInset = bottomInset,
                                     onOpenDrawer = { drawerOpen = true },
+                                    onOpenSearch = ::openSearch,
                                 )
                             }
-                        }
-                    V1ShellTab.BOTS ->
-                        if (botsChatContent != null) {
-                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_CHAT_STATE_KEY) {
-                                botsChatContent(bottomInset)
-                            }
-                        } else {
-                            saveableStateHolder.SaveableStateProvider(V1ShellLayout.BOTS_LIST_STATE_KEY) {
-                                V1BotsScreen(
-                                    state = state,
-                                    actions = actions,
-                                    bottomInset = bottomInset,
-                                    onOpenDrawer = { drawerOpen = true },
-                                )
-                            }
-                        }
-                    V1ShellTab.MORE ->
-                        saveableStateHolder.SaveableStateProvider(V1ShellLayout.MORE_STATE_KEY) {
-                            V1MoreScreen(
-                                state = state,
-                                actions = actions,
-                                bottomInset = bottomInset,
-                                onOpenDrawer = { drawerOpen = true },
-                                onOpenSearch = ::openSearch,
-                            )
-                        }
+                    }
                 }
             }
 
             AnimatedVisibility(
                 visible = bottomNavVisible,
-                enter = fadeIn(tween(160)),
-                exit = fadeOut(tween(120)),
+                enter =
+                    fadeIn(tween(MCode.motion.fastMillis)) +
+                        slideInVertically(
+                            animationSpec = tween(MCode.motion.standardMillis, easing = FastOutSlowInEasing),
+                        ) { height -> height / 3 },
+                exit =
+                    fadeOut(tween(MCode.motion.fastMillis)) +
+                        slideOutVertically(
+                            animationSpec = tween(MCode.motion.fastMillis, easing = FastOutSlowInEasing),
+                        ) { height -> height / 3 },
                 modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f),
             ) {
                 MBottomNav(
@@ -265,8 +302,15 @@ fun V1ShellScreen(
                 )
                 AnimatedVisibility(
                     visible = drawerOpen,
-                    enter = slideInHorizontally(tween(300)) { -it },
-                    exit = slideOutHorizontally(tween(240)) { -it },
+                    enter =
+                        slideInHorizontally(
+                            animationSpec =
+                                spring(
+                                    dampingRatio = MCode.motion.slideDampingRatio,
+                                    stiffness = MCode.motion.slideStiffness,
+                                ),
+                        ) { width -> -width },
+                    exit = slideOutHorizontally(tween(MCode.motion.standardMillis)) { width -> -width },
                     modifier = Modifier.align(Alignment.CenterStart),
                 ) {
                     V1Sidebar(

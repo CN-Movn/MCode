@@ -21,6 +21,21 @@ internal data class V1RecentSessionItem(
 )
 
 /**
+ * Session ids owned by Bot conversations or multi-Bot group member turns. These live behind the
+ * Bots tab (and the group store) and must never leak into the ordinary Home chat sidebar/search.
+ */
+internal fun buildV1BotOwnedSessionIds(
+    botConversationIds: Collection<String>,
+    groupMemberSessionIds: Collection<String>,
+): Set<String> {
+    val ids = LinkedHashSet<String>()
+    (botConversationIds + groupMemberSessionIds).forEach { raw ->
+        raw.trim().takeIf { it.isNotEmpty() }?.let(ids::add)
+    }
+    return ids
+}
+
+/**
  * Builds recent sidebar chats from the real runtime catalog. Mirrors the legacy ordering rules
  * (pinned first, top-level sessions only, archived/superseded/excluded hidden) without importing the
  * deleted legacy drawer UI.

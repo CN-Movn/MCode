@@ -34,6 +34,8 @@ class BotGroupService(
 ) {
     val groups: StateFlow<List<BotGroup>> = repository.groups
     val messages: StateFlow<Map<String, List<BotGroupMessage>>> = repository.messages
+    val memberSessions: StateFlow<List<BotGroupMemberSession>> = repository.memberSessions
+    val ownedSessionIds: StateFlow<Set<String>> = repository.ownedSessionIds
     val loadError: StateFlow<String?> = repository.loadError
     val runStates: StateFlow<Map<String, BotGroupRunState>> = orchestrator.runStates
 

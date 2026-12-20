@@ -86,6 +86,16 @@ data class MCodeMotion(
     val fastMillis: Int = 120,
     val standardMillis: Int = 220,
     val emphasizedMillis: Int = 320,
+    /** Subtle press scale inspired by FlClash's spring press feedback. */
+    val pressScale: Float = 0.96f,
+    val pressDampingRatio: Float = 0.72f,
+    val pressStiffness: Float = 520f,
+    /** Settle/reorder spring used by lightweight transform animations. */
+    val settleDampingRatio: Float = 0.82f,
+    val settleStiffness: Float = 380f,
+    /** Drawer/sheet slide spring; slightly under-damped for a lively but calm settle. */
+    val slideDampingRatio: Float = 0.86f,
+    val slideStiffness: Float = 360f,
 )
 
 @Immutable

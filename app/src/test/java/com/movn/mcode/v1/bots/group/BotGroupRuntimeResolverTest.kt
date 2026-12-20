@@ -170,11 +170,22 @@ class BotGroupPromptComposerTest {
                 groupName = "Squad",
                 messages = messages.take(2),
                 taskText = "please review",
+                memberNames =
+                    mapOf(
+                        "bot-a" to "Alpha",
+                        "bot-b" to "Beta",
+                        "bot-c" to "代码审查",
+                        "bot-d" to "项目开发",
+                    ),
             )
         assertTrue(prompt.contains("ALPHA_PROMPT"))
         assertTrue(prompt.contains("Role: Reviewer"))
         assertFalse(prompt.contains("OTHER_BOT_SECRET"))
         assertTrue(prompt.contains("[User]: please review"))
+        assertTrue(prompt.contains("Group members (exact @names)"))
+        assertTrue(prompt.contains("@Alpha (you)"))
+        assertTrue(prompt.contains("@项目开发"))
+        assertTrue(prompt.contains("for example @Beta"))
 
         val withOwnMemory =
             BotGroupPromptComposer.composeTurnPrompt(
@@ -213,12 +224,15 @@ class BotGroupPromptComposerTest {
                 triggerBotName = "Alpha",
                 triggerText = "Beta please verify @Beta",
                 originalUserText = "ship it",
+                memberNames = mapOf("bot-a" to "Alpha", "bot-b" to "Beta"),
             )
         assertTrue(prompt.contains("BETA_PROMPT"))
         assertTrue(prompt.contains("BETA_SECRET"))
         assertTrue(prompt.contains("mentioned you in their group reply"))
         assertTrue(prompt.contains("Triggering reply from Alpha"))
         assertTrue(prompt.contains("ship it"))
+        assertTrue(prompt.contains("@Alpha、@Beta (you)"))
+        assertTrue(prompt.contains("for example @Alpha"))
         assertFalse(prompt.contains("@Beta please verify @Beta"))
     }
 }

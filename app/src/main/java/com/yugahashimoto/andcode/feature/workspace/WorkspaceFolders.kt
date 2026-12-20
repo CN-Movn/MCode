@@ -22,6 +22,9 @@ object WorkspaceFolders {
     /** Default workspace: the phone's own Download folder, seen as `/sdcard/Download` in the sandbox. */
     const val DEFAULT_WORKSPACE_PATH = "/sdcard/Download"
 
+    const val DEVICE_STORAGE_PERMISSION_MESSAGE =
+        "手机工作区需要授予“所有文件访问权限”后才能使用，请先返回 MCode 授权；MCode 不会把新对话写入内部 /workspace。"
+
     private const val SHARED_STORAGE_ROOT = "/storage/emulated/0"
     private const val SHARED_STORAGE_ALIAS = DEVICE_STORAGE_PATH
 

@@ -207,3 +207,15 @@
 | BT-05 / Bot 默认完全访问 | `MCodeV1App` Bot 上下文、`BotGroupService`、`ScheduleExecutionService` 默认自动允许权限（显式计划设置可覆写）；Bot 对话隐藏权限开关且不写全局偏好；Bot 编辑页展示「默认权限 / 完全访问」 | 既有 ChatViewModel/群聊/调度测试全绿；隔离 AVD `08` 显示默认权限完全访问；真实凭据 E2E 仍待环境（14 §14） | [x] 默认路径/UI/单测；真实凭据继续项 |
 | BT-06 / 9+1 头像 5×2 | `BotAvatarPresets` 9 预设 + `randomBotAvatar`；`V1BotEditorRoute` 5 列×2 行网格含 Shuffle 随机按钮；旧 icon/color/customImage 兼容 | `BotAvatarPresetsTest` 3/3；隔离 AVD `06` XML 10 按钮两行各 5、`07` 随机截图 | [x] |
 | AR-05 / Orca 清理与独立审计 | `runtime:api`/`:runtime:orca`、双 Runtime 模型/依赖/专属文档/R1 验收项移除；ADR-0006；独立审计 PASS WITH NOTES 两处 P3 已修复 | 边界 19 PASS；模块与 app 全量/定向测试；真实设备保留数据；指标/性能见 08 §10、14 §11 | [x] |
+
+## 13. v5 用户反馈整改补丁状态（2026-12-20，详见 15 与证据目录 `v1-evidence-20261220-v5`）
+
+| ID / 反馈项 | 本轮实现与根接线 | 验证证据 | 状态 |
+| --- | --- | --- | --- |
+| WS-08 / 默认对话手机 Download，不静默写入 `/workspace` | 首页存储权限提示 + 新建对话/Bot 会话权限门控与授权后自动继续；`normalizeGuestCwd(requireDeviceStorage=true)` 拒绝静默回退 `/workspace`；本地会话路径净化（Home/Bot/群聊执行器）；Codex/Antigravity 创建同样受保护 | 隔离 AVD `00`–`02`、`04`：未授权拦截 → 系统授权 → 自动新对话 → 会话目录显示 `Download · OpenCode`；模块与定向单测 | [x] |
+| WS-09 / Download 项目筛选下新建对话可见 | 新会话实际目录为 `/sdcard/Download`；侧边栏项目筛选匹配目录路径，不再因会话落到 `/workspace` 而丢失 | 隔离 AVD `03`/`04` XML：Download 筛选下显示新建会话及 `Download · OpenCode` | [x] |
+| CH-19 / 群聊 `@` 成员后光标置尾 | `MProgressiveComposer` 新增 `TextFieldValue` 受控重载；群聊输入改用 `TextFieldValue.Saver`，`insertMention` 后设置 `TextRange(inserted.length)`，截断同步收敛选区 | 隔离 AVD `08`/`09`：选成员后再输入 `A` 得 `@代码审查 A` | [x] |
+| UI-07 / 群聊上下滚动 & 成员 @ 后继续回复 | `LazyColumn` 智能底部跟随（首次/自己发送/近底部才滚，不打断上滑）；`BotGroupPromptComposer` 注入精确成员名单 `@代码审查 (you)、@项目开发` 并禁止编造名字；既有编排精确 `@` 路由/跟进轮次保留 | 隔离 AVD 用户数据副本 `06`/`07` 实测可滚动；`BotGroupPromptComposerTest` 断言初始/跟进名单；`BotGroupOrchestrator*Test` 全绿；真实凭据模型回合继续项 | [x] 滚动/根因/单测；真实凭据继续项 |
+| UI-08 / 侧边栏隐藏 Bot 与群聊对话 | `BotGroupRepository.ownedSessionIds` 汇总当前成员映射与历史消息 sessionId；`MCodeV1App` 收集 `bots.conversations` + 群聊 owned IDs 传入 recentSessions/聊天搜索/Inbox/消息搜索排除；纯函数 `buildV1BotOwnedSessionIds` | `V1RecentSessionsTest`、`BotGroupRepositoryTest`；隔离 AVD 用户数据副本 `05` 与真实设备 `real-device-v5-sidebar` 仅普通会话 | [x] |
+| UI-09 / 交付卡片按文件类型显示图标 | 移植 `master` `fea57f8` `FileTypeIcon.kt`（分类/图标/语义色，扩展名+MIME）；接入 `V1TurnArtifactsCard` 更改/交付行、`V1Deliverables` 卡片、`V1FilePart`、`V1WorkspaceFilesTab` 文件/搜索行 | `FileTypeIconTest` 3/3；隔离 AVD `10`（docx）、`11`（docx/pdf/xlsx/pptx/kt/json/md/zip 同屏）、`12`（交付记录库多类型图标） | [x] |
+| UI-10 / FlClash 参考克制动效与性能 | `MCodeMotion` 弹簧 token + `mPressScale` GPU 合成层按压；按钮/卡片/底部导航/侧边栏/Bots 行/More 卡片/Composer 按压与颜色过渡；Shell Tab `AnimatedContent` 轻滑淡入；抽屉弹簧滑入；群聊弹层/回到底部按钮展开淡入；避免流式列表逐项动画/模糊/重阴影；根级移除组合期 Launcher 注册 | 模块/定向/全量既有测试与 Shell 17/17、App 冒烟 1/1 通过；同条件冷启动中位 2851 ms（v4 基线 2838/2865 ms 两轮），空闲 PSS 138,879 KB（基线两轮 137,993/137,539 KB，+约0.8%）；`perf-*.txt` | [x] |

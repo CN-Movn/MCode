@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.fileTypeVisual
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.FileChangeKind
 import com.yugahashimoto.andcode.core.api.TurnFileChange
@@ -402,6 +403,8 @@ private fun V1FilePart(part: ChatPart.File) {
     val colors = MCode.colors
     val context = LocalContext.current
     val openable = UrlLauncher.isOpenableUrl(part.url)
+    val fileName = part.filename ?: part.url.substringAfterLast('/').ifBlank { "文件" }
+    val visual = remember(fileName, part.mime) { fileTypeVisual(fileName, part.mime) }
     val shape = RoundedCornerShape(MCode.radii.md)
     Surface(
         modifier =
@@ -424,15 +427,15 @@ private fun V1FilePart(part: ChatPart.File) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MIconTile(
-                icon = Icons.Rounded.Description,
-                tint = colors.accent,
+                icon = visual.icon,
+                tint = visual.color,
                 size = 36.dp,
                 iconSize = 20.dp,
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = part.filename ?: part.url.substringAfterLast('/').ifBlank { "文件" },
+                    text = fileName,
                     style = MCode.typography.subhead,
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -1226,6 +1229,10 @@ private fun V1TurnArtifactsCard(
                                 FileChangeKind.DELETED ->
                                     Triple("删除", colors.errorSoft, colors.error)
                             }
+                        val visual =
+                            remember(change.path, change.displayPath) {
+                                fileTypeVisual(change.displayPath.ifBlank { change.path })
+                            }
                         Row(
                             modifier =
                                 Modifier
@@ -1235,6 +1242,13 @@ private fun V1TurnArtifactsCard(
                                     .padding(horizontal = 2.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            MIconTile(
+                                icon = visual.icon,
+                                tint = visual.color,
+                                size = 26.dp,
+                                iconSize = 14.dp,
+                            )
+                            Spacer(Modifier.width(6.dp))
                             V1CountBadge(kindLabel, kindTint, kindContainer)
                             Spacer(Modifier.width(8.dp))
                             Text(
@@ -1304,13 +1318,17 @@ private fun V1TurnArtifactsCard(
                         )
                     }
                     record.deliveredFiles.take(4).forEach { file ->
+                        val visual =
+                            remember(file.name, file.displayPath, file.mime) {
+                                fileTypeVisual(file.name.ifBlank { file.displayPath }, file.mime)
+                            }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MIconTile(
-                                icon = Icons.Rounded.Description,
-                                tint = colors.accent,
+                                icon = visual.icon,
+                                tint = visual.color,
                                 size = 30.dp,
                                 iconSize = 16.dp,
                             )

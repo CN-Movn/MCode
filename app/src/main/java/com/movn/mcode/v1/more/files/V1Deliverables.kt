@@ -42,6 +42,7 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.fileTypeVisual
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.api.DeliveredFile
 import com.yugahashimoto.andcode.core.api.FileChangeKind
@@ -443,8 +444,8 @@ private fun DeliverableCard(
     val payload = entry.payload
     val isDelivered = payload is DeliverablePayload.Delivered
     val title = entry.fileName.ifBlank { entry.displayPath }
-    val icon = if (isDelivered) Icons.Rounded.Description else Icons.Rounded.Edit
-    val iconTint = if (isDelivered) colors.categoryFiles else colors.categoryGit
+    val mime = (payload as? DeliverablePayload.Delivered)?.file?.mime
+    val visual = remember(title, mime) { fileTypeVisual(title, mime) }
 
     MCard(
         modifier = Modifier.fillMaxWidth(),
@@ -457,8 +458,8 @@ private fun DeliverableCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             MIconTile(
-                icon = icon,
-                tint = iconTint,
+                icon = visual.icon,
+                tint = visual.color,
                 size = 36.dp,
                 iconSize = 20.dp,
             )

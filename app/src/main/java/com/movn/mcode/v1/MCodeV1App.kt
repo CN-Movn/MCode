@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -102,11 +106,13 @@ import com.yugahashimoto.andcode.feature.chat.InterruptedRunNotice
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReason
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.ui.ChatDeepLink
 import com.yugahashimoto.andcode.ui.ViewModelFactory
@@ -114,6 +120,7 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -191,6 +198,12 @@ private data class PendingBotAction(
     val workspacePath: String? = null,
     val token: Long,
 )
+
+private sealed interface PendingStorageAction {
+    data class FreshChat(val workspacePath: String?, val prompt: String?) : PendingStorageAction
+
+    data class OpenBot(val botId: String) : PendingStorageAction
+}
 
 private data class V1ModelPickerOption(
     val providerId: String,
@@ -291,6 +304,40 @@ fun MCodeV1App(
                 },
         )
     val workspaceState by workspaceViewModel.state.collectAsState()
+
+    // Local chats default to the phone's Download folder, which the sandbox can only mount after
+    // the all-files access grant. Never silently fall back to the internal /workspace mount for a
+    // new chat: promote the permission up front and continue the pending action once granted.
+    var storageAccessGranted by remember { mutableStateOf(app.deviceStorageAccess.isGranted()) }
+    var showStorageAccessDialog by remember { mutableStateOf(false) }
+    var pendingStorageAction by remember { mutableStateOf<PendingStorageAction?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    fun phoneStorageGrantedNow(): Boolean {
+        val granted = app.deviceStorageAccess.isGranted()
+        if (granted != storageAccessGranted) storageAccessGranted = granted
+        return granted
+    }
+    val requestStorageAccess: () -> Unit = {
+        val launched =
+            runCatching { context.startActivity(app.deviceStorageAccess.settingsIntent()) }.isSuccess
+        if (!launched) {
+            runCatching { context.startActivity(app.deviceStorageAccess.settingsFallbackIntent()) }
+        }
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val granted = app.deviceStorageAccess.isGranted()
+                    if (granted != storageAccessGranted) {
+                        storageAccessGranted = granted
+                        workspaceViewModel.onDeviceStorageAccessChanged()
+                    }
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val settingsViewModel: SettingsViewModel =
         viewModel(
@@ -513,11 +560,20 @@ fun MCodeV1App(
     var pendingToken by remember { mutableLongStateOf(0L) }
 
     val allSessions by app.catalogRepository.allSessions.collectAsState()
+    val botConversations by app.bots.conversations.collectAsState()
+    val botGroupOwnedSessionIds by botGroupService.ownedSessionIds.collectAsState()
     val sessionPullRequests by app.pullRequestStatusRepository.sessionStatuses.collectAsState()
     val supersededSessionIds by com.yugahashimoto.andcode.data.settings.SessionChainTracker.supersededIds.collectAsState()
     val deletedSessionIdSet by deletedSessionIds.collectAsState()
     val archivedSessionIdSet by archivedSessionIds.collectAsState()
     val visibleChatSession by visibleChatSessionId.collectAsState()
+    val botOwnedSessionIds =
+        remember(botConversations, botGroupOwnedSessionIds) {
+            buildV1BotOwnedSessionIds(
+                botConversationIds = botConversations.map { it.conversationId.value },
+                groupMemberSessionIds = botGroupOwnedSessionIds,
+            )
+        }
     val recentSessions =
         remember(
             allSessions,
@@ -527,6 +583,7 @@ fun MCodeV1App(
             supersededSessionIds,
             deletedSessionIdSet,
             archivedSessionIdSet,
+            botOwnedSessionIds,
             sessionPullRequests,
             workspaceState.workspaces,
         ) {
@@ -535,7 +592,7 @@ fun MCodeV1App(
                 activeSessionIds = activityState.activeSessionIds,
                 completedSessionIds = activityState.completedSessionIds,
                 pinnedSessionIds = preferences.pinnedSessionIds,
-                excludedSessionIds = deletedSessionIdSet + archivedSessionIdSet,
+                excludedSessionIds = deletedSessionIdSet + archivedSessionIdSet + botOwnedSessionIds,
                 supersededIds = supersededSessionIds,
                 projectWorkspaces = workspaceState.workspaces,
                 maxItems = Int.MAX_VALUE,
@@ -684,12 +741,29 @@ fun MCodeV1App(
         homeChatViewModel.setSendBehavior(preferences.sendBehavior)
     }
 
-    LaunchedEffect(homeRuntime?.id, workspaceState.workspaces, homeChatState.sessionId, homeChatState.selectedWorkspacePath) {
+    LaunchedEffect(
+        homeRuntime?.id,
+        homeRuntime?.type,
+        workspaceState.workspaces,
+        workspaceState.defaultWorkspacePath,
+        homeChatState.sessionId,
+        homeChatState.selectedWorkspacePath,
+    ) {
         if (homeChatState.sessionId != null) return@LaunchedEffect
         val currentPath = homeChatState.selectedWorkspacePath
-        val available = workspaceState.workspaces
-        if (currentPath == null && available.isNotEmpty()) {
-            homeChatViewModel.selectWorkspace(available.first().path)
+        val localRuntime = homeRuntime?.type == RuntimeType.LOCAL
+        val validCurrent =
+            currentPath?.takeIf { it.isNotBlank() && (!localRuntime || WorkspaceFolders.isPhoneStoragePath(it)) }
+        if (validCurrent == null) {
+            val fallback =
+                if (localRuntime) {
+                    WorkspaceFolders.sanitizedDefaultWorkspacePath(workspaceState.defaultWorkspacePath)
+                } else {
+                    workspaceState.workspaces.firstOrNull()?.path
+                }
+            if (fallback != null && fallback != currentPath) {
+                homeChatViewModel.selectWorkspace(fallback)
+            }
         }
     }
 
@@ -845,6 +919,13 @@ fun MCodeV1App(
         workspaceState.workspaces.firstOrNull { it.path == selectedProjectPath }?.name
             ?: selectedProjectPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     val projectOptions = workspaceState.workspaces.map { V1ProjectOption(path = it.path, label = it.name) }
+    val needsPhoneStorageAccess =
+        homeRuntime?.type == RuntimeType.LOCAL &&
+            !storageAccessGranted &&
+            (
+                selectedProjectPath?.let(WorkspaceFolders::isPhoneStoragePath) == true ||
+                    WorkspaceFolders.isPhoneStoragePath(workspaceState.defaultWorkspacePath)
+            )
 
     val agentOptions =
         runtimeTargets
@@ -1048,20 +1129,22 @@ fun MCodeV1App(
                             V1MessageSearchState(
                                 query = query,
                                 hits =
-                                    progress.hits.map { hit ->
-                                        val session = hit.ref.session
-                                        V1MessageSearchHit(
-                                            sessionId = session.id,
-                                            title =
-                                                session.title.takeIf { it.isNotBlank() }
-                                                    ?: session.slug?.takeIf { it.isNotBlank() }
-                                                    ?: "新对话",
-                                            snippet = hit.snippet.takeIf { it.isNotBlank() },
-                                            matchCount = hit.messageMatches,
-                                            titleMatch = hit.titleMatch,
-                                            runtimeId = hit.ref.runtimeId,
-                                        )
-                                    },
+                                    progress.hits
+                                        .filterNot { hit -> hit.ref.session.id in botOwnedSessionIds }
+                                        .map { hit ->
+                                            val session = hit.ref.session
+                                            V1MessageSearchHit(
+                                                sessionId = session.id,
+                                                title =
+                                                    session.title.takeIf { it.isNotBlank() }
+                                                        ?: session.slug?.takeIf { it.isNotBlank() }
+                                                        ?: "新对话",
+                                                snippet = hit.snippet.takeIf { it.isNotBlank() },
+                                                matchCount = hit.messageMatches,
+                                                titleMatch = hit.titleMatch,
+                                                runtimeId = hit.ref.runtimeId,
+                                            )
+                                        },
                                 searched = progress.searched,
                                 total = progress.total,
                                 searching = !progress.done,
@@ -1165,18 +1248,35 @@ fun MCodeV1App(
             navController.navigate(ROUTE_AGENTS) { launchSingleTop = true }
             return
         }
-        if (!agentAvailable) {
+        if (runtime.state.value !is RuntimeState.Connected) {
             notify("当前运行时尚未连接，请先在 Agent 页面检查状态")
+            return
+        }
+        val localRuntime = runtime.type == RuntimeType.LOCAL
+        val fallbackDefault = WorkspaceFolders.sanitizedDefaultWorkspacePath(workspaceState.defaultWorkspacePath)
+        val requestedPath =
+            workspacePath?.trim()?.takeIf { it.isNotEmpty() }
+                ?: homeChatState.selectedWorkspacePath
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() && (!localRuntime || WorkspaceFolders.isPhoneStoragePath(it)) }
+                ?: fallbackDefault
+        val targetPath =
+            if (localRuntime) {
+                requestedPath.takeIf { WorkspaceFolders.isPhoneStoragePath(it) }
+                    ?.let(WorkspaceFolders::canonicalGuestPath)
+                    ?: fallbackDefault
+            } else {
+                requestedPath
+            }
+        if (localRuntime && WorkspaceFolders.isPhoneStoragePath(targetPath) && !phoneStorageGrantedNow()) {
+            pendingStorageAction = PendingStorageAction.FreshChat(targetPath, prompt)
+            showStorageAccessDialog = true
             return
         }
         homeChatRuntimeId = runtime.id
         if (selectedRuntime?.id != runtime.id) app.selectRuntime(runtime.id)
-        val targetPath =
-            workspacePath?.takeIf { it.isNotBlank() }
-                ?: homeChatState.selectedWorkspacePath?.takeIf { it.isNotBlank() }
-                ?: workspaceState.defaultWorkspacePath.takeIf { it.isNotBlank() }
         homeChatViewModel.newSession()
-        targetPath?.let(homeChatViewModel::selectWorkspace)
+        targetPath.takeIf { it.isNotBlank() }?.let(homeChatViewModel::selectWorkspace)
         if (!prompt.isNullOrBlank()) homeChatViewModel.sendMessage(prompt)
         homeChatActive = true
         homeChatViewKey += 1
@@ -1307,6 +1407,18 @@ fun MCodeV1App(
             notify("未找到支持 ${bot.agent.displayName} 的运行时")
             return
         }
+        val localTarget = resolvedTarget.type == RuntimeType.LOCAL
+        val botWorkspace =
+            if (localTarget) {
+                WorkspaceFolders.sanitizedDefaultWorkspacePath(bot.workingDirectory)
+            } else {
+                bot.workingDirectory.trim()
+            }
+        if (localTarget && WorkspaceFolders.isPhoneStoragePath(botWorkspace) && !phoneStorageGrantedNow()) {
+            pendingStorageAction = PendingStorageAction.OpenBot(bot.id)
+            showStorageAccessDialog = true
+            return
+        }
         if (selectedRuntime?.id != resolvedTarget.id) {
             app.selectRuntime(resolvedTarget.id)
         }
@@ -1327,6 +1439,37 @@ fun MCodeV1App(
             )
         selectedTabKey = V1ShellTab.BOTS.key
         returnToShell()
+    }
+
+    // Continue a blocked local chat/bot once the shared-storage grant returns. Wait briefly for
+    // the runtime to finish restarting so the next session is created with /sdcard mounted.
+    LaunchedEffect(storageAccessGranted) {
+        if (!storageAccessGranted) return@LaunchedEffect
+        val pending = pendingStorageAction ?: return@LaunchedEffect
+        showStorageAccessDialog = false
+        val pendingBot = (pending as? PendingStorageAction.OpenBot)?.let { app.bots.blob(it.botId) }
+        val target =
+            when (pending) {
+                is PendingStorageAction.FreshChat -> homeRuntime
+                is PendingStorageAction.OpenBot -> pendingBot?.let(::runtimeTargetForBot)
+            }
+        if (target != null) {
+            delay(700)
+            val deadline = System.currentTimeMillis() + 20_000L
+            while (System.currentTimeMillis() < deadline && target.state.value !is RuntimeState.Connected) {
+                delay(250)
+            }
+            if (target.state.value !is RuntimeState.Connected) {
+                pendingStorageAction = null
+                notify("运行时正在重新连接，请稍候重试")
+                return@LaunchedEffect
+            }
+        }
+        pendingStorageAction = null
+        when (pending) {
+            is PendingStorageAction.FreshChat -> startFreshChat(pending.workspacePath, pending.prompt)
+            is PendingStorageAction.OpenBot -> pendingBot?.let { launchBot(it) }
+        }
     }
 
     fun openBotConversation(
@@ -1428,7 +1571,13 @@ fun MCodeV1App(
                 )
             } else {
                 vm.newSession()
-                vm.selectWorkspace(bot.workingDirectory)
+                vm.selectWorkspace(
+                    if (botsRuntime?.type == RuntimeType.LOCAL) {
+                        WorkspaceFolders.sanitizedDefaultWorkspacePath(bot.workingDirectory)
+                    } else {
+                        bot.workingDirectory
+                    },
+                )
                 applyBotModelSelection(
                     vm,
                     bot,
@@ -1629,6 +1778,7 @@ fun MCodeV1App(
                     projectLabel = projectLabel,
                     agentAvailable = agentAvailable,
                     runtimeNotice = runtimeNotice,
+                    workspaceAccessRequired = needsPhoneStorageAccess,
                     projectOptions = projectOptions,
                     selectedProjectPath = selectedProjectPath,
                     agentOptions = agentOptions,
@@ -1806,6 +1956,7 @@ fun MCodeV1App(
             onCreateBotGroup = { navController.navigate(botGroupEditorRoute(null)) { launchSingleTop = true } },
             onCreateBot = { navController.navigate(botEditorRoute(null)) { launchSingleTop = true } },
             onOpenVoiceInput = null,
+            onRequestWorkspaceAccess = { requestStorageAccess() },
             onSelectAgent = { option ->
                 if (option.runtimeId != homeRuntime?.id) {
                     pendingSession = null
@@ -2159,7 +2310,7 @@ fun MCodeV1App(
                         onOpenSession = { runtimeId, sessionId, title, directory ->
                             openSessionByDeepLink(sessionId, runtimeId, title, directory)
                         },
-                        hiddenSessionIds = deletedSessionIdSet + supersededSessionIds,
+                        hiddenSessionIds = deletedSessionIdSet + supersededSessionIds + botOwnedSessionIds,
                         archivedSessionIds = archivedSessionIdSet,
                     )
                 }
@@ -2171,7 +2322,8 @@ fun MCodeV1App(
                             openSessionByDeepLink(sessionId, runtimeId, title, null)
                         },
                         visibleSessionId = visibleChatSession,
-                        hiddenSessionIds = deletedSessionIdSet + supersededSessionIds + archivedSessionIdSet,
+                        hiddenSessionIds =
+                            deletedSessionIdSet + supersededSessionIds + archivedSessionIdSet + botOwnedSessionIds,
                     )
                 }
             }
@@ -2190,6 +2342,43 @@ fun MCodeV1App(
             V1InterruptedRunDialog(
                 notice = notice,
                 onDismiss = app.interruptedRuns::dismiss,
+            )
+        }
+
+        if (showStorageAccessDialog) {
+            val colors = MCode.colors
+            AlertDialog(
+                onDismissRequest = {
+                    showStorageAccessDialog = false
+                    pendingStorageAction = null
+                },
+                containerColor = colors.surfaceRaised,
+                titleContentColor = colors.textPrimary,
+                textContentColor = colors.textSecondary,
+                title = { Text("需要手机文件访问权限", style = MCode.typography.title2) },
+                text = {
+                    Text(
+                        "默认工作区在手机的 Download 文件夹中。为了避免把新对话写入内部 /workspace，MCode 需要先获得文件访问权限；授权后会自动继续当前操作。",
+                        style = MCode.typography.callout,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { requestStorageAccess() },
+                    ) {
+                        Text("去授权", color = colors.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showStorageAccessDialog = false
+                            pendingStorageAction = null
+                        },
+                    ) {
+                        Text("取消", color = colors.textSecondary)
+                    }
+                },
             )
         }
     }

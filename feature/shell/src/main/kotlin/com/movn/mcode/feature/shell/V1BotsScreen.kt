@@ -1,6 +1,11 @@
 package com.movn.mcode.feature.shell
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
@@ -41,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -55,6 +62,7 @@ import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.designsystem.theme.mPressScale
 
 /**
  * Bots tab: one top-right "+" opens the only creation entry (Create Bot / Create group chat).
@@ -244,11 +252,27 @@ private fun BotRow(
     onSettings: () -> Unit,
 ) {
     val colors = MCode.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBackground by
+        animateColorAsState(
+            targetValue = if (pressed) colors.surfaceMuted else Color.Transparent,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "botRowPressBackground",
+        )
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
+                .mPressScale(interaction, pressedScale = 0.985f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(pressBackground)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -318,11 +342,27 @@ private fun BotGroupRow(
     onClick: () -> Unit,
 ) {
     val colors = MCode.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBackground by
+        animateColorAsState(
+            targetValue = if (pressed) colors.surfaceMuted else Color.Transparent,
+            animationSpec = tween(MCode.motion.fastMillis),
+            label = "botGroupRowPressBackground",
+        )
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
+                .mPressScale(interaction, pressedScale = 0.985f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(pressBackground)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

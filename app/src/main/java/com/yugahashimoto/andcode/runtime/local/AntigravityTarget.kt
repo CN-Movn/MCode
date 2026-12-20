@@ -113,6 +113,14 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
         title: String?,
         directory: String?,
     ): OpenCodeSession {
+        val requestedDirectory = directory?.trim().orEmpty()
+        if (
+            requestedDirectory.isNotEmpty() &&
+            com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders.isPhoneStoragePath(requestedDirectory) &&
+            DeviceStorage.mounts().isEmpty
+        ) {
+            error(com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders.DEVICE_STORAGE_PERMISSION_MESSAGE)
+        }
         val id = UUID.randomUUID().toString()
         // Same as ClaudeCodeTarget: the mode settings shows is what a new chat runs in. Leaving the
         // record's own default here is what made a full-access setting start chats in accept-edits.

@@ -139,7 +139,10 @@ class CodexTarget(
         directory: String?,
     ): OpenCodeSession =
         withContext(Dispatchers.IO) {
-            runtime.createSession(title, LocalOpenCodeAcpRuntime.normalizeGuestCwd(directory))
+            runtime.createSession(
+                title,
+                LocalOpenCodeAcpRuntime.normalizeGuestCwd(directory, requireDeviceStorage = true),
+            )
         }
 
     override suspend fun renameSession(

@@ -90,6 +90,27 @@ class BotGroupRepository(
         )
     val messages: StateFlow<Map<String, List<BotGroupMessage>>> = mutableMessages.asStateFlow()
 
+    private val mutableMemberSessions = MutableStateFlow(storedSessions.map { it.toModel() })
+    /** Per-member runtime session mappings, exposed so those internal sessions stay out of Home chat lists. */
+    val memberSessions: StateFlow<List<BotGroupMemberSession>> = mutableMemberSessions.asStateFlow()
+
+    private fun collectOwnedSessionIds(): Set<String> {
+        val ids = LinkedHashSet<String>()
+        storedSessions.forEach { stored ->
+            stored.sessionId.trim().takeIf { it.isNotEmpty() }?.let(ids::add)
+        }
+        // Older group turns keep their sessionId on the message record even after the member's
+        // latest-session mapping advances; hide those historical sessions from Home too.
+        storedMessages.forEach { stored ->
+            stored.sessionId?.trim()?.takeIf { it.isNotEmpty() }?.let(ids::add)
+        }
+        return ids
+    }
+
+    private val mutableOwnedSessionIds = MutableStateFlow(collectOwnedSessionIds())
+    /** Every runtime session owned by a group turn (current member mappings plus history). */
+    val ownedSessionIds: StateFlow<Set<String>> = mutableOwnedSessionIds.asStateFlow()
+
     private val mutableLoadError = MutableStateFlow(boot.load.error)
     val loadError: StateFlow<String?> = mutableLoadError.asStateFlow()
 
@@ -648,6 +669,11 @@ class BotGroupRepository(
             storedMessages
                 .map { it.toModel() }
                 .groupBy { it.groupId }
+        mutableMemberSessions.value = storedSessions.map { it.toModel() }
+        val ownedSessionIds = collectOwnedSessionIds()
+        if (mutableOwnedSessionIds.value != ownedSessionIds) {
+            mutableOwnedSessionIds.value = ownedSessionIds
+        }
     }
 
     private fun sortedGroups(groups: List<BotGroup>): List<BotGroup> =

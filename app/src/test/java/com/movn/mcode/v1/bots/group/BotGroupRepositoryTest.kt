@@ -65,6 +65,10 @@ class BotGroupRepositoryTest {
 
         assertNotNull(repo.saveMemberSession("g1", "bot-a", "runtime-1", "session-a", "/workspace/a", "A"))
         assertNotNull(repo.saveMemberSession("g1", "bot-c", "runtime-2", "session-c", "/workspace/c", "C"))
+        assertEquals(
+            setOf("session-a", "session-c"),
+            repo.memberSessions.value.map { it.sessionId }.toSet(),
+        )
 
         val renamed = repo.renameGroup("g1", "Review Crew")!!
         assertEquals("Review Crew", renamed.name)
@@ -96,6 +100,7 @@ class BotGroupRepositoryTest {
         assertEquals(listOf("bot-a", "bot-b"), loaded.memberBotIds)
         assertEquals(BotGroupExecutionMode.SEQUENTIAL, loaded.orchestration.mode)
         assertEquals("session-a", reloaded.memberSession("g1", "bot-a")!!.sessionId)
+        assertEquals(listOf("session-a"), reloaded.memberSessions.value.map { it.sessionId })
     }
 
     @Test
@@ -152,11 +157,24 @@ class BotGroupRepositoryTest {
                 toolSummary = listOf(com.movn.mcode.core.model.BotGroupToolSummary("bash", "completed", "tests")),
                 attachments = listOf(com.movn.mcode.core.model.BotGroupAttachment("a.txt", "text/plain", "/workspace/a")),
             )!!
+        repo.appendMessage(
+            groupId = group.id,
+            taskId = "task-1",
+            role = BotGroupMessageRole.BOT,
+            status = BotGroupMessageStatus.COMPLETED,
+            text = "older turn",
+            senderBotId = "bot-b",
+            senderName = "Beta",
+            sessionId = "historical-session",
+            runtimeId = "local",
+        )
         repo.saveMemberSession(group.id, "bot-a", "local", "session-1", "/workspace/a", "A")
+        assertTrue("historical-session" in repo.ownedSessionIds.value)
+        assertTrue("session-1" in repo.ownedSessionIds.value)
 
         val reloaded = repository(clock = { now++ })
         val messages = reloaded.messagesFor(group.id)
-        assertEquals(2, messages.size)
+        assertEquals(3, messages.size)
         assertEquals(user.id, messages[0].id)
         assertEquals(listOf("bot-a"), messages[0].mentions)
         assertEquals(bot.id, messages[1].id)
@@ -164,11 +182,13 @@ class BotGroupRepositoryTest {
         assertEquals("openai/gpt-5", messages[1].senderModel)
         assertEquals(listOf("bash"), messages[1].toolSummary.map { it.name })
         assertEquals("session-1", reloaded.memberSession(group.id, "bot-a")!!.sessionId)
+        assertEquals(setOf("session-1", "historical-session"), reloaded.ownedSessionIds.value)
 
         assertTrue(reloaded.deleteGroup(group.id))
         assertNull(reloaded.group(group.id))
         assertTrue(reloaded.messagesFor(group.id).isEmpty())
         assertNull(reloaded.memberSession(group.id, "bot-a"))
+        assertTrue(reloaded.ownedSessionIds.value.isEmpty())
         val afterDelete = repository()
         assertNull(afterDelete.group(group.id))
         assertTrue(afterDelete.messages.value.isEmpty())
