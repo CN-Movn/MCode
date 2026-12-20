@@ -192,6 +192,11 @@ class ScheduleExecutionService : Service() {
             return
         }
 
+        val bot = schedule.botId?.takeIf(String::isNotBlank)?.let { app.bots.blob(it) }
+        if (!schedule.botId.isNullOrBlank() && bot == null) {
+            cannotStart("Bot 不存在或已被删除", retryable = false)
+            return
+        }
         val target = app.runtimeRegistry.target(schedule.runtimeId)
         if (target == null) {
             // Not retryable: the registry builds its targets synchronously when it is constructed,
@@ -219,11 +224,23 @@ class ScheduleExecutionService : Service() {
                 cannotStart(getString(R.string.schedule_runtime_connection_failed))
                 return
             }
+            val workspace = bot?.workingDirectory?.takeIf(String::isNotBlank) ?: schedule.workspacePath
+            val sessionTitle =
+                bot?.let { "${it.name} · ${schedule.displayName}" } ?: schedule.displayName.ifBlank { null }
             val session =
                 target.createSession(
-                    title = schedule.displayName.ifBlank { null },
-                    directory = schedule.workspacePath.takeIf(String::isNotBlank),
+                    title = sessionTitle,
+                    directory = workspace.takeIf(String::isNotBlank),
                 )
+            if (bot != null) {
+                app.bots.linkConversation(
+                    botId = bot.id,
+                    conversationId = session.id,
+                    runtimeId = target.id,
+                    workspacePath = workspace,
+                    title = sessionTitle.orEmpty(),
+                )
+            }
             val run = app.scheduleRepository.recordRunStarted(schedule, session.id, target.id)
             activeRun = run
             // The slot is covered; a retry armed by an earlier attempt would now start a second run.
@@ -312,13 +329,22 @@ class ScheduleExecutionService : Service() {
                 }
             }
         try {
+            val bot = schedule.botId?.takeIf(String::isNotBlank)?.let { app.bots.blob(it) }
+            val memory = bot?.let { app.bots.memory(it.id) }
+            val effectivePrompt =
+                if (bot != null) {
+                    com.movn.mcode.v1.bots.BotPromptBuilder.composeTaskPrompt(bot, memory, schedule.prompt)
+                } else {
+                    schedule.prompt
+                }
+            val botSelection = bot?.modelSelection
             target.sendMessage(
                 run.sessionId,
                 PromptRequest(
-                    text = schedule.prompt,
-                    providerId = schedule.providerId,
-                    modelId = schedule.modelId,
-                    agent = schedule.agentId,
+                    text = effectivePrompt,
+                    providerId = botSelection?.providerId ?: schedule.providerId,
+                    modelId = botSelection?.modelId ?: schedule.modelId,
+                    agent = botSelection?.agentId ?: schedule.agentId,
                 ),
             )
             when (val settlement = awaitSettlement(settled, state)) {

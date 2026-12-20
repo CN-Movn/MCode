@@ -131,6 +131,10 @@ class AndCodeApplication : Application() {
     lateinit var preferences: AppPreferencesRepository
         private set
 
+    /** Durable local-first Bot identity, memory revisions and conversation links. */
+    lateinit var bots: com.movn.mcode.v1.bots.BotRepository
+        private set
+
     /**
      * The single source of truth for whether the device may suspend. Created at the very start of
      * [onCreate] so every collaborator built afterwards - the adb manager, the agent controllers,
@@ -296,6 +300,7 @@ class AndCodeApplication : Application() {
         AnalyticsReporter.install(this, settings.analyticsEnabled)
         CrashReporter.setEnabled(settings.analyticsEnabled)
         preferences = AppPreferencesRepository(settings)
+        bots = com.movn.mcode.v1.bots.BotRepository(this)
         floatingTodoOverlay.start(applicationScope)
         scheduleRepository = ScheduleRepository(this).also { it.reconcileStaleRuns() }
         deviceStorageAccess = DeviceStorageAccess(this)

@@ -17,6 +17,12 @@ data class Schedule(
     val name: String = "",
     /** The runtime target (agent) this schedule runs on. */
     val runtimeId: String = "",
+    /**
+     * When non-null, this schedule executes as the identified MCode Bot: the executor injects the
+     * Bot's identity/system prompt/memory, uses its working directory and links the run session
+     * back to the Bot's conversation history. Null for a plain conversation schedule.
+     */
+    val botId: String? = null,
     /** Working directory for the session, e.g. /workspace/android-code. */
     val workspacePath: String = "",
     val providerId: String? = null,
