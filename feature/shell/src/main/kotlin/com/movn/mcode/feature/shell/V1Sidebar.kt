@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
@@ -249,7 +247,7 @@ internal fun V1Sidebar(
                 Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-                    .background(colors.surfaceRaised.copy(alpha = 0.992f))
+                    .background(colors.canvas)
                     .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                     .statusBarsPadding()
                     .navigationBarsPadding()
@@ -325,7 +323,7 @@ internal fun V1Sidebar(
                         containerColor = colors.surfaceRaised,
                         shape = RoundedCornerShape(14.dp),
                         tonalElevation = 0.dp,
-                        shadowElevation = 8.dp,
+                        shadowElevation = MCode.sizes.menuElevation,
                     ) {
                         SidebarSortMenuItem(
                             label = stringResource(R.string.v1_sidebar_sort_recent),
@@ -574,8 +572,8 @@ private fun SidebarDestination(
             targetValue =
                 when {
                     selected -> colors.accentSoft
-                    pressed -> colors.surfaceMuted
-                    else -> colors.surfaceRaised.copy(alpha = 0f)
+                    pressed -> colors.surfaceStrong
+                    else -> colors.surfaceMuted.copy(alpha = 0f)
                 },
             animationSpec = tween(MCode.motion.fastMillis),
             label = "sidebarDestinationContainer",
@@ -661,8 +659,8 @@ private fun ProjectFilterChip(
             targetValue =
                 when {
                     selected -> colors.accentSoft
-                    pressed -> colors.surfaceMuted
-                    else -> colors.surfaceRaised
+                    pressed -> colors.surfaceStrong
+                    else -> colors.surfaceMuted
                 },
             animationSpec = tween(MCode.motion.fastMillis),
             label = "projectFilterContainer",
@@ -676,7 +674,7 @@ private fun ProjectFilterChip(
     Box(
         modifier =
             Modifier
-                .height(44.dp)
+                .height(MCode.sizes.touchTarget)
                 .mPressScale(interaction, pressedScale = 0.95f)
                 .clip(RoundedCornerShape(MCode.radii.full))
                 .clickable(
@@ -692,7 +690,6 @@ private fun ProjectFilterChip(
             shape = RoundedCornerShape(MCode.radii.full),
             color = containerColor,
             contentColor = contentColor,
-            border = BorderStroke(1.dp, if (selected) colors.accent.copy(alpha = 0.35f) else colors.cardBorder),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -700,7 +697,7 @@ private fun ProjectFilterChip(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(
-                    imageVector = if (selected) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
+                    imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Folder,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                 )
@@ -1315,7 +1312,7 @@ private fun SidebarChatRow(
             containerColor = colors.surfaceRaised,
             shape = RoundedCornerShape(14.dp),
             tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
+            shadowElevation = MCode.sizes.menuElevation,
         ) {
             SidebarMenuItem(
                 icon = Icons.Rounded.PushPin,

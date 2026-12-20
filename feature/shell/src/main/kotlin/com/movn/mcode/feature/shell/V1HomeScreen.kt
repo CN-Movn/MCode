@@ -1,6 +1,5 @@
 package com.movn.mcode.feature.shell
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -228,7 +227,7 @@ internal fun V1HomeScreen(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.v1_home_subtitle),
-                style = MCode.typography.title3,
+                style = MCode.typography.body,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -324,7 +323,6 @@ private fun HomeRuntimeNotice(
         modifier = modifier,
         shape = RoundedCornerShape(MCode.radii.lg),
         color = colors.surfaceMuted,
-        border = BorderStroke(1.dp, colors.cardBorder),
     ) {
         Row(
             modifier =

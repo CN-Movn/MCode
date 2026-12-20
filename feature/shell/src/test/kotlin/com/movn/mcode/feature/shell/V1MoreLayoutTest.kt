@@ -52,11 +52,9 @@ class V1MoreLayoutTest {
         // The card comfortably holds padding, icon tile, gap, title and one status line.
         val contentWithStatus =
             metrics.cardPaddingVertical * 2 +
-                metrics.iconTileSize +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT +
-                metrics.statusGap +
-                V1MoreLayout.STATUS_LINE_HEIGHT
+                maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT)
         assertTrue("Expected $contentWithStatus <= ${metrics.rowHeight}", metrics.rowHeight >= contentWithStatus)
         assertEquals(8, V1MoreDestination.entries.size)
         assertEquals(4, V1MoreLayout.rowCount(V1MoreDestination.entries.size))
@@ -90,15 +88,13 @@ class V1MoreLayoutTest {
         assertTrue(metrics.rowHeight < V1MoreLayout.COMPACT_BREAKPOINT)
         assertEquals(24.dp, metrics.iconTileSize)
         assertEquals(12.dp, metrics.cardPaddingVertical)
-        assertEquals(6.dp, metrics.iconTitleGap)
+        assertEquals(16.dp, metrics.iconTitleGap)
         val contentWithStatus =
             metrics.cardPaddingVertical * 2 +
-                metrics.iconTileSize +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT +
-                metrics.statusGap +
-                V1MoreLayout.STATUS_LINE_HEIGHT
-        assertEquals(96.dp, contentWithStatus)
+                maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT)
+        assertEquals(88.dp, contentWithStatus)
         assertTrue(metrics.rowHeight >= contentWithStatus)
         assertTrue(metrics.rowHeight >= 48.dp)
         assertDpEquals(available, metrics.rowHeight * 4 + metrics.gap * 3)
@@ -121,12 +117,10 @@ class V1MoreLayoutTest {
         // Fallback cards fit a two-line title and two-line status without clipping.
         val content =
             metrics.cardPaddingVertical * 2 +
-                metrics.iconTileSize +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT * 2 +
-                metrics.statusGap +
-                V1MoreLayout.STATUS_LINE_HEIGHT * 2
-        assertEquals(158.dp, content)
+                maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT * 2)
+        assertEquals(142.dp, content)
         assertTrue(metrics.rowHeight >= content)
         val used = metrics.rowHeight * metrics.rows + metrics.gap * (metrics.rows - 1)
         assertTrue("Fallback grid should overflow and scroll: used=$used available=$available", used > available)
@@ -148,11 +142,9 @@ class V1MoreLayoutTest {
         assertTrue(metrics.rowHeight >= V1MoreLayout.COMFORTABLE_ROW_HEIGHT * scale)
         val content =
             metrics.cardPaddingVertical * 2 +
-                metrics.iconTileSize +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT * 2 * scale +
-                metrics.statusGap +
-                V1MoreLayout.STATUS_LINE_HEIGHT * 2 * scale
+                maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT * 2 * scale)
         assertTrue(metrics.rowHeight >= content)
         assertTrue(metrics.rowHeight * metrics.rows + metrics.gap * (metrics.rows - 1) > available)
     }
@@ -171,11 +163,9 @@ class V1MoreLayoutTest {
         assertTrue(metrics.rowHeight * 4 + metrics.gap * 3 <= available)
         val content =
             metrics.cardPaddingVertical * 2 +
-                metrics.iconTileSize +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT * 2 * scale +
-                metrics.statusGap +
-                V1MoreLayout.STATUS_LINE_HEIGHT * scale
+                maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT * scale)
         assertTrue("Expected $content <= ${metrics.rowHeight}", metrics.rowHeight >= content)
     }
 
@@ -185,20 +175,20 @@ class V1MoreLayoutTest {
         assertFalse(metrics.scrollable)
         assertFalse(metrics.compact)
         assertEquals(V1MoreLayout.MAX_ROW_HEIGHT, metrics.rowHeight)
-        assertEquals(140.dp, metrics.rowHeight)
+        assertEquals(132.dp, metrics.rowHeight)
         assertEquals(2, metrics.textMaxLines)
         assertEquals(1, metrics.statusMaxLines)
     }
 
     @Test
     fun cardGeometryConstantsMatchContentDrivenDesign() {
-        assertEquals(116.dp, V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
-        assertEquals(96.dp, V1MoreLayout.COMPACT_ROW_HEIGHT)
+        assertEquals(108.dp, V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
+        assertEquals(88.dp, V1MoreLayout.COMPACT_ROW_HEIGHT)
         assertEquals(V1MoreLayout.COMPACT_ROW_HEIGHT, V1MoreLayout.MIN_ROW_HEIGHT)
         assertEquals(V1MoreLayout.COMFORTABLE_ROW_HEIGHT, V1MoreLayout.COMPACT_BREAKPOINT)
-        assertEquals(140.dp, V1MoreLayout.TWO_LINE_MIN_HEIGHT)
-        assertEquals(140.dp, V1MoreLayout.MAX_ROW_HEIGHT)
-        assertEquals(158.dp, V1MoreLayout.accessibleRowHeight(1f))
+        assertEquals(132.dp, V1MoreLayout.TWO_LINE_MIN_HEIGHT)
+        assertEquals(132.dp, V1MoreLayout.MAX_ROW_HEIGHT)
+        assertEquals(142.dp, V1MoreLayout.accessibleRowHeight(1f))
         assertTrue("Icon tile should stay in the 24-28dp range", V1MoreLayout.ICON_TILE_SIZE_COMPACT >= 24.dp)
         assertTrue(V1MoreLayout.ICON_TILE_SIZE in 24.dp..28.dp)
         assertTrue("Card padding should stay in the 14-16dp range", V1MoreLayout.CARD_PADDING_VERTICAL in 14.dp..16.dp)
@@ -218,14 +208,14 @@ class V1MoreLayoutTest {
 
     @Test
     fun rowHeightIsUniformAcrossAllRows() {
-        val metrics = V1MoreLayout.metrics(availableHeight = 570.dp, cardCount = 8, fontScale = 1f)
+        val metrics = V1MoreLayout.metrics(availableHeight = 550.dp, cardCount = 8, fontScale = 1f)
         val rows = List(8) { card(V1MoreDestination.entries[it]) }.chunked(V1MoreLayout.COLUMNS)
         assertEquals(4, rows.size)
         assertTrue(rows.all { it.size == 2 })
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
         // All rows use metrics.rowHeight; total fills the available grid area.
-        assertDpEquals(570.dp, metrics.rowHeight * 4 + metrics.gap * 3)
+        assertDpEquals(550.dp, metrics.rowHeight * 4 + metrics.gap * 3)
         assertTrue(metrics.rowHeight < V1MoreLayout.MAX_ROW_HEIGHT)
     }
 

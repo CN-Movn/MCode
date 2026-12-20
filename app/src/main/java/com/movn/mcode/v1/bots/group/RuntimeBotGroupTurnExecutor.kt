@@ -80,17 +80,20 @@ class RuntimeBotGroupTurnExecutor(
     private val runtimeRegistry: RuntimeRegistry,
     private val eventsForRuntime: (String) -> Flow<OpenCodeEvent>,
     private val shouldAutoAccept: () -> Boolean,
+    private val unavailableMessage: (String) -> String,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : BotGroupTurnExecutor {
     constructor(
         runtimeRegistry: RuntimeRegistry,
         activityRepository: RuntimeActivityRepository,
         shouldAutoAccept: () -> Boolean,
+        unavailableMessage: (String) -> String,
         clock: () -> Long = System::currentTimeMillis,
     ) : this(
         runtimeRegistry = runtimeRegistry,
         eventsForRuntime = activityRepository.events::forRuntime,
         shouldAutoAccept = shouldAutoAccept,
+        unavailableMessage = unavailableMessage,
         clock = clock,
     )
 
@@ -114,7 +117,7 @@ class RuntimeBotGroupTurnExecutor(
             }
         val runtimeId = resolveBotGroupRuntimeId(request.bot.agent.id, candidates)
             ?: return BotGroupTurnResult.failed(
-                error = "未找到支持 ${request.bot.agent.displayName} 的可用运行时，请先在 Agent 页面安装或连接。",
+                error = unavailableMessage(request.bot.agent.displayName),
                 durationMillis = duration(),
             )
         val target = runtimeRegistry.target(runtimeId)

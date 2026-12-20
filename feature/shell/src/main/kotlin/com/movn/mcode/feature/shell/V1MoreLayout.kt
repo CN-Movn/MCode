@@ -7,8 +7,7 @@ import androidx.compose.ui.unit.dp
  * Result of fitting the More tab cards into the height left over by the header, the bottom
  * navigation capsule and the system insets.
  *
- * Cards are uniform and content-driven: the icon tile, title and optional one-line status are
- * grouped at the top-left with compact spacing instead of being pushed apart by weighted spacers.
+ * Title and footer form two rows. The icon and status share the footer baseline.
  * [rowHeight] is shared by every row; [textMaxLines] and [statusMaxLines] only grow when the card
  * is tall enough (or the grid falls back to scrolling) so text is never clipped inside a card.
  */
@@ -25,7 +24,6 @@ internal data class V1MoreGridMetrics(
     val cardPaddingHorizontal: Dp = V1MoreLayout.CARD_PADDING_HORIZONTAL,
     val cardPaddingVertical: Dp = V1MoreLayout.CARD_PADDING_VERTICAL,
     val iconTitleGap: Dp = V1MoreLayout.ICON_TITLE_GAP,
-    val statusGap: Dp = V1MoreLayout.STATUS_GAP,
 )
 
 /**
@@ -53,95 +51,40 @@ internal object V1MoreLayout {
     val ICON_SIZE: Dp = 26.dp
     val ICON_SIZE_COMPACT: Dp = 24.dp
     val SEARCH_CLEARANCE: Dp = 60.dp
-    val ICON_TITLE_GAP: Dp = 12.dp
-    val ICON_TITLE_GAP_COMPACT: Dp = 6.dp
-    val STATUS_GAP: Dp = 2.dp
-    val STATUS_GAP_COMPACT: Dp = 0.dp
+    val ICON_TITLE_GAP: Dp = 24.dp
+    val ICON_TITLE_GAP_COMPACT: Dp = 16.dp
     val PIN_ICON_SIZE: Dp = 14.dp
 
-    // Default line heights for title3 (17sp/24sp) and footnote (13sp/18sp) at 16dp UI font size.
+    // Default line heights for title3 (17sp/24sp) and footnote (13sp/19sp) at 16dp UI font size.
     val TITLE_LINE_HEIGHT: Dp = 24.dp
-    val STATUS_LINE_HEIGHT: Dp = 18.dp
+    val STATUS_LINE_HEIGHT: Dp = 19.dp
 
-    /** Natural card height for icon tile + one-line title + one-line status at default scale: 116dp. */
-    val COMFORTABLE_ROW_HEIGHT: Dp =
-        CARD_PADDING_VERTICAL * 2 +
-            ICON_TILE_SIZE +
-            ICON_TITLE_GAP +
-            TITLE_LINE_HEIGHT +
-            STATUS_GAP +
-            STATUS_LINE_HEIGHT
+    // The footer uses the taller of the glyph and the status, never the sum.
+    // Keep breathing room between title and footer even on compact displays.
+    private fun cardHeight(scale: Float, titleLines: Int, statusLines: Int, compact: Boolean = false): Dp {
+        val padding = if (compact) CARD_PADDING_VERTICAL_COMPACT else CARD_PADDING_VERTICAL
+        val tile = if (compact) ICON_TILE_SIZE_COMPACT else ICON_TILE_SIZE
+        val gap = if (compact) ICON_TITLE_GAP_COMPACT else ICON_TITLE_GAP
+        val textScale = scale.coerceAtLeast(1f)
+        return padding * 2 + gap + TITLE_LINE_HEIGHT * titleLines * textScale +
+            maxOf(tile, STATUS_LINE_HEIGHT * statusLines * textScale)
+    }
 
-    /** Dense but complete default-scale card (24dp tile, 12dp padding, 6dp gap): 96dp. */
-    val COMPACT_ROW_HEIGHT: Dp =
-        CARD_PADDING_VERTICAL_COMPACT * 2 +
-            ICON_TILE_SIZE_COMPACT +
-            ICON_TITLE_GAP_COMPACT +
-            TITLE_LINE_HEIGHT +
-            STATUS_GAP_COMPACT +
-            STATUS_LINE_HEIGHT
+    fun comfortableRowHeight(fontScale: Float = 1f) = cardHeight(fontScale, 1, 1)
+    fun compactRowHeight(fontScale: Float = 1f) = cardHeight(fontScale, 1, 1, compact = true)
+    fun twoLineRowHeight(fontScale: Float = 1f) = cardHeight(fontScale, 2, 1)
+    fun accessibleRowHeight(fontScale: Float = 1f) = cardHeight(fontScale, 2, 2)
 
-    /** Compact cards still fit the tile, title and one status line; below this the grid scrolls. */
-    val MIN_ROW_HEIGHT: Dp = COMPACT_ROW_HEIGHT
-
-    /** At or above this height a card uses the comfortable (28dp tile) layout. */
-    val COMPACT_BREAKPOINT: Dp = COMFORTABLE_ROW_HEIGHT
-
-    /** Card height that fits a two-line title plus one status line at 1.0 scale: 140dp. */
-    val TWO_LINE_MIN_HEIGHT: Dp =
-        CARD_PADDING_VERTICAL * 2 +
-            ICON_TILE_SIZE +
-            ICON_TITLE_GAP +
-            TITLE_LINE_HEIGHT * 2 +
-            STATUS_GAP +
-            STATUS_LINE_HEIGHT
-
-    /** Tall screens stop stretching cards past the two-line content height instead of adding blank space. */
-    val MAX_ROW_HEIGHT: Dp = TWO_LINE_MIN_HEIGHT
+    val COMFORTABLE_ROW_HEIGHT = comfortableRowHeight()
+    val COMPACT_ROW_HEIGHT = compactRowHeight()
+    val MIN_ROW_HEIGHT = COMPACT_ROW_HEIGHT
+    val COMPACT_BREAKPOINT = COMFORTABLE_ROW_HEIGHT
+    val TWO_LINE_MIN_HEIGHT = twoLineRowHeight()
+    val MAX_ROW_HEIGHT = TWO_LINE_MIN_HEIGHT
 
     fun rowCount(cardCount: Int, columns: Int = COLUMNS): Int {
         if (cardCount <= 0) return 0
         return (cardCount + columns - 1) / columns
-    }
-
-    /** Height of a comfortable card (28dp tile) for the given effective text scale. */
-    fun comfortableRowHeight(fontScale: Float = 1f): Dp {
-        val scale = fontScale.coerceAtLeast(1f)
-        return CARD_PADDING_VERTICAL * 2 +
-            ICON_TILE_SIZE +
-            ICON_TITLE_GAP +
-            STATUS_GAP +
-            (TITLE_LINE_HEIGHT + STATUS_LINE_HEIGHT) * scale
-    }
-
-    /** Height of a compact card (24dp tile) for the given effective text scale. */
-    fun compactRowHeight(fontScale: Float = 1f): Dp {
-        val scale = fontScale.coerceAtLeast(1f)
-        return CARD_PADDING_VERTICAL_COMPACT * 2 +
-            ICON_TILE_SIZE_COMPACT +
-            ICON_TITLE_GAP_COMPACT +
-            STATUS_GAP_COMPACT +
-            (TITLE_LINE_HEIGHT + STATUS_LINE_HEIGHT) * scale
-    }
-
-    /** Height that fits a two-line title and one status line at the given text scale. */
-    fun twoLineRowHeight(fontScale: Float = 1f): Dp {
-        val scale = fontScale.coerceAtLeast(1f)
-        return CARD_PADDING_VERTICAL * 2 +
-            ICON_TILE_SIZE +
-            ICON_TITLE_GAP +
-            STATUS_GAP +
-            (TITLE_LINE_HEIGHT * 2 + STATUS_LINE_HEIGHT) * scale
-    }
-
-    /** Accessible scroll-fallback height: two title lines and two status lines at the current scale. */
-    fun accessibleRowHeight(fontScale: Float = 1f): Dp {
-        val scale = fontScale.coerceAtLeast(1f)
-        return CARD_PADDING_VERTICAL * 2 +
-            ICON_TILE_SIZE +
-            ICON_TITLE_GAP +
-            STATUS_GAP +
-            (TITLE_LINE_HEIGHT * 2 + STATUS_LINE_HEIGHT * 2) * scale
     }
 
     fun metrics(
@@ -186,7 +129,6 @@ internal object V1MoreLayout {
                     cardPaddingHorizontal = CARD_PADDING_HORIZONTAL,
                     cardPaddingVertical = CARD_PADDING_VERTICAL_COMPACT,
                     iconTitleGap = ICON_TITLE_GAP_COMPACT,
-                    statusGap = STATUS_GAP_COMPACT,
                 )
             }
             else -> {

@@ -36,9 +36,15 @@
     <string name="v1_shell_updating">Updating Linux</string>
     <string name="v1_shell_broken">Linux needs attention</string>
     <string name="v1_shell_unsupported">Unsupported architecture</string>
-    <string name="v1_shell_projects">Projects: %1$d</string>
+    <plurals name="v1_shell_projects">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projects</item>
+    </plurals>
     <string name="v1_shell_agents">Available: %1$d</string>
-    <string name="v1_shell_schedules">Scheduled: %1$d</string>
+    <plurals name="v1_shell_schedules">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
     <string name="v1_shell_removed">This chat no longer exists.</string>
     <string name="v1_shell_no_environment">No environment selected</string>
     <string name="v1_shell_refresh">Model no longer available. Refresh and try again.</string>

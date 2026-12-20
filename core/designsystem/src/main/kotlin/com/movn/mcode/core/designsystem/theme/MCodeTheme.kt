@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 
 internal val LocalMCodeTypography = staticCompositionLocalOf { mcodeTypography() }
 
@@ -52,11 +51,11 @@ private fun MCodeTypography.toMaterialTypography(): Typography =
 
 private fun mcodeShapes() =
     Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(18.dp),
-        large = RoundedCornerShape(24.dp),
-        extraLarge = RoundedCornerShape(28.dp),
+        extraSmall = RoundedCornerShape(MCode.radii.xs),
+        small = RoundedCornerShape(MCode.radii.sm),
+        medium = RoundedCornerShape(MCode.radii.md),
+        large = RoundedCornerShape(MCode.radii.lg),
+        extraLarge = RoundedCornerShape(MCode.radii.xl),
     )
 
 /**

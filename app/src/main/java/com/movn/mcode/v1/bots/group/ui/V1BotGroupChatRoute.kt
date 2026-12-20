@@ -444,7 +444,11 @@ private fun BotGroupChatScreen(
                             .padding(top = 2.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (runState != null && (isRunning || runState.status == BotGroupRunStatus.FAILED)) {
+                    val showRunFailure = runState?.status == BotGroupRunStatus.FAILED &&
+                        (runState.error.isNullOrBlank() || messages.none {
+                            it.taskId == runState.taskId && it.error == runState.error
+                        })
+                    if (runState != null && (isRunning || showRunFailure)) {
                         BotGroupRunStateRow(
                             state = runState,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),

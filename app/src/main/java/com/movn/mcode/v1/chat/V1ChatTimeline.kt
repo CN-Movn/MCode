@@ -160,7 +160,13 @@ internal fun V1ChatTimeline(
             }
         }
         if (showProcessing) {
-            item(key = "v1-processing-row") { V1ProcessingRow(state) }
+            item(key = "v1-processing-row") {
+                Box(Modifier.animateItem(
+                    fadeInSpec = androidx.compose.animation.core.tween(MCode.motion.fastMillis),
+                    placementSpec = null,
+                    fadeOutSpec = null,
+                )) { V1ProcessingRow(state) }
+            }
         }
         items(state.pendingQuestions, key = { "v1-question-${it.request.id}" }) { question ->
             V1QuestionCard(
@@ -352,7 +358,6 @@ private fun V1ImagePart(part: ChatPart.Image) {
                 ),
         shape = shape,
         color = colors.surfaceMuted,
-        border = BorderStroke(1.dp, colors.cardBorder),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -419,8 +424,7 @@ private fun V1FilePart(part: ChatPart.File) {
                     },
                 ),
         shape = shape,
-        color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        color = colors.surfaceMuted,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -535,7 +539,6 @@ private fun V1ActivityGroup(
                     .clickable(role = Role.Button) { expanded = !expanded },
             shape = RoundedCornerShape(MCode.radii.md),
             color = colors.surfaceMuted,
-            border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.75f)),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -655,7 +658,6 @@ private fun V1ReasoningRow(part: ChatPart.Reasoning) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MCode.radii.sm),
         color = colors.surfaceMuted.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, colors.divider),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -719,8 +721,7 @@ private fun V1ToolRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        color = colors.surfaceMuted,
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
@@ -856,7 +857,6 @@ private fun V1PlainCode(text: String) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MCode.radii.sm),
         color = colors.codeSurface,
-        border = BorderStroke(1.dp, colors.cardBorder),
     ) {
         SelectionContainer {
             Box(
@@ -891,8 +891,7 @@ private fun V1PatchRow(
                 .clip(shape)
                 .clickable(role = Role.Button, onClick = onOpen),
         shape = shape,
-        color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        color = colors.surfaceMuted,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -977,8 +976,7 @@ private fun V1SubagentCard(
                     },
                 ),
         shape = shape,
-        color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        color = colors.surfaceMuted,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -1058,8 +1056,7 @@ private fun V1TodoCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MCode.radii.md),
-        color = colors.surfaceRaised,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        color = colors.surfaceMuted,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1187,8 +1184,7 @@ private fun V1TurnArtifactsCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(MCode.radii.lg),
-                color = colors.surfaceRaised,
-                border = BorderStroke(1.dp, colors.cardBorder),
+                color = colors.surfaceMuted,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1296,8 +1292,7 @@ private fun V1TurnArtifactsCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(MCode.radii.lg),
-                color = colors.surfaceRaised,
-                border = BorderStroke(1.dp, colors.cardBorder),
+                color = colors.surfaceMuted,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1413,14 +1408,20 @@ private fun V1ProcessingRow(state: ChatUiState) {
             strokeWidth = 2.dp,
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = label,
-            style = MCode.typography.footnote,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        androidx.compose.animation.Crossfade(
+            targetState = label,
+            animationSpec = androidx.compose.animation.core.tween(MCode.motion.fastMillis),
             modifier = Modifier.weight(1f, fill = false),
-        )
+            label = "processingStatus",
+        ) { status ->
+            Text(
+                text = status,
+                style = MCode.typography.footnote,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (retry?.message?.isNotBlank() == true) {
             Spacer(Modifier.width(6.dp))
             Text(

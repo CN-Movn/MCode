@@ -3,7 +3,6 @@ package com.movn.mcode.v1.more.projects
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -387,8 +386,7 @@ internal fun V1ConfirmDialog(
                 shape = RoundedCornerShape(MCode.radii.lg),
                 color = colors.surfaceRaised,
                 contentColor = colors.textPrimary,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                shadowElevation = 6.dp,
+                shadowElevation = MCode.sizes.menuElevation,
             ) {
                 Column(Modifier.padding(20.dp)) {
                     Text(

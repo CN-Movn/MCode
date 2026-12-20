@@ -37,14 +37,14 @@ fun mcodeTypography(uiFontSize: Int = 16, codeFontSize: Int = 13): MCodeTypograp
 
     return MCodeTypography(
         display = style(32f, 38f, FontWeight.Bold),
-        title1 = style(24f, 30f, FontWeight.Bold),
+        title1 = style(24f, 32f, FontWeight.SemiBold),
         title2 = style(20f, 26f, FontWeight.SemiBold),
         title3 = style(17f, 24f, FontWeight.SemiBold),
         body = style(16f, 24f, FontWeight.Normal),
-        bodyStrong = style(16f, 24f, FontWeight.SemiBold),
+        bodyStrong = style(16f, 23f, FontWeight.Medium),
         callout = style(15f, 22f, FontWeight.Normal),
         subhead = style(14f, 20f, FontWeight.Medium),
-        footnote = style(13f, 18f, FontWeight.Normal),
+        footnote = style(13f, 19f, FontWeight.Normal),
         caption = style(12f, 16f, FontWeight.Medium),
         mono =
             TextStyle(
@@ -67,8 +67,8 @@ data class MCodeSpacing(
     val xxl: Dp = 28.dp,
     val xxxl: Dp = 34.dp,
     val screenHorizontal: Dp = 16.dp,
-    val cardPadding: Dp = 14.dp,
-    val cardGap: Dp = 10.dp,
+    val cardPadding: Dp = 16.dp,
+    val cardGap: Dp = 12.dp,
 )
 
 @Immutable
@@ -100,7 +100,7 @@ data class MCodeMotion(
 
 @Immutable
 data class MCodeSizes(
-    val floatingButton: Dp = 38.dp,
+    val floatingButton: Dp = 40.dp,
     val touchTarget: Dp = 48.dp,
     val chipHeight: Dp = 34.dp,
     val composerMinHeight: Dp = 48.dp,
@@ -112,6 +112,7 @@ data class MCodeSizes(
     val botAvatarLarge: Dp = 48.dp,
     val sidebarMaxWidth: Dp = 344.dp,
     val sidebarMaxFraction: Float = 0.86f,
+    val menuElevation: Dp = 3.dp,
     val progressHeight: Dp = 3.dp,
 )
 

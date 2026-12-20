@@ -36,9 +36,13 @@
     <string name="v1_shell_updating">正在更新环境</string>
     <string name="v1_shell_broken">环境异常</string>
     <string name="v1_shell_unsupported">不支持当前架构</string>
-    <string name="v1_shell_projects">%1$d 个项目</string>
+    <plurals name="v1_shell_projects">
+        <item quantity="other">%1$d 个项目</item>
+    </plurals>
     <string name="v1_shell_agents">%1$d 个可用</string>
-    <string name="v1_shell_schedules">%1$d 个已安排</string>
+    <plurals name="v1_shell_schedules">
+        <item quantity="other">%1$d 项任务</item>
+    </plurals>
     <string name="v1_shell_removed">会话已不存在或已被删除</string>
     <string name="v1_shell_no_environment">未选择运行环境</string>
     <string name="v1_shell_refresh">该模型已不在当前运行时的模型目录中，请刷新后重试</string>

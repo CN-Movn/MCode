@@ -995,8 +995,7 @@ private fun V1Dialog(
                 shape = RoundedCornerShape(MCode.radii.lg),
                 color = colors.surfaceRaised,
                 contentColor = colors.textPrimary,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                shadowElevation = 8.dp,
+                shadowElevation = MCode.sizes.menuElevation,
             ) {
                 Column(
                     modifier =

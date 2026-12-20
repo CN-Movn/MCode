@@ -1707,9 +1707,13 @@ fun MCodeV1App(
     val availableTargetCount = runtimeTargets.count { stateOf(it) !is RuntimeState.Unavailable }
     val moreSummaries =
         mapOf(
-            V1MoreDestination.PROJECTS to context.getString(R.string.v1_shell_projects, workspaceState.workspaces.size),
+            V1MoreDestination.PROJECTS to context.resources.getQuantityString(
+                R.plurals.v1_shell_projects, workspaceState.workspaces.size, workspaceState.workspaces.size,
+            ),
             V1MoreDestination.AGENTS to context.getString(R.string.v1_shell_agents, availableTargetCount),
-            V1MoreDestination.SCHEDULES to context.getString(R.string.v1_shell_schedules, schedules.size),
+            V1MoreDestination.SCHEDULES to context.resources.getQuantityString(
+                R.plurals.v1_shell_schedules, schedules.size, schedules.size,
+            ),
         )
     val moreCards =
         V1MoreDestination.entries.map { destination ->
@@ -2070,6 +2074,16 @@ fun MCodeV1App(
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
+        val lightBars = !com.movn.mcode.core.designsystem.theme.MCode.colors.isDark
+        val window = (context as? android.app.Activity)?.window
+        LaunchedEffect(window, lightBars) {
+            if (window != null) {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
+                }
+            }
+        }
         if (onboardingVisible) {
             V1OnboardingRoute(
                 app = app,

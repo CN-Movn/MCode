@@ -43,6 +43,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -329,6 +333,19 @@ private fun MProgressiveComposerCore(
     val focusManager = LocalFocusManager.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // Collapse only after this field actually opened the IME. A hardware keyboard may never
+    // show one. Keep focus and selection for pending drafts and attachment-only messages.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val empty = text.isEmpty() && !hasAttachments
+    LaunchedEffect(focused, empty, ime, density) {
+        if (!focused || !empty) return@LaunchedEffect
+        var wasVisible = false
+        snapshotFlow { ime.getBottom(density) > 0 }.collect { visible ->
+            if (wasVisible && !visible) focusManager.clearFocus()
+            wasVisible = visible
+        }
+    }
     val hasModelChip = onModelChipClick != null && !modelChipLabel.isNullOrBlank()
     val uiState =
         mComposerUiState(

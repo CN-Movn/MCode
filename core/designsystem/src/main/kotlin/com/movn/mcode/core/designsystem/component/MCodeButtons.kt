@@ -2,7 +2,6 @@ package com.movn.mcode.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +59,7 @@ fun MFloatingIconButton(
     size: Dp = MCode.sizes.floatingButton,
 ) {
     val colors = MCode.colors
-    val resolvedContainer = containerColor ?: if (selected) colors.accentSoft else colors.surfaceRaised
+    val resolvedContainer = containerColor ?: if (selected) colors.accentSoft else colors.surfaceMuted
     val resolvedContent = contentColor ?: if (selected) colors.accent else colors.textPrimary
     val interaction = remember { MutableInteractionSource() }
     Box(
@@ -84,8 +83,6 @@ fun MFloatingIconButton(
             shape = CircleShape,
             color = resolvedContainer,
             contentColor = resolvedContent,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            shadowElevation = 1.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -180,8 +177,8 @@ fun MPillButton(
             targetValue =
                 when {
                     selected -> colors.accentSoft
-                    pressed -> colors.surfaceMuted
-                    else -> colors.surfaceStrong
+                    pressed -> colors.surfaceStrong
+                    else -> colors.surfaceMuted
                 },
             animationSpec = tween(MCode.motion.fastMillis),
             label = "pillButtonBackground",
@@ -213,7 +210,6 @@ fun MPillButton(
         shape = RoundedCornerShape(MCode.radii.full),
         color = background,
         contentColor = foreground,
-        border = if (selected) null else BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.7f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -239,7 +235,7 @@ fun MPillButton(
 }
 
 /**
- * Rounded 24dp card with hairline border and optional click. Avoids heavy shadows to keep the
+ * Tonal card with no outline and optional click. Avoids heavy shadows to keep the
  * interface calm in both light and dark themes.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -266,8 +262,8 @@ fun MCard(
         animateColorAsState(
             targetValue =
                 when {
-                    pressed && onClick != null && containerColor == null -> colors.surfaceMuted
-                    else -> containerColor ?: colors.surfaceRaised
+                    pressed -> colors.surfaceStrong
+                    else -> containerColor ?: colors.surfaceMuted
                 },
             animationSpec = tween(MCode.motion.fastMillis),
             label = "cardContainer",
@@ -303,8 +299,6 @@ fun MCard(
         shape = shape,
         color = animatedContainer,
         contentColor = colors.textPrimary,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        shadowElevation = 0.dp,
     ) {
         Box(Modifier.padding(contentPadding)) {
             content()
@@ -364,10 +358,7 @@ fun MIconTile(
 ) {
     Box(
         modifier =
-            modifier
-                .size(size)
-                .clip(RoundedCornerShape(14.dp))
-                .background(tint.copy(alpha = if (MCode.colors.isDark) 0.18f else 0.11f)),
+            modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
