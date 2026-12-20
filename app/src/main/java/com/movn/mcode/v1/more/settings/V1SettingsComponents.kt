@@ -43,6 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
+import com.yugahashimoto.andcode.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -74,7 +76,7 @@ internal fun V1SettingsTopBar(
     ) {
         MFloatingIconButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "返回",
+            contentDescription = stringResource(R.string.v1_pref_main_back),
             onClick = onBack,
         )
         Spacer(Modifier.width(12.dp))
@@ -119,8 +121,8 @@ internal fun V1SettingsDivider() {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(1.dp)
+                .padding(start = 52.dp, end = 16.dp)
+                .height(0.5.dp)
                 .background(MCode.colors.divider),
     )
 }
@@ -156,8 +158,8 @@ internal fun V1SettingsRow(
     ) {
         MIconTile(
             icon = icon,
-            tint = iconTint,
-            size = 36.dp,
+            tint = if (iconTint == colors.error) iconTint else colors.textSecondary,
+            size = 24.dp,
             iconSize = 20.dp,
         )
         Spacer(Modifier.width(12.dp))
@@ -225,8 +227,8 @@ internal fun V1SettingsStepperRow(
     ) {
         MIconTile(
             icon = icon,
-            tint = iconTint,
-            size = 36.dp,
+            tint = if (iconTint == colors.error) iconTint else colors.textSecondary,
+            size = 24.dp,
             iconSize = 20.dp,
         )
         Spacer(Modifier.width(12.dp))
@@ -250,7 +252,7 @@ internal fun V1SettingsStepperRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepperButton(
                 symbol = "−",
-                contentDescription = "减小$title",
+                contentDescription = stringResource(R.string.v1_pref_main_decrease, title),
                 enabled = decrementEnabled,
                 onClick = onDecrement,
             )
@@ -264,7 +266,7 @@ internal fun V1SettingsStepperRow(
             )
             StepperButton(
                 symbol = "+",
-                contentDescription = "增大$title",
+                contentDescription = stringResource(R.string.v1_pref_main_increase, title),
                 enabled = incrementEnabled,
                 onClick = onIncrement,
             )
@@ -369,7 +371,7 @@ internal fun V1SettingsChoiceDialog(
     selectedKey: String?,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
-    emptyText: String = "暂无可选项",
+    emptyText: String = stringResource(R.string.v1_pref_main_options),
 ) {
     val colors = MCode.colors
     Dialog(
@@ -437,7 +439,7 @@ internal fun V1SettingsChoiceDialog(
                                         Spacer(Modifier.width(8.dp))
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
-                                            contentDescription = "已选中",
+                                            contentDescription = stringResource(R.string.v1_pref_main_selected),
                                             tint = colors.accent,
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -450,7 +452,7 @@ internal fun V1SettingsChoiceDialog(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        MPillButton(text = "关闭", onClick = onDismiss)
+                        MPillButton(text = stringResource(R.string.v1_pref_main_close), onClick = onDismiss)
                     }
                 }
             }
@@ -491,7 +493,7 @@ internal fun V1SettingsConfirmDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MPillButton(text = "取消", onClick = onDismiss)
+                        MPillButton(text = stringResource(R.string.v1_pref_main_cancel), onClick = onDismiss)
                         Surface(
                             modifier =
                                 Modifier

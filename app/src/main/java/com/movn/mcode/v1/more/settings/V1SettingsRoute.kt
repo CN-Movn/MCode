@@ -332,10 +332,10 @@ private fun V1SettingsMain(
 
     val selectedPresetLabel =
         when {
-            selectedPresetId == null -> "未选择"
+            selectedPresetId == null -> context.getString(R.string.v1_pref_main_unset)
             else -> {
                 val preset = presets.firstOrNull { it.id == selectedPresetId }
-                if (preset != null) systemPromptDisplayName(preset) else "预设已不存在"
+                if (preset != null) systemPromptDisplayName(preset) else context.getString(R.string.v1_pref_main_missing)
             }
         }
 
@@ -368,7 +368,7 @@ private fun V1SettingsMain(
                 .navigationBarsPadding(),
     ) {
         Column(Modifier.fillMaxSize()) {
-            V1SettingsTopBar(title = "设置", onBack = onBack)
+            V1SettingsTopBar(title = context.getString(R.string.v1_pref_main_title), onBack = onBack)
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
@@ -381,11 +381,11 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "environment") {
-                    V1SettingsSection("运行环境") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_runtime)) {
                         V1SettingsRow(
                             icon = Icons.Rounded.Dns,
                             iconTint = colors.textSecondary,
-                            title = "环境管理",
+                            title = context.getString(R.string.v1_pref_main_environment),
                             subtitle = environmentSummary,
                             onClick = onOpenEnvironment,
                         )
@@ -393,29 +393,29 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "appearance") {
-                    V1SettingsSection("外观") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_appearance)) {
                         V1SettingsRow(
                             icon = Icons.Rounded.Palette,
                             iconTint = colors.categoryProject,
-                            title = "主题",
-                            value = themeDisplayName(preferences.theme),
+                            title = context.getString(R.string.v1_pref_main_theme),
+                            value = context.themeDisplayName(preferences.theme),
                             onClick = { dialog = SettingsDialog.Theme },
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.Translate,
                             iconTint = colors.categoryProject,
-                            title = "语言",
-                            subtitle = "切换后界面会重新加载以应用语言",
-                            value = languageDisplayName(preferences.language),
+                            title = context.getString(R.string.v1_pref_main_language),
+                            subtitle = context.getString(R.string.v1_pref_main_language_hint),
+                            value = context.languageDisplayName(preferences.language),
                             onClick = { dialog = SettingsDialog.Language },
                         )
                         V1SettingsDivider()
                         V1SettingsStepperRow(
                             icon = Icons.Rounded.FormatSize,
                             iconTint = colors.categoryFiles,
-                            title = "界面字号",
-                            subtitle = "调整界面文字的基础字号（$UI_FONT_MIN–${UI_FONT_MAX}sp）",
+                            title = context.getString(R.string.v1_pref_main_size),
+                            subtitle = context.getString(R.string.v1_pref_main_size_hint, UI_FONT_MIN, UI_FONT_MAX),
                             value = "${preferences.uiFontSize}sp",
                             decrementEnabled = preferences.uiFontSize > UI_FONT_MIN,
                             incrementEnabled = preferences.uiFontSize < UI_FONT_MAX,
@@ -434,8 +434,8 @@ private fun V1SettingsMain(
                         V1SettingsStepperRow(
                             icon = Icons.Rounded.DataObject,
                             iconTint = colors.categorySubscription,
-                            title = "代码字号",
-                            subtitle = "调整代码与等宽文本的字号（$CODE_FONT_MIN–${CODE_FONT_MAX}sp）",
+                            title = context.getString(R.string.v1_pref_main_code_size),
+                            subtitle = context.getString(R.string.v1_pref_main_code_size_hint, CODE_FONT_MIN, CODE_FONT_MAX),
                             value = "${preferences.codeFontSize}sp",
                             decrementEnabled = preferences.codeFontSize > CODE_FONT_MIN,
                             incrementEnabled = preferences.codeFontSize < CODE_FONT_MAX,
@@ -454,14 +454,14 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Vibration,
                             iconTint = colors.categoryMcp,
-                            title = "触感反馈",
-                            subtitle = "在按钮和选择操作时提供轻微振动反馈",
+                            title = context.getString(R.string.v1_pref_main_haptics),
+                            subtitle = context.getString(R.string.v1_pref_main_haptics_hint),
                             onClick = { app.preferences.setHapticsEnabled(!preferences.hapticsEnabled) },
                             trailing = {
                                 SettingsSwitch(
                                     checked = preferences.hapticsEnabled,
                                     onCheckedChange = { app.preferences.setHapticsEnabled(it) },
-                                    contentDescription = "触感反馈",
+                                    contentDescription = context.getString(R.string.v1_pref_main_haptics),
                                 )
                             },
                         )
@@ -478,27 +478,27 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "chat") {
-                    V1SettingsSection("对话与输入") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_input)) {
                         V1SettingsRow(
                             icon = Icons.AutoMirrored.Rounded.Send,
                             iconTint = colors.categoryProject,
-                            title = "发送行为",
-                            subtitle = "运行中发送消息时的处理方式",
-                            value = sendBehaviorDisplayName(preferences.sendBehavior),
+                            title = context.getString(R.string.v1_pref_main_behavior),
+                            subtitle = context.getString(R.string.v1_pref_main_behavior_hint),
+                            value = context.sendBehaviorDisplayName(preferences.sendBehavior),
                             onClick = { dialog = SettingsDialog.SendBehavior },
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.AutoMirrored.Rounded.KeyboardReturn,
                             iconTint = colors.categoryMcp,
-                            title = "回车发送",
-                            subtitle = "按 Enter 直接发送消息，Shift+Enter 换行",
+                            title = context.getString(R.string.v1_pref_main_enter),
+                            subtitle = context.getString(R.string.v1_pref_main_enter_hint),
                             onClick = { app.preferences.setEnterToSend(!preferences.enterToSend) },
                             trailing = {
                                 SettingsSwitch(
                                     checked = preferences.enterToSend,
                                     onCheckedChange = { app.preferences.setEnterToSend(it) },
-                                    contentDescription = "回车发送",
+                                    contentDescription = context.getString(R.string.v1_pref_main_enter),
                                 )
                             },
                         )
@@ -506,8 +506,8 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Shield,
                             iconTint = colors.categoryFiles,
-                            title = "自动允许工具权限",
-                            subtitle = "Agent 请求工具权限时自动批准；可在单个计划中覆盖",
+                            title = context.getString(R.string.v1_pref_main_allow),
+                            subtitle = context.getString(R.string.v1_pref_main_allow_hint),
                             onClick = {
                                 app.preferences.setAutoAcceptPermissions(!preferences.autoAcceptPermissions)
                             },
@@ -515,7 +515,7 @@ private fun V1SettingsMain(
                                 SettingsSwitch(
                                     checked = preferences.autoAcceptPermissions,
                                     onCheckedChange = { app.preferences.setAutoAcceptPermissions(it) },
-                                    contentDescription = "自动允许工具权限",
+                                    contentDescription = context.getString(R.string.v1_pref_main_allow),
                                 )
                             },
                         )
@@ -523,8 +523,8 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Psychology,
                             iconTint = colors.categorySubscription,
-                            title = "自动展开推理",
-                            subtitle = "显示消息时默认展开模型的推理内容",
+                            title = context.getString(R.string.v1_pref_main_reasoning),
+                            subtitle = context.getString(R.string.v1_pref_main_reasoning_hint),
                             onClick = {
                                 app.preferences.setAutoExpandReasoning(!preferences.autoExpandReasoning)
                             },
@@ -532,7 +532,7 @@ private fun V1SettingsMain(
                                 SettingsSwitch(
                                     checked = preferences.autoExpandReasoning,
                                     onCheckedChange = { app.preferences.setAutoExpandReasoning(it) },
-                                    contentDescription = "自动展开推理",
+                                    contentDescription = context.getString(R.string.v1_pref_main_reasoning),
                                 )
                             },
                         )
@@ -540,30 +540,30 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Tune,
                             iconTint = colors.categoryProject,
-                            title = "工具调用详情",
-                            subtitle = "工具调用在对话中的展开程度",
-                            value = toolCallDetailDisplayName(preferences.toolCallDetailLevel),
+                            title = context.getString(R.string.v1_pref_main_details),
+                            subtitle = context.getString(R.string.v1_pref_main_details_hint),
+                            value = context.toolCallDetailDisplayName(preferences.toolCallDetailLevel),
                             onClick = { dialog = SettingsDialog.ToolCallDetail },
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.Speed,
                             iconTint = colors.categoryMcp,
-                            title = "额度显示方式",
-                            subtitle = "订阅额度环显示剩余还是已用百分比",
-                            value = rateLimitDisplayName(preferences.rateLimitDisplayMode),
+                            title = context.getString(R.string.v1_pref_main_usage),
+                            subtitle = context.getString(R.string.v1_pref_main_usage_hint),
+                            value = context.rateLimitDisplayName(preferences.rateLimitDisplayMode),
                             onClick = { dialog = SettingsDialog.RateLimitDisplay },
                         )
                     }
                 }
 
                 item(key = "sessions") {
-                    V1SettingsSection("会话与归档") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_archive)) {
                         V1SettingsRow(
                             icon = Icons.Rounded.Archive,
                             iconTint = colors.categoryFiles,
-                            title = "自动归档不活跃会话",
-                            subtitle = "归档超过指定天数未更新的会话",
+                            title = context.getString(R.string.v1_pref_main_stale),
+                            subtitle = context.getString(R.string.v1_pref_main_stale_hint),
                             onClick = {
                                 app.preferences.setAutoArchiveStaleEnabled(!preferences.autoArchiveStaleEnabled)
                             },
@@ -571,7 +571,7 @@ private fun V1SettingsMain(
                                 SettingsSwitch(
                                     checked = preferences.autoArchiveStaleEnabled,
                                     onCheckedChange = { app.preferences.setAutoArchiveStaleEnabled(it) },
-                                    contentDescription = "自动归档不活跃会话",
+                                    contentDescription = context.getString(R.string.v1_pref_main_stale),
                                 )
                             },
                         )
@@ -579,17 +579,17 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Timer,
                             iconTint = colors.categoryFiles,
-                            title = "归档阈值",
-                            subtitle = "仅在开启自动归档时生效",
-                            value = "${preferences.autoArchiveStaleDays} 天",
+                            title = context.getString(R.string.v1_pref_main_days_limit),
+                            subtitle = context.getString(R.string.v1_pref_main_days_hint),
+                            value = context.getString(R.string.v1_pref_main_days, preferences.autoArchiveStaleDays),
                             onClick = { dialog = SettingsDialog.ArchiveDays },
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.Storage,
                             iconTint = colors.categorySubscription,
-                            title = "限制活跃会话数",
-                            subtitle = "活跃会话超过上限时归档最旧的会话",
+                            title = context.getString(R.string.v1_pref_main_limit),
+                            subtitle = context.getString(R.string.v1_pref_main_limit_hint),
                             onClick = {
                                 app.preferences.setAutoArchiveMaxSessionsEnabled(
                                     !preferences.autoArchiveMaxSessionsEnabled,
@@ -599,7 +599,7 @@ private fun V1SettingsMain(
                                 SettingsSwitch(
                                     checked = preferences.autoArchiveMaxSessionsEnabled,
                                     onCheckedChange = { app.preferences.setAutoArchiveMaxSessionsEnabled(it) },
-                                    contentDescription = "限制活跃会话数",
+                                    contentDescription = context.getString(R.string.v1_pref_main_limit),
                                 )
                             },
                         )
@@ -607,9 +607,9 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.Storage,
                             iconTint = colors.categorySubscription,
-                            title = "活跃会话上限",
-                            subtitle = "仅在开启上限时生效",
-                            value = "${preferences.autoArchiveMaxSessions} 个",
+                            title = context.getString(R.string.v1_pref_main_max),
+                            subtitle = context.getString(R.string.v1_pref_main_max_hint),
+                            value = context.getString(R.string.v1_pref_main_count, preferences.autoArchiveMaxSessions),
                             onClick = { dialog = SettingsDialog.MaxSessions },
                         )
                         V1SettingsDivider()
@@ -640,17 +640,17 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "agent") {
-                    V1SettingsSection("Agent 与规则") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_rules)) {
                         V1SettingsRow(
                             icon = Icons.AutoMirrored.Rounded.Rule,
                             iconTint = colors.categoryProject,
-                            title = "共享 Agent 规则",
-                            subtitle = "同时提供给 OpenCode、Antigravity 和 Codex 的补充指令",
+                            title = context.getString(R.string.v1_pref_main_shared),
+                            subtitle = context.getString(R.string.v1_pref_main_shared_hint),
                             value =
                                 if (preferences.agentInstructions.isBlank()) {
-                                    "未设置"
+                                    context.getString(R.string.v1_pref_main_empty)
                                 } else {
-                                    "${preferences.agentInstructions.length} 字"
+                                    context.getString(R.string.v1_pref_main_chars, preferences.agentInstructions.length)
                                 },
                             onClick = { onOpenPage(SettingsPage.AgentInstructions) },
                         )
@@ -658,8 +658,8 @@ private fun V1SettingsMain(
                         V1SettingsRow(
                             icon = Icons.Rounded.AutoAwesome,
                             iconTint = colors.categoryScheduled,
-                            title = "系统提示词预设",
-                            subtitle = "在编码、调试、研究或创意等工作方式间切换",
+                            title = context.getString(R.string.v1_pref_main_presets),
+                            subtitle = context.getString(R.string.v1_pref_main_presets_hint),
                             value = selectedPresetLabel,
                             onClick = { onOpenPage(SettingsPage.SystemPromptPresets) },
                         )
@@ -956,12 +956,12 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "privacy") {
-                    V1SettingsSection("数据与隐私") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_data)) {
                         V1SettingsRow(
                             icon = Icons.Rounded.BarChart,
                             iconTint = colors.categorySubscription,
-                            title = "匿名使用分析与崩溃报告",
-                            subtitle = "默认关闭；开启后发送匿名统计与崩溃报告，不包含代码、提示词或凭据",
+                            title = context.getString(R.string.v1_pref_main_analytics),
+                            subtitle = context.getString(R.string.v1_pref_main_analytics_hint),
                             onClick = {
                                 app.preferences.setAnalyticsEnabled(!preferences.analyticsEnabled)
                             },
@@ -969,7 +969,7 @@ private fun V1SettingsMain(
                                 SettingsSwitch(
                                     checked = preferences.analyticsEnabled,
                                     onCheckedChange = { app.preferences.setAnalyticsEnabled(it) },
-                                    contentDescription = "匿名使用分析与崩溃报告",
+                                    contentDescription = context.getString(R.string.v1_pref_main_analytics),
                                 )
                             },
                         )
@@ -977,7 +977,7 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "legal") {
-                    V1SettingsSection("法律与隐私") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_legal)) {
                         mainLegalRows.forEachIndexed { index, row ->
                             if (index > 0) V1SettingsDivider()
                             V1SettingsRow(
@@ -991,7 +991,7 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "licenses") {
-                    V1SettingsSection("许可证全文") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_licenses)) {
                         licenseRows.forEachIndexed { index, row ->
                             if (index > 0) V1SettingsDivider()
                             V1SettingsRow(
@@ -1005,32 +1005,32 @@ private fun V1SettingsMain(
                 }
 
                 item(key = "about") {
-                    V1SettingsSection("关于") {
+                    V1SettingsSection(context.getString(R.string.v1_pref_main_about)) {
                         V1SettingsRow(
                             icon = Icons.Rounded.Info,
                             iconTint = colors.categoryProject,
-                            title = "应用名称",
+                            title = context.getString(R.string.v1_pref_main_app_name),
                             value = "MCode",
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.Info,
                             iconTint = colors.categoryProject,
-                            title = "版本",
+                            title = context.getString(R.string.v1_pref_main_version),
                             value = BuildConfig.VERSION_NAME,
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.DataObject,
                             iconTint = colors.categoryProject,
-                            title = "构建号",
+                            title = context.getString(R.string.v1_pref_main_build),
                             value = BuildConfig.VERSION_CODE.toString(),
                         )
                         V1SettingsDivider()
                         V1SettingsRow(
                             icon = Icons.Rounded.Info,
                             iconTint = colors.categoryProject,
-                            title = "应用包名",
+                            title = context.getString(R.string.v1_pref_main_package),
                             value = context.packageName,
                         )
                     }
@@ -1038,7 +1038,7 @@ private fun V1SettingsMain(
 
                 item(key = "footer") {
                     V1SettingsNote(
-                        "所有设置修改后会立即保存到本机。MCode 的对话、定时任务、Bot 与设置数据均保存在本机应用私有存储中；仅当你主动连接远程运行目标或开启匿名分析时才会与外部通信。",
+                        context.getString(R.string.v1_pref_main_local),
                     )
                 }
             }
@@ -1049,31 +1049,31 @@ private fun V1SettingsMain(
         null -> Unit
         SettingsDialog.Theme -> {
             V1SettingsChoiceDialog(
-                title = "选择主题",
+                title = context.getString(R.string.v1_pref_main_choose_theme),
                 options =
                     listOf(
-                        SettingsChoice(key = "light", label = "浅色", subtitle = "始终使用浅色界面"),
-                        SettingsChoice(key = "dark", label = "深色", subtitle = "始终使用深色界面"),
-                        SettingsChoice(key = "auto", label = "跟随系统", subtitle = "跟随系统的深色模式设置"),
+                        SettingsChoice(key = "light", label = context.getString(R.string.v1_pref_main_light), subtitle = context.getString(R.string.v1_pref_main_light_hint)),
+                        SettingsChoice(key = "dark", label = context.getString(R.string.v1_pref_main_dark), subtitle = context.getString(R.string.v1_pref_main_dark_hint)),
+                        SettingsChoice(key = "auto", label = context.getString(R.string.v1_pref_main_system), subtitle = context.getString(R.string.v1_pref_main_system_hint)),
                     ),
                 selectedKey = preferences.theme.takeIf { it == "light" || it == "dark" || it == "auto" },
                 onSelect = { key ->
                     app.preferences.setTheme(key)
                     dialog = null
-                    notice = SettingsNotice("主题已切换为「${themeDisplayName(key)}」。", MBannerTone.SUCCESS)
+                    notice = SettingsNotice(context.getString(R.string.v1_pref_main_theme_set, context.themeDisplayName(key)), MBannerTone.SUCCESS)
                 },
                 onDismiss = { dialog = null },
             )
         }
         SettingsDialog.Language -> {
             V1SettingsChoiceDialog(
-                title = "选择语言",
+                title = context.getString(R.string.v1_pref_main_choose_language),
                 options =
                     AppLanguage.supported.map { code ->
                         SettingsChoice(
                             key = code,
-                            label = languageDisplayName(code),
-                            subtitle = if (code == AppLanguage.SYSTEM) "跟随系统语言设置" else code,
+                            label = context.languageDisplayName(code),
+                            subtitle = if (code == AppLanguage.SYSTEM) context.getString(R.string.v1_pref_main_follow_language) else code,
                         )
                     },
                 selectedKey = preferences.language,
@@ -1087,13 +1087,13 @@ private fun V1SettingsMain(
                             } else {
                                 notice =
                                     SettingsNotice(
-                                        text = "语言已保存为「${languageDisplayName(code)}」，重新打开应用后生效。",
+                                        text = context.getString(R.string.v1_pref_main_language_set, context.languageDisplayName(code)),
                                         tone = MBannerTone.INFO,
                                     )
                             }
                         }
                         .onFailure {
-                            notice = SettingsNotice("保存语言失败：${it.message ?: "未知错误"}", MBannerTone.ERROR)
+                            notice = SettingsNotice(context.getString(R.string.v1_pref_main_language_error, it.message ?: context.getString(R.string.v1_pref_main_unknown)), MBannerTone.ERROR)
                         }
                 },
                 onDismiss = { dialog = null },
@@ -1101,28 +1101,28 @@ private fun V1SettingsMain(
         }
         SettingsDialog.SendBehavior -> {
             V1SettingsChoiceDialog(
-                title = "选择发送行为",
+                title = context.getString(R.string.v1_pref_main_choose_behavior),
                 options =
                     listOf(
                         SettingsChoice(
                             key = "auto",
-                            label = "自动",
-                            subtitle = "根据运行时能力选择：支持时优先引导，否则打断当前运行",
+                            label = context.getString(R.string.v1_pref_main_auto),
+                            subtitle = context.getString(R.string.v1_pref_main_auto_hint),
                         ),
                         SettingsChoice(
                             key = "steer",
-                            label = "引导（Steer）",
-                            subtitle = "在运行中继续向当前会话追加输入；不支持时自动改为排队",
+                            label = context.getString(R.string.v1_pref_main_steer),
+                            subtitle = context.getString(R.string.v1_pref_main_steer_hint),
                         ),
                         SettingsChoice(
                             key = "queue",
-                            label = "排队",
-                            subtitle = "当前运行结束后再发送新消息",
+                            label = context.getString(R.string.v1_pref_main_queue),
+                            subtitle = context.getString(R.string.v1_pref_main_queue_hint),
                         ),
                         SettingsChoice(
                             key = "interrupt",
-                            label = "打断",
-                            subtitle = "中断当前运行并立即发送新消息",
+                            label = context.getString(R.string.v1_pref_main_interrupt),
+                            subtitle = context.getString(R.string.v1_pref_main_interrupt_hint),
                         ),
                     ),
                 selectedKey = preferences.sendBehavior,
@@ -1135,11 +1135,11 @@ private fun V1SettingsMain(
         }
         SettingsDialog.ToolCallDetail -> {
             V1SettingsChoiceDialog(
-                title = "选择工具调用详情",
+                title = context.getString(R.string.v1_pref_main_choose_detail),
                 options =
                     listOf(
-                        SettingsChoice(key = "detailed", label = "详细", subtitle = "显示更完整的工具调用与参数信息"),
-                        SettingsChoice(key = "overview", label = "概览", subtitle = "仅显示简洁的工具调用摘要"),
+                        SettingsChoice(key = "detailed", label = context.getString(R.string.v1_pref_main_detailed), subtitle = context.getString(R.string.v1_pref_main_detailed_hint)),
+                        SettingsChoice(key = "overview", label = context.getString(R.string.v1_pref_main_overview), subtitle = context.getString(R.string.v1_pref_main_overview_hint)),
                     ),
                 selectedKey = preferences.toolCallDetailLevel,
                 onSelect = { key ->
@@ -1151,11 +1151,11 @@ private fun V1SettingsMain(
         }
         SettingsDialog.RateLimitDisplay -> {
             V1SettingsChoiceDialog(
-                title = "选择额度显示方式",
+                title = context.getString(R.string.v1_pref_main_choose_usage),
                 options =
                     listOf(
-                        SettingsChoice(key = "remaining", label = "剩余额度", subtitle = "额度环显示剩余百分比"),
-                        SettingsChoice(key = "used", label = "已用额度", subtitle = "额度环显示已用百分比"),
+                        SettingsChoice(key = "remaining", label = context.getString(R.string.v1_pref_main_remaining), subtitle = context.getString(R.string.v1_pref_main_remaining_hint)),
+                        SettingsChoice(key = "used", label = context.getString(R.string.v1_pref_main_used), subtitle = context.getString(R.string.v1_pref_main_used_hint)),
                     ),
                 selectedKey = preferences.rateLimitDisplayMode,
                 onSelect = { key ->
@@ -1168,8 +1168,8 @@ private fun V1SettingsMain(
         SettingsDialog.ArchiveDays -> {
             val days = (listOf(7, 14, 30, 60, 90, 180) + preferences.autoArchiveStaleDays).distinct().sorted()
             V1SettingsChoiceDialog(
-                title = "选择归档阈值",
-                options = days.map { SettingsChoice(key = it.toString(), label = "$it 天") },
+                title = context.getString(R.string.v1_pref_main_choose_days),
+                options = days.map { SettingsChoice(key = it.toString(), label = context.getString(R.string.v1_pref_main_days, it)) },
                 selectedKey = preferences.autoArchiveStaleDays.toString(),
                 onSelect = { key ->
                     key.toIntOrNull()?.let { app.preferences.setAutoArchiveStaleDays(it) }
@@ -1181,8 +1181,8 @@ private fun V1SettingsMain(
         SettingsDialog.MaxSessions -> {
             val counts = (listOf(10, 20, 30, 50, 100, 200, 500) + preferences.autoArchiveMaxSessions).distinct().sorted()
             V1SettingsChoiceDialog(
-                title = "选择活跃会话上限",
-                options = counts.map { SettingsChoice(key = it.toString(), label = "$it 个") },
+                title = context.getString(R.string.v1_pref_main_choose_limit),
+                options = counts.map { SettingsChoice(key = it.toString(), label = context.getString(R.string.v1_pref_main_count, it)) },
                 selectedKey = preferences.autoArchiveMaxSessions.toString(),
                 onSelect = { key ->
                     key.toIntOrNull()?.let { app.preferences.setAutoArchiveMaxSessions(it) }
@@ -1274,40 +1274,40 @@ private fun syntaxThemeDisplayName(key: String): String =
         else -> key
     }
 
-private fun themeDisplayName(key: String): String =
+private fun Context.themeDisplayName(key: String): String =
     when (key) {
-        "light" -> "浅色"
-        "dark" -> "深色"
-        "auto" -> "跟随系统"
-        else -> "旧版主题（$key）"
+        "light" -> getString(R.string.v1_pref_main_light)
+        "dark" -> getString(R.string.v1_pref_main_dark)
+        "auto" -> getString(R.string.v1_pref_main_system)
+        else -> getString(R.string.v1_pref_main_legacy, key)
     }
 
-private fun sendBehaviorDisplayName(key: String): String =
+private fun Context.sendBehaviorDisplayName(key: String): String =
     when (key) {
-        "auto" -> "自动"
-        "steer" -> "引导（Steer）"
-        "queue" -> "排队"
-        "interrupt" -> "打断"
+        "auto" -> getString(R.string.v1_pref_main_auto)
+        "steer" -> getString(R.string.v1_pref_main_steer)
+        "queue" -> getString(R.string.v1_pref_main_queue)
+        "interrupt" -> getString(R.string.v1_pref_main_interrupt)
         else -> key
     }
 
-private fun toolCallDetailDisplayName(level: String): String =
+private fun Context.toolCallDetailDisplayName(level: String): String =
     when (level) {
-        "detailed" -> "详细"
-        "overview" -> "概览"
+        "detailed" -> getString(R.string.v1_pref_main_detailed)
+        "overview" -> getString(R.string.v1_pref_main_overview)
         else -> level
     }
 
-private fun rateLimitDisplayName(mode: String): String =
+private fun Context.rateLimitDisplayName(mode: String): String =
     when (mode) {
-        "used" -> "已用额度"
-        "remaining" -> "剩余额度"
+        "used" -> getString(R.string.v1_pref_main_used)
+        "remaining" -> getString(R.string.v1_pref_main_remaining)
         else -> mode
     }
 
-private fun languageDisplayName(code: String): String =
+private fun Context.languageDisplayName(code: String): String =
     when (code) {
-        "system" -> "跟随系统"
+        "system" -> getString(R.string.v1_pref_main_system)
         "zh-CN" -> "简体中文"
         "en" -> "English"
         "ja" -> "日本語"
