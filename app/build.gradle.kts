@@ -75,7 +75,7 @@ val prepareOpenCodeRuntimeNativeLibs =
     }
 
 // The agent display helper (:agentdisplay) is built from source with the app and embedded as
-// assets/agent-display/helper.apk. AndCode pushes it to the device when the user turns on background
+// assets/agent-display/helper.apk. MCode pushes it to the device when the user turns on background
 // agent apps; nothing is downloaded at build or run time. The unsigned release APK is the input:
 // app_process does not check signatures.
 val generatedAgentDisplayAssets = layout.buildDirectory.dir("generated/agent-display-assets")

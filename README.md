@@ -11,35 +11,29 @@
   <a href="https://github.com/CN-Movn/MCode/issues"><img src="https://img.shields.io/github/issues/CN-Movn/MCode" alt="Issues" /></a>
 </p>
 
-**MCode 是一个本地优先的 Android AI 编程 Agent 客户端：在手机上运行或连接编程智能体，用触屏原生界面完成对话、代码审查、终端操作与自动化任务。**
+**MCode 是一个本地优先的 Android AI 编程 Agent 客户端。** 它在手机本地 PRoot Linux 环境中运行 OpenCode、OpenAI Codex 与 Google Antigravity，用原生 Jetpack Compose 界面完成对话、任务编排、代码审阅、终端操作与自动化。
 
-MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License）修改而来，是一个独立维护的衍生项目，并非 AndCode 官方版本。
+MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License）修改而来，是独立维护的衍生项目，并非 AndCode 官方版本。
 
 ---
 
-## 核心特性
+## 主要特性
 
-- **本地运行 Agent**：通过应用内自动配置的 PRoot Linux 环境，在设备上运行 OpenCode、OpenAI Codex 与 Google Antigravity。
-- **远程 OpenCode**：连接局域网、Tailscale 或反向代理后的 OpenCode 服务，并支持对话中途在本地/远程运行时之间切换。
-- **原生 Compose 界面**：基于 Kotlin / Jetpack Compose，支持流式输出、工具调用时间线、文件 diff、PR 状态卡片与多语言 UI。
-- **侧边栏（本仓库重点增强）**：
-  - 点选顶部项目标签即可只查看该项目下的会话，支持“全部项目”与再次点击取消筛选；筛选后“新建聊天”会在所选项目内创建会话。
-  - 置顶会话区与中文文案“置顶 / 已置顶 / 取消置顶”。
-  - 排序支持“最近活跃”和“手动排序”，排序模式与手动顺序持久化保存。
-  - 手动排序时可拖动右侧手柄，卡片跟随手指、其他行让位，松手后平滑落位；长按菜单也支持上移/下移。
-  - 默认隐藏裸 `/workspace` 虚拟项目，仅保留 `Download` 与用户实际项目。
-- **每轮改动与交付卡片**：自动汇总每轮对话产生的文件变更与交付产物，便于在聊天中直接查看和预览。
-- **工作区与终端**：文件编辑、语法高亮、Diff 查看、内嵌终端与实时预览/访客浏览器。
-- **效率功能**：定时任务、语音输入/唤醒词/朗读、桌面快捷小组件、通知与可选 Android 设备控制 MCP。
-- **本地优先与凭据保护**：连接配置与 API Key 使用 Android Keystore 加密存储；MCode 没有收集提示词或凭据的后端服务。部分第三方能力与模型按需下载，不随 APK 捆绑。
+- **三 Tab 应用外壳**：主页 / Bots / 更多，全局侧边栏会话管理，支持浅色、深色与跟随系统主题。
+- **本地运行 Agent**：在设备内 PRoot 环境中安装并运行 OpenCode（ACP）、OpenAI Codex（`app-server`）与 Google Antigravity（官方 CLI），提供 Onboarding 安装引导、环境修复与更新管理。
+- **对话与模型选择**：流式回复、工具调用时间线、权限审批与问题卡片；统一模型选择器原子切换 provider / model / agent / 思考强度 / Fast / 自动接受权限，并按运行时记忆上次选择。
+- **Bots 与群聊**：持久化 Bot 角色、指令、记忆版本与独立会话；支持多 Bot 群聊、`@` 提及、顺序/并行编排，以及绑定 Bot 的定时任务。
+- **每轮改动与交付卡片**：自动汇总每轮对话中的文件变更与交付产物，按文件类型显示图标，并可在聊天中直接预览。
+- **效率工具**：项目与工作区文件、Git 状态与 worktree、内嵌终端、定时任务、MCP 管理、Android 设备控制 MCP、语音输入/唤醒词/朗读、悬浮待办与快捷输入小组件。
+- **本地优先与凭据保护**：连接配置与 API Key 使用 Android Keystore 加密保存在本机；MCode 不运营收集提示词、代码或凭据的后端服务。分析与崩溃上报默认关闭，需用户主动开启。
 
 ## 支持的 Agent
 
-| Agent | 本机 PRoot 运行 | 远程 PC | 说明 |
-|------|:--------------:|:------:|------|
-| [OpenCode](https://github.com/anomalyco/opencode) | 是 | 是（OpenCode HTTP Server） | 默认安装的本地 Agent |
-| [OpenAI Codex](https://github.com/openai/codex) | 是 | 否 | 使用 Codex 官方 `app-server` |
-| [Google Antigravity](https://github.com/google-antigravity/antigravity-cli) | 是 | 否 | 使用 Debian Bookworm rootfs 运行官方 CLI |
+| Agent | 本机 PRoot 运行 | 说明 |
+|------|:--------------:|------|
+| [OpenCode](https://github.com/anomalyco/opencode) | 是 | 默认安装的本地 Agent，支持 ACP 协议 |
+| [OpenAI Codex](https://github.com/openai/codex) | 是 | 使用 Codex 官方 `app-server` |
+| [Google Antigravity](https://github.com/google-antigravity/antigravity-cli) | 是 | 使用 Debian Bookworm rootfs 运行官方 CLI |
 
 > 使用这些 Agent 需要你自己的对应账号或 API Key。MCode 不提供、转售或共享任何第三方账号、额度或模型访问权限。
 
@@ -54,7 +48,7 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`
 
-安装后打开应用，按引导安装本地运行时，或直接在“工作区”添加远程 OpenCode 连接。首次安装本地运行时需要联网下载 Alpine/Debian 基础环境和官方 Agent 二进制文件，下载源与许可证见第三方声明。
+首次安装本地运行时时需要联网下载 Alpine/Debian 基础环境和官方 Agent 二进制文件，下载源与许可证见第三方声明。
 
 ## 从源码构建
 
@@ -65,7 +59,7 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 - Python 3（首次构建会准备运行时资源）
 - 首次构建需要网络下载 Termux 相关资源
 
-F-Droid 开源构建（不依赖 Google 服务，推荐）：
+F-Droid 开源构建（不依赖 Google 服务）：
 
 ```bash
 ./gradlew :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"
@@ -93,26 +87,29 @@ app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
 
 本仓库**不包含**任何签名密钥、`local.properties`、`app/google-services.json` 或真实 API Key：
 
-- `app/google-services.json` 已加入 `.gitignore`。仅在需要自行构建 `github`/`play` flavor 的 Firebase 功能时，在本地放入你自己的配置文件（无需提交）。
+- `app/google-services.json`、`local.properties`、`*.keystore`、`*.jks`、构建产物与本地压缩包均已加入 `.gitignore`，无需也不应提交。
 - 发布签名通过环境变量或本地未跟踪配置提供：`AND_CODE_STORE_FILE`、`AND_CODE_STORE_PASSWORD`、`AND_CODE_KEY_ALIAS`、`AND_CODE_KEY_PASSWORD`。
 - 如果未使用 `-Pandcode.fdroidBuild=true` 且没有本地 `google-services.json`，构建会自动跳过 Firebase/Crashlytics 插件；F-Droid 构建始终不包含 Firebase。
 
 ## 仓库结构
 
 ```text
-app/                 Android 主应用源码、资源、单元测试与仪器测试
+app/                 Android 主应用：入口、业务页面、资源、单测与仪器测试
+core/                共享模块：模型、通用工具与 Compose 设计系统
+feature/             功能模块：应用外壳（feature:shell）
 agentdisplay/        后台 Agent 显示辅助 APK 源码
 benchmark/           Baseline Profile 基准模块
-runtime_tools/       运行时资源锁文件与 Termux 资源脚本
-scripts/             运行时资源准备与构建辅助脚本
-docs/                架构、安全与开发文档
-THIRD_PARTY_LICENSES/ 第三方许可证原文
+runtime_tools/       运行时资源锁文件与 Termux 构建配方
+scripts/             运行时资源准备与模块边界校验脚本
+docs/                架构、运行时、认证数据流与安全文档
+THIRD_PARTY_LICENSES/ 第三方许可证原文与 NOTICE 汇总
 ```
 
-本仓库只保留应用关键代码、构建脚本、运行时资源脚本与必要文档；不包含上游营销网站、商店截图、`fastlane` 元数据、签名密钥、Firebase 配置或本地环境文件。
+本仓库只保留应用源码、构建脚本、必要的运行时资源脚本与文档；不包含上游营销网站、商店截图、签名密钥、Firebase 配置或本地环境文件。
 
 更多文档：
 
+- [架构说明](docs/ARCHITECTURE.md)
 - [本地运行时](docs/LOCAL_RUNTIME.md)
 - [Codex 本地运行时](docs/CODEX.md)
 - [Antigravity 本地运行时](docs/ANTIGRAVITY.md)
@@ -120,13 +117,12 @@ THIRD_PARTY_LICENSES/ 第三方许可证原文
 - [Agent Display](docs/AGENT_DISPLAY.md)
 - [内嵌预览](docs/INLINE_PREVIEW.md)
 - [认证与数据流](docs/AUTHENTICATION_AND_DATA_FLOW.md)
-- [v1.0 架构升级文档中心](docs/v1/README.md)（原生 Runtime 架构、模块化边界与验收设计）
 
 ## 隐私与安全
 
 - 本仓库和应用均不要求你的私人账号信息；连接配置、API Key 与 GitHub Token 使用 Android Keystore 加密保存在本机。
 - 不要将签名文件、`local.properties`、`google-services.json`、`.env` 或真实 Token 提交到仓库。
-- 本地 PRoot 运行时是兼容性环境，不是完整安全沙箱。全权限模式、设备控制 MCP、访客浏览器控制等能力默认关闭，请只在可信仓库与提示词下开启。
+- 本地 PRoot 运行时是兼容性环境，不是完整安全沙箱。全权限模式、设备控制 MCP 等能力默认关闭，请只在可信仓库与提示词下开启。
 - 远程 OpenCode 服务请仅在局域网、Tailscale 或 HTTPS 反向代理后使用，不要把 `4096` 端口直接暴露到公网。
 - 发现安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，不要直接公开漏洞细节。
 

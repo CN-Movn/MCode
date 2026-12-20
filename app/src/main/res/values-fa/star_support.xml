@@ -2,11 +2,11 @@
 <resources>
     <string name="github_star_count">%1$d ستاره در GitHub</string>
     <string name="github_star_action">ستاره در GitHub</string>
-    <string name="github_star_verified">از اینکه به AndCode ستاره دادید متشکریم!</string>
-    <string name="github_star_thanks_snackbar">ممنون بابت ستاره در GitHub! این به بهتر شدن AndCode کمک می‌کند.</string>
+    <string name="github_star_verified">از اینکه به MCode ستاره دادید متشکریم!</string>
+    <string name="github_star_thanks_snackbar">ممنون بابت ستاره در GitHub! این به بهتر شدن MCode کمک می‌کند.</string>
     <string name="github_support_button">حمایت</string>
-    <string name="github_support_title">حمایت از AndCode</string>
-    <string name="github_support_body">AndCode یک پروژه متن‌باز است. به مخزن ستاره بدهید، کد منبع را ببینید یا مشکلی را گزارش کنید.</string>
+    <string name="github_support_title">حمایت از MCode</string>
+    <string name="github_support_body">MCode یک پروژه متن‌باز است. به مخزن ستاره بدهید، کد منبع را ببینید یا مشکلی را گزارش کنید.</string>
     <string name="github_repo_action">مخزن GitHub</string>
     <string name="github_issue_action">گزارش مشکل</string>
     <string name="github_license_action">مجوز</string>

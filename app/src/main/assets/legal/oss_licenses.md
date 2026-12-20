@@ -1,8 +1,8 @@
 # Third-Party Notices
 
-AndCode includes, depends on, or downloads and runs the third-party software listed below. **This
+MCode includes, depends on, or downloads and runs the third-party software listed below. **This
 license inventory covers those third-party components only — it is separate from, and not covered
-by, AndCode's own [MIT License](LICENSE), which applies solely to this repository's Kotlin/Android
+by, MCode's own [MIT License](LICENSE), which applies solely to this repository's Kotlin/Android
 source code.** See [TRADEMARKS.md](TRADEMARKS.md) for trademark notices.
 
 ## Bundled native runtime components (PRoot / Termux-derived)
@@ -12,7 +12,7 @@ Termux package mirror at build time (pinned by package version and SHA-256 hash 
 `.deb` in [`runtime_tools/termux_assets.lock.json`](runtime_tools/termux_assets.lock.json)). The
 **fdroid** flavor compiles the same three Termux packages from source with the Android NDK, from the
 pinned `termux-packages` commit declared by the fdroiddata recipe's `srclibs:` (`TermuxPackages`).
-Either way they are packaged into the APK so the on-device Linux runtime can start, and AndCode does
+Either way they are packaged into the APK so the on-device Linux runtime can start, and MCode does
 not patch or modify these packages beyond what Termux's own packaging performs. **Full license text
 for each of GPL-2.0, GPL-3.0 (which LGPL-3.0 incorporates by reference), LGPL-3.0, and the
 BSD-3-Clause text used by `libandroid-shmem` is bundled verbatim, unmodified, in
@@ -61,7 +61,7 @@ yet — this is flagged `REQUIRES_LICENSE_REVIEW`, not resolved.** Until it is f
 framework/toolchain instructions needed to reproduce the pinned binaries, or (b) rebuilding these
 three packages from source under this project's own pinned, fully self-contained build process, the
 following stands as a GPLv2 §3(b)-style written offer for these three packages specifically: **on
-request (open an issue at [yuga-hashimoto/and-code](https://github.com/yuga-hashimoto/and-code/issues)),
+request (open an issue at [CN-Movn/MCode](https://github.com/CN-Movn/MCode/issues)),
 for at least three years from the release you obtained, this project will provide, at no more than
 the cost of physically performing the distribution, a complete machine-readable copy of the
 corresponding source it is able to identify or reconstruct for the pinned `proot`, `libandroid-shmem`,
@@ -76,9 +76,9 @@ installed and run.
 
 | Component | Source | License | Notes |
 |---|---|---|---|
-| OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | AndCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
-| Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; AndCode does not fork or re-host it |
-| Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.27) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; AndCode does not fork or re-host it |
+| OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | MCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
+| Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; MCode does not fork or re-host it |
+| Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.27) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; MCode does not fork or re-host it |
 
 ## Base Linux root filesystems
 
@@ -214,7 +214,7 @@ source repository.
 
 MCode v1.0 displays real official third-party brand marks to identify the coding agents it can run.
 Exact source URLs, retrieval date, source/asset SHA-256 hashes, modifications and usage restrictions
-are recorded in [docs/v1/12-agent-brand-assets.md](docs/v1/12-agent-brand-assets.md).
+are recorded in the table below.
 
 | Mark | Source | Rights / license | Bundled files |
 |---|---|---|---|

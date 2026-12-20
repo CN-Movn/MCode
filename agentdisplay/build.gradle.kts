@@ -1,4 +1,4 @@
-// The agent display helper: a tiny program AndCode pushes to the device and starts as the `shell`
+// The agent display helper: a tiny program MCode pushes to the device and starts as the `shell`
 // user through `app_process`, so it can create a virtual display (see DisplayHost). It is an
 // "application" module only because that is how Gradle turns Java into a dex-carrying APK; it has
 // no activities, no resources and no launcher entry, and it is never installed. The :app module

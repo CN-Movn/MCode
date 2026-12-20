@@ -578,7 +578,7 @@
     <string name="legal_app_version_row">アプリバージョン</string>
     <string name="legal_build_version_row">ビルドバージョン</string>
     <string name="legal_doc_load_error">この端末では文書を読み込めませんでした。</string>
-    <string name="legal_non_affiliation_note">AndCodeは独立したオープンソースプロジェクトです。OpenCode、Anthropic、Googleのいずれとも提携、承認、公式サポート関係にありません。</string>
+    <string name="legal_non_affiliation_note">MCodeは独立したオープンソースプロジェクトです。OpenCode、Anthropic、Googleのいずれとも提携、承認、公式サポート関係にありません。</string>
     <string name="legal_license_texts_section">ライセンス全文</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>

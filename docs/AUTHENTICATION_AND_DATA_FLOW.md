@@ -1,6 +1,6 @@
 # Authentication & Data Flow
 
-This document describes, for each supported agent, exactly what AndCode's code does: where the
+This document describes, for each supported agent, exactly what MCode's code does: where the
 binary comes from, where it is installed, how it is launched, how sign-in works, what crosses from
 the Linux/Debian runtime into the Android app, and what does not. It is written from the classes
 that implement each flow, not from how the feature is expected to behave.
@@ -25,53 +25,53 @@ that implement each flow, not from how the feature is expected to behave.
 - **Install location:** extracted into the app's private on-device Alpine rootfs by
   `LocalRuntimeInstaller`/`LocalOpenCodeBackend`, after SHA-256 verification.
 - **Launch:** started on demand as a child process (`opencode acp`) inside the Alpine PRoot
-  sandbox (`LocalOpenCodeAcpRuntime`/`LocalOpenCodeBackend`); AndCode communicates with it over
+  sandbox (`LocalOpenCodeAcpRuntime`/`LocalOpenCodeBackend`); MCode communicates with it over
   stdin/stdout JSON-RPC (ACP) without opening a local HTTP port. `OPENCODE_DISABLE_AUTOUPDATE=true` is set so version updates stay app-controlled
-  instead of OpenCode updating itself. For **remote OpenCode**, AndCode instead connects to an OpenCode server you already
+  instead of OpenCode updating itself. For **remote OpenCode**, MCode instead connects to an OpenCode server you already
   run on your own PC/Mac/Linux (`RemoteOpenCodeBackend`), given a URL/username/password you supply.
 - **Authentication:** OpenCode's own provider authentication (for example, an Anthropic or OpenAI
-  API key, or a provider's own OAuth flow) is handled by the OpenCode server itself. AndCode's
+  API key, or a provider's own OAuth flow) is handled by the OpenCode server itself. MCode's
   `ProviderAuthDialog`/`SettingsViewModel` call the OpenCode API's `providerAuthMethods` /
   `authorizeProvider` / `completeProviderOAuth` endpoints and render whatever method, URL, or input
   prompts the server returns — the credential exchange itself happens between the OpenCode process
-  and the provider, not inside AndCode.
-- **Auth URL / code handling:** if a provider's auth method opens a browser URL, AndCode opens it
+  and the provider, not inside MCode.
+- **Auth URL / code handling:** if a provider's auth method opens a browser URL, MCode opens it
   via an Android `Intent.ACTION_VIEW` and forwards any code you type back to the OpenCode API. Full
   authorization URLs are not written to persistent logs (query strings are stripped by
   `SecretRedaction.redactUrlQuery` before a URL is logged).
 - **Where OAuth/API-key material is stored — three distinct paths, not one:**
-  1. A provider API key typed into AndCode's own UI (**Settings → Providers**) for the **local**
-     on-device runtime is stored in `EncryptedSharedPreferences`, *and* AndCode's own
+  1. A provider API key typed into MCode's own UI (**Settings → Providers**) for the **local**
+     on-device runtime is stored in `EncryptedSharedPreferences`, *and* MCode's own
      `LocalProviderCredentialStore.syncToRuntime()` writes it into
      `root/.local/share/opencode/auth.json` inside the on-device Alpine rootfs — the plaintext JSON
-     format the local OpenCode process reads. AndCode is the one writing that file in this path, not
+     format the local OpenCode process reads. MCode is the one writing that file in this path, not
      merely relaying to a process that manages it independently.
   2. Provider OAuth obtained through OpenCode's own API (flow above) is managed by the OpenCode
      process once obtained, the same way flow 1's synced file ends up managed by OpenCode afterward.
-  3. For a **remote** OpenCode server, AndCode stores only the **connection profile** (server URL,
+  3. For a **remote** OpenCode server, MCode stores only the **connection profile** (server URL,
      username, password) in `EncryptedSharedPreferences` (`SecureSettingsRepository`); provider
      credentials live on the remote machine and are never synced to the Android app.
-- **What AndCode reads:** session/message/tool-call data over OpenCode's REST/SSE API, so it can
+- **What MCode reads:** session/message/tool-call data over OpenCode's REST/SSE API, so it can
   render the chat UI, and the provider list/connection status.
-- **What AndCode does not read:** the contents of an already-existing `auth.json` beyond what it
+- **What MCode does not read:** the contents of an already-existing `auth.json` beyond what it
   needs to merge in the managed provider keys from path 1 above (it also
   [copies the file, or shows it to you](#credential-files-rebuilds-and-file-browsing), without
-  parsing it); for a remote server, AndCode does not open that server's on-disk credential files on
+  parsing it); for a remote server, MCode does not open that server's on-disk credential files on
   its own, though if you browse to one in the file browser it shows what the server returns.
 - **Prompt/response data flow:** typed directly between the Android app and the OpenCode server
   (local loopback or your remote host) over HTTP/SSE; from there, OpenCode talks to whatever model
-  provider you configured. No AndCode-operated server is in this path.
+  provider you configured. No MCode-operated server is in this path.
 - **Logout:** disconnecting a provider (`disconnectProvider`) or a remote connection removes the
   credential from `EncryptedSharedPreferences` and/or asks OpenCode to drop the provider auth; it
   does not touch other agents' credentials.
-- **AndCode-owned server:** none.
+- **MCode-owned server:** none.
 
 ## Claude Code
 
 - **Binary source:** the official Claude Code package repository at
   `https://downloads.claude.ai/claude-code/apk/latest`, verified against Anthropic's signing key
   (`https://downloads.claude.ai/keys/claude-code.rsa.pub`) — see `ClaudeCodeInstaller`.
-- **Release lookups:** there is no version lookup in AndCode's own code for this agent. Installing
+- **Release lookups:** there is no version lookup in MCode's own code for this agent. Installing
   or updating Claude Code (**Settings → Agents → Claude Code**, the setup guide, or a runtime
   install that includes it) runs `wget` and `apk` inside the PRoot sandbox: `wget` downloads the
   signing key (on every update, not only at install), and `apk update` / `apk add` read the package
@@ -79,8 +79,8 @@ that implement each flow, not from how the feature is expected to behave.
   `apk update` refreshes every repository the sandbox has configured, the Alpine package
   repositories the sandbox is set up with (`dl-cdn.alpinelinux.org`) are contacted in the same
   step, and a first install also fetches `util-linux` and `jq` from them. These requests come from
-  the sandbox's own tools, not from AndCode's HTTP client, so they carry those tools' own
-  `User-Agent`, not `AndCode`. See [Release and update lookups](#release-and-update-lookups).
+  the sandbox's own tools, not from MCode's HTTP client, so they carry those tools' own
+  `User-Agent`, not `MCode`. See [Release and update lookups](#release-and-update-lookups).
 - **Install location:** installed inside the on-device Alpine Linux rootfs (the same rootfs OpenCode
   uses), via `apk add`.
 - **Launch:** run as a child process inside the PRoot sandbox by `ClaudeSandboxLauncher`, with a PTY
@@ -88,32 +88,32 @@ that implement each flow, not from how the feature is expected to behave.
   `CLAUDE_CODE_DISABLE_AUTOUPDATER=1` is set so version updates stay app-controlled instead of the
   CLI updating itself.
 - **Authentication start:** `ClaudeAuthCoordinator.begin()` launches the official CLI with
-  `claude auth login` — the same command you would run in a terminal. AndCode does not implement its
+  `claude auth login` — the same command you would run in a terminal. MCode does not implement its
   own OAuth client for Claude.
 - **Auth URL / code handling:** the coordinator scans the CLI's own terminal output for the
   Anthropic/Claude sign-in URL it prints, opens it in the Android browser (via `onOpenUrl` →
   `Intent.ACTION_VIEW`), and writes the confirmation code you paste back into the CLI's PTY stdin
-  (`submitCode`) — exactly what happens if you typed it into a real terminal. AndCode never sees or
+  (`submitCode`) — exactly what happens if you typed it into a real terminal. MCode never sees or
   needs the underlying OAuth token to do this.
 - **Where the OAuth token is stored:** entirely inside the Claude Code CLI's own credential store,
   inside the on-device Alpine rootfs, written by the CLI itself the same way it would be on any
-  Linux machine. AndCode's code does not parse this file or use what is in it. For the model list
+  Linux machine. MCode's code does not parse this file or use what is in it. For the model list
   lookup below it checks only whether `root/.claude/.credentials.json` exists and when it was last
   modified. The app does copy the file when it rebuilds the Linux environment, and its file browser
   can show it — see
   [Credential files: rebuilds and file browsing](#credential-files-rebuilds-and-file-browsing).
-- **What AndCode reads:** the CLI's terminal output (to detect the sign-in URL, confirmation code
+- **What MCode reads:** the CLI's terminal output (to detect the sign-in URL, confirmation code
   prompt, and success/failure), the result of `claude auth status --text` to display which
   account is signed in (`signedInAccount()`), and the model entries returned by the model list
   lookup.
-- **What AndCode does not read:** the token file's contents (other than as bytes it
+- **What MCode does not read:** the token file's contents (other than as bytes it
   [copies or shows you](#credential-files-rebuilds-and-file-browsing)), or any request Claude Code
   itself makes to Anthropic once sign-in is complete. The model list answer also carries account
-  details; AndCode takes only the model entries and does not use, save, or log those details.
+  details; MCode takes only the model entries and does not use, save, or log those details.
 - **Prompt/response data flow:** once signed in, Claude Code is driven per-session as a child process
   in streaming-JSON mode; prompts and the file/tool context they need go from that process directly
-  to Anthropic (or your configured provider), and responses stream back to AndCode's chat UI over
-  the same process's stdout. No AndCode-operated server sits in between.
+  to Anthropic (or your configured provider), and responses stream back to MCode's chat UI over
+  the same process's stdout. No MCode-operated server sits in between.
 - **Model list lookup:** so the model picker can offer the models your account can use,
   `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
   (`claude --print --input-format stream-json --output-format stream-json --verbose
@@ -123,9 +123,9 @@ that implement each flow, not from how the feature is expected to behave.
   uses the first answer that differs from the `initialize` list. If none does, if the CLI rejects the
   request, or if it gives no answer within 2 seconds after the sixth request, it uses the
   `initialize` list. The CLI is ended once the list is settled, and in any case after 60 seconds.
-  The extra requests go to the CLI process only: AndCode makes no network request of its own for
-  them, and the CLI asks for your account's models when it starts, whether or not AndCode waits for
-  the answer. AndCode sends no prompt and asks for no session to be saved.
+  The extra requests go to the CLI process only: MCode makes no network request of its own for
+  them, and the CLI asks for your account's models when it starts, whether or not MCode waits for
+  the answer. MCode sends no prompt and asks for no session to be saved.
   - **When:** after a sign-in made in the app, and after an install or update started from Claude
     Code's own controls (**Settings → Agents → Claude Code**, or the setup guide when no other agent
     is selected). It also runs when the saved list is missing, is 6 hours old or older, or the
@@ -138,10 +138,10 @@ that implement each flow, not from how the feature is expected to behave.
   - **What the CLI does while it runs:** the last two flags are there so that this start does not
     run your hooks or start your MCP servers. `disableAllHooks` turns off the hooks in your user,
     project and local settings and in plugins. `--strict-mcp-config`, with no `--mcp-config` beside
-    it, leaves out the configured MCP servers, including the ones AndCode registers in
+    it, leaves out the configured MCP servers, including the ones MCode registers in
     `root/.claude.json`, and the CLI connects to none of your claude.ai connectors. Hooks set by an
     administrator's managed settings may still run: those in `/etc/claude-code` in the sandbox (which
-    AndCode does not create), and any your organization delivers to your account as server-managed
+    MCode does not create), and any your organization delivers to your account as server-managed
     settings. With a managed MCP configuration (`managed-mcp.json`), the CLI can refuse
     `--strict-mcp-config`, and the lookup then fails. The rest of the CLI's configuration applies as
     usual: a provider set through `env` is used, and a configured `apiKeyHelper` command can run. The
@@ -152,10 +152,10 @@ that implement each flow, not from how the feature is expected to behave.
     file's modification time. The CLI's error output from the lookup is appended to
     `logs/claude-stderr.log` in the same storage.
 - **Logout:** `signOut()` runs `claude auth logout` inside the runtime, which is the official CLI's
-  own sign-out — it removes the CLI's local credential, not something AndCode manages separately.
-  AndCode also deletes its saved model list. If a list was saved and Claude Code is the selected
+  own sign-out — it removes the CLI's local credential, not something MCode manages separately.
+  MCode also deletes its saved model list. If a list was saved and Claude Code is the selected
   agent, reloading the model list can start a new, signed-out lookup right away.
-- **AndCode-owned server:** none.
+- **MCode-owned server:** none.
 
 ## Google Antigravity
 
@@ -187,31 +187,31 @@ that implement each flow, not from how the feature is expected to behave.
   transcript text is passed through `AntigravityAuthParser.redact` before being shown or logged.
 - **Where the OAuth token is stored:** inside the guest `$HOME` of the Debian rootfs, at
   `root/.gemini/antigravity-cli/antigravity-oauth-token` — written by the official CLI itself.
-  AndCode's sign-out (`logout()`) deletes this file directly (it does not extract or read its
+  MCode's sign-out (`logout()`) deletes this file directly (it does not extract or read its
   contents first) because the interactive `/logout` TUI command proved unreliable to drive
   automatically; this still only removes the local credential and copies nothing anywhere. A
   [rebuild of the Linux environment](#credential-files-rebuilds-and-file-browsing) copies this
   file into the new Debian rootfs, so you stay signed in.
-- **What AndCode reads:** the CLI's TUI transcript (to detect the login chooser, the sign-in URL,
+- **What MCode reads:** the CLI's TUI transcript (to detect the login chooser, the sign-in URL,
   and the awaiting-code state), and the output of `agy models` (used as an out-of-band signed-in
   check, since the CLI process stays running after a successful exchange rather than exiting).
-- **What AndCode does not read:** the OAuth token file's contents (other than as bytes it
+- **What MCode does not read:** the OAuth token file's contents (other than as bytes it
   [copies](#credential-files-rebuilds-and-file-browsing) when it rebuilds the Linux environment), or
   Google's response payload during the token exchange itself (that exchange happens entirely inside
   the `agy` process).
 - **Prompt/response data flow:** once signed in, `agy` is driven per-session as a child process;
-  prompts and responses flow directly between that process and Google. No AndCode-operated server is
+  prompts and responses flow directly between that process and Google. No MCode-operated server is
   in this path.
 - **Logout:** `logout()` deletes the guest token file described above, then calls
   `AntigravityGuestSettings.repair()` to restore the guest config to a consistent state, and sets the
   in-app state directly to `Idle`. It does **not** run an `agy models` check to confirm the CLI now
   reports itself signed out (that out-of-band check is only used during sign-in, in `verifyModels()`,
   described above) — logout is confirmed by removing the credential file, not by re-querying the CLI.
-- **AndCode-owned server:** none.
+- **MCode-owned server:** none.
 
 ## OpenAI Codex
 
-- **Binary source:** the official `@openai/codex` package from the public npm registry. AndCode
+- **Binary source:** the official `@openai/codex` package from the public npm registry. MCode
   installs Codex from npm rather than from an Alpine package or a GitHub release, so
   `CodexReleaseClient` makes two lookups against `https://registry.npmjs.org/`: `@openai/codex/latest` (the newest version), then
   `@openai/codex/<version>-linux-arm64` or `@openai/codex/<version>-linux-x64` (that platform's
@@ -225,40 +225,40 @@ that implement each flow, not from how the feature is expected to behave.
   OpenCode and Claude Code use (Codex's native binary targets musl, so no second rootfs is needed);
   see `CodexInstaller`.
 - **Launch:** `codex app-server` runs as one long-lived child process inside the PRoot sandbox
-  (`CodexSandboxLauncher`, `CodexRuntime`) with `CODEX_HOME=/root/.codex`; AndCode talks to it over
+  (`CodexSandboxLauncher`, `CodexRuntime`) with `CODEX_HOME=/root/.codex`; MCode talks to it over
   JSON-RPC 2.0 on stdio (`CodexJsonRpcClient`). Unlike OpenCode, Claude Code and Antigravity,
-  AndCode sets no flag to switch off Codex's own update behavior; whatever network access the Codex
-  CLI makes by itself is the CLI's own and not something AndCode relays or controls.
+  MCode sets no flag to switch off Codex's own update behavior; whatever network access the Codex
+  CLI makes by itself is the CLI's own and not something MCode relays or controls.
 - **Authentication start:** the same provider dialog OpenCode uses offers two methods
   (`CodexTarget.providerAuthMethods`). **ChatGPT account:** `account/login/start` returns a sign-in
-  URL, which AndCode opens in the Android browser; the browser then lands on a callback Codex
+  URL, which MCode opens in the Android browser; the browser then lands on a callback Codex
   itself serves on `localhost:1455`, and completion arrives as an `account/login/completed`
   notification — nothing has to be pasted back. **API key:** the key you type is written to the
   stdin of `codex login --with-api-key`.
 - **Where the credential is stored:** inside Codex's own credential store under `CODEX_HOME`
-  (`/root/.codex`) in the on-device Alpine rootfs, written by the CLI itself. AndCode's code does
+  (`/root/.codex`) in the on-device Alpine rootfs, written by the CLI itself. MCode's code does
   not parse it or use what is in it; the app does copy it when it rebuilds the Linux environment,
   and its file browser can show it — see
   [Credential files: rebuilds and file browsing](#credential-files-rebuilds-and-file-browsing). An
   API key typed into the dialog lives only in that dialog's in-memory state until it is handed to
   `codex login`; it is not saved to `EncryptedSharedPreferences`.
-- **What AndCode reads:** the JSON-RPC stream (threads, turns, items, the model list, approval
+- **What MCode reads:** the JSON-RPC stream (threads, turns, items, the model list, approval
   requests), and the result of `account/read` only to tell whether an account is signed in.
-- **What AndCode does not read:** the credential file's contents (other than as bytes it
+- **What MCode does not read:** the credential file's contents (other than as bytes it
   [copies or shows you](#credential-files-rebuilds-and-file-browsing)), or the token exchange
   itself (that happens entirely inside the `codex` process).
 - **Prompt/response data flow:** prompts and the file/tool context they need go from the `codex`
   process directly to OpenAI (or whichever provider the Codex CLI itself is configured for), and
-  responses stream back to AndCode's chat UI over the same process's stdout. No AndCode-operated
+  responses stream back to MCode's chat UI over the same process's stdout. No MCode-operated
   server sits in between.
 - **Logout:** `logout()` runs `codex logout` inside the runtime — the official CLI's own sign-out,
   which removes the CLI's local credential.
-- **AndCode-owned server:** none.
+- **MCode-owned server:** none.
 
 ## Credential files: rebuilds and file browsing
 
 The agents keep their credential files inside the on-device Linux environments, in the app's
-private storage. Apart from merging its managed provider keys into OpenCode's `auth.json`, AndCode's
+private storage. Apart from merging its managed provider keys into OpenCode's `auth.json`, MCode's
 code does not parse those files or use what is in them. (It does read and rewrite the agents'
 configuration files to manage MCP servers — `root/.claude.json`,
 `root/.config/opencode/opencode.json` and `root/.gemini/config/mcp_config.json` — and those can hold
@@ -284,8 +284,8 @@ credential files as files:
   `root/.gemini`, such as the MCP servers you added in `root/.gemini/config/mcp_config.json`. As
   with the Alpine copy, it is byte for byte, nothing in it is parsed, and symbolic links are
   recreated as links and not followed. One file is deliberately left out:
-  `root/.gemini/antigravity-cli/settings.json`, which AndCode writes itself, so the new rootfs keeps
-  the fresh one. AndCode then re-registers its own built-in MCP servers in the carried MCP
+  `root/.gemini/antigravity-cli/settings.json`, which MCode writes itself, so the new rootfs keeps
+  the fresh one. MCode then re-registers its own built-in MCP servers in the carried MCP
   configuration. This copy is best effort too: an entry that cannot be copied is skipped, the
   install goes on, and the entry is deleted with the old environment. The first time Antigravity is
   installed there is no Debian rootfs to copy.
@@ -299,7 +299,7 @@ credential files as files:
 
 ## Release and update lookups
 
-AndCode — not the agent CLIs — asks the sources below which release to install, and downloads it.
+MCode — not the agent CLIs — asks the sources below which release to install, and downloads it.
 It does so with its own HTTP client, except for Claude Code, whose install runs `wget` and `apk`
 inside the sandbox. Each row names the code that does it; the agent sections above say when.
 
@@ -308,11 +308,11 @@ inside the sandbox. Each row names the code that does it; the agent sections abo
 | OpenCode | `api.github.com` | `GET /repos/anomalyco/opencode/releases/latest` (`LocalRuntimeReleaseClient`), then the release asset GitHub names (served from `github.com`) | SHA-256 digest GitHub reports for the asset |
 | Antigravity | `api.github.com` | `GET /repos/google-antigravity/antigravity-cli/releases/latest` (`AntigravityReleaseClient`), then the release asset GitHub names (served from `github.com`) | SHA-256 digest GitHub reports for the asset; falls back to the build's pinned release and compiled-in hashes if the lookup fails |
 | Codex | `registry.npmjs.org` | `GET /@openai/codex/latest`, `GET /@openai/codex/<version>-linux-<arch>` (`CodexReleaseClient`), then the tarball URL the registry reports | SHA-512 `integrity` the registry records |
-| Claude Code | `downloads.claude.ai` (and the sandbox's Alpine package repositories) | `wget` of `keys/claude-code.rsa.pub`, then `apk update` / `apk add` against `claude-code/apk/latest` — run by the sandbox's own tools, not AndCode's HTTP client | Anthropic's APK signing key |
+| Claude Code | `downloads.claude.ai` (and the sandbox's Alpine package repositories) | `wget` of `keys/claude-code.rsa.pub`, then `apk update` / `apk add` against `claude-code/apk/latest` — run by the sandbox's own tools, not MCode's HTTP client | Anthropic's APK signing key |
 
-For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Codex):
+For the requests MCode's own HTTP client makes (OpenCode, Antigravity and Codex):
 
-- **What is sent:** unauthenticated HTTPS `GET`s. The lookups carry `User-Agent: AndCode` (plus
+- **What is sent:** unauthenticated HTTPS `GET`s. The lookups carry `User-Agent: MCode` (plus
   GitHub's `Accept: application/vnd.github+json` media type for the two GitHub lookups) and the
   standard headers HTTP libraries add, and so does the Codex tarball download. The OpenCode and
   Antigravity archive downloads are plain requests with the HTTP library's default `User-Agent`
@@ -322,7 +322,7 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
   path, account identifier, or credential.
 - **What the destination can see:** as with any HTTPS request, the operator of the server (GitHub,
   npm, Anthropic) sees your IP address, the time of the request, and which release was requested.
-  The lookups identify the client as `AndCode`; the GitHub archive downloads identify it only as
+  The lookups identify the client as `MCode`; the GitHub archive downloads identify it only as
   the HTTP library; the `apk`/`wget` requests made for Claude Code show those tools' own
   `User-Agent`.
 - **Redirects:** GitHub release downloads (`github.com/<owner>/<repo>/releases/download/…`) may be
@@ -331,7 +331,7 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
 - **Failure behavior:** Antigravity falls back to its pinned release when its lookup fails. For
   OpenCode and Codex a failed lookup is reported as a failed check or install; no other
   destination is tried.
-- **No AndCode server:** none of these requests go to a server AndCode operates.
+- **No MCode server:** none of these requests go to a server MCode operates.
 - **When:** only on the actions the agent sections describe; there is no periodic polling job. The
   OpenCode check is the one that can run unattended: besides opening **Settings → Agents →
   OpenCode** and tapping its update check, it also runs when the app automatically restarts an
@@ -341,10 +341,10 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
 
 ## Common properties across all four agents
 
-- AndCode does not run its own authentication server, token-issuing service, or API proxy for any
+- MCode does not run its own authentication server, token-issuing service, or API proxy for any
   of the four agents. Every browser hand-off is a plain Android `Intent.ACTION_VIEW`; every code
   submission writes into the *existing* CLI process's own stdin/PTY.
-- AndCode does not take OAuth tokens for Claude Code, Codex or Antigravity out of the on-device
+- MCode does not take OAuth tokens for Claude Code, Codex or Antigravity out of the on-device
   Linux environments: it does not copy them into Android
   `SharedPreferences`/`EncryptedSharedPreferences`, send them to a server on its own, or hand one
   agent's credential to another (an Antigravity credential cannot be reused to authenticate Claude

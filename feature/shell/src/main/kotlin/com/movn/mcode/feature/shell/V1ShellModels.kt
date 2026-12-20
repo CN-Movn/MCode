@@ -161,14 +161,9 @@ data class V1MoreCardState(
 )
 
 /**
- * Root wiring for the Bots tab:
- * - `state.botGroups` ← map `BotGroupService.groups` to [V1BotGroupSummary] (member count/subtitle).
- * - `actions.onCreateBotGroup` → navigate to `v1/bots/group/edit` (create mode).
- * - `actions.onCreateBot` → existing `v1/bots/edit` create route.
- * - `actions.onOpenBotGroup` → navigate to `v1/bots/group/chat?groupId=...`.
- *
- * The single top-right "+" button opens a menu containing exactly the two create actions the
- * root provides. See `v1/bots/group/ROOT_WIRING.md` for the complete snippet.
+ * Presentation state for the Bots tab. Each Bot group is shown with its member count and optional
+ * status label; `actions.onOpenBotGroup` / `actions.onCreateBotGroup` wire navigation from the
+ * shell to the app root.
  */
 data class V1ShellState(
     val home: V1HomeState,

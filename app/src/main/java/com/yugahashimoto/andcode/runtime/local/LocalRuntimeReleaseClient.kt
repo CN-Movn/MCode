@@ -155,7 +155,7 @@ class LocalRuntimeReleaseClient(
         const val OFFICIAL_RELEASE_ENDPOINT =
             "https://api.github.com/repos/anomalyco/opencode/releases/latest"
         private const val GITHUB_ACCEPT = "application/vnd.github+json"
-        private const val USER_AGENT = "AndCode"
+        private const val USER_AGENT = "MCode"
         private const val GITHUB_API_HOST = "api.github.com"
         private const val HTTP_UNAUTHORIZED = 401
         private const val SHA256_PREFIX = "sha256:"

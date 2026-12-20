@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    AndCode keeps agent credentials, Git credentials and API keys in its own storage (the on-device Linux
+    MCode keeps agent credentials, Git credentials and API keys in its own storage (the on-device Linux
     runtime under files/runtime, the encrypted preferences, the databases), so none of it may leave the device
     through a backup or a phone-to-phone transfer.
 

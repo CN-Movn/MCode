@@ -9,20 +9,19 @@
   project).
 - **GitHub** is a trademark of GitHub, Inc.
 
-AndCode is not the official Android app for, and is not a partner or affiliated product of, any of
+MCode is not the official Android app for, and is not a partner or affiliated product of, any of
 the above. It is not endorsed, sponsored, or officially supported by Anthropic, Google, OpenAI,
-GitHub, or the OpenCode project. Names, logos, and trademarks referenced in AndCode's UI and documentation are
-used solely to identify and describe compatibility with the corresponding third-party product —
-e.g., to state that AndCode can launch the official Claude Code CLI — and not to claim sponsorship,
-endorsement, or affiliation.
+GitHub, or the OpenCode project. Names, logos, and trademarks referenced in MCode's UI and
+documentation are used solely to identify and describe compatibility with the corresponding
+third-party product — e.g., to state that MCode can launch the official Claude Code CLI — and not
+to claim sponsorship, endorsement, or affiliation.
 
-Icons in AndCode's UI that visually represent a third-party CLI are the third-party project's own
+Icons in MCode's UI that visually represent a third-party CLI are the third-party project's own
 openly licensed mark, the rights holder's official mark used nominatively to identify that
-integration (attribution and usage notes in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
-[docs/v1/12-agent-brand-assets.md](docs/v1/12-agent-brand-assets.md)), or an AndCode-original,
-neutral icon created to identify that integration without reproducing the rights holder's logo. See
-[docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md) for how each
-integration actually works.
+integration (attribution and usage notes in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), or
+an original neutral icon created to identify that integration without reproducing the rights
+holder's logo. See [docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md)
+for how each integration actually works.
 
 If you are a rights holder and believe an asset in this repository misuses your mark, please open an
-issue at [yuga-hashimoto/and-code](https://github.com/yuga-hashimoto/and-code/issues).
+issue at [CN-Movn/MCode](https://github.com/CN-Movn/MCode/issues).

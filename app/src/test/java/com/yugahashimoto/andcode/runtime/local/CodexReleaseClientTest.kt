@@ -55,10 +55,10 @@ class CodexReleaseClientTest {
             assertEquals(integrity, release.integrity)
             val latestRequest = server.takeRequest()
             assertEquals("/@openai/codex/latest", latestRequest.path)
-            assertEquals("AndCode", latestRequest.getHeader("User-Agent"))
+            assertEquals("MCode", latestRequest.getHeader("User-Agent"))
             val platformRequest = server.takeRequest()
             assertEquals("/@openai/codex/0.42.0-linux-arm64", platformRequest.path)
-            assertEquals("AndCode", platformRequest.getHeader("User-Agent"))
+            assertEquals("MCode", platformRequest.getHeader("User-Agent"))
         }
 
     @Test

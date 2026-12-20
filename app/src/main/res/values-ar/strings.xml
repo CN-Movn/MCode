@@ -605,7 +605,7 @@
     <string name="legal_app_version_row">إصدار التطبيق</string>
     <string name="legal_build_version_row">إصدار البناء</string>
     <string name="legal_doc_load_error">تعذر تحميل هذا المستند على هذا الجهاز.</string>
-    <string name="legal_non_affiliation_note">AndCode مشروع مفتوح المصدر مستقل. وهو غير منتسب إلى OpenCode أو Anthropic أو Google، ولا مدعوم أو معتمد رسمياً من أي منها.</string>
+    <string name="legal_non_affiliation_note">MCode مشروع مفتوح المصدر مستقل. وهو غير منتسب إلى OpenCode أو Anthropic أو Google، ولا مدعوم أو معتمد رسمياً من أي منها.</string>
     <string name="legal_license_texts_section">نصوص التراخيص</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>

@@ -12,8 +12,13 @@ __pycache__/
 .env
 *.apk
 *.aab
+*.zip
 *.hprof
+*.log
+*.tmp
+*.bak
 .DS_Store
+Thumbs.db
 .externalNativeBuild/
 .cxx/
 captures/

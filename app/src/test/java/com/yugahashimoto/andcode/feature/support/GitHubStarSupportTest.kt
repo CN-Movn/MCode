@@ -28,10 +28,10 @@ class GitHubStarSupportTest {
     }
 
     @Test
-    fun `project links point to the AndCode repository`() {
-        assertEquals("https://github.com/yuga-hashimoto/and-code", ProjectLinks.GITHUB_REPOSITORY)
-        assertEquals("https://github.com/yuga-hashimoto/and-code/issues", ProjectLinks.GITHUB_ISSUES)
-        assertEquals("https://github.com/yuga-hashimoto/and-code/releases", ProjectLinks.GITHUB_RELEASES)
+    fun `project links point to the MCode repository`() {
+        assertEquals("https://github.com/CN-Movn/MCode", ProjectLinks.GITHUB_REPOSITORY)
+        assertEquals("https://github.com/CN-Movn/MCode/issues", ProjectLinks.GITHUB_ISSUES)
+        assertEquals("https://github.com/CN-Movn/MCode/releases", ProjectLinks.GITHUB_RELEASES)
     }
 
     @Test
@@ -66,7 +66,7 @@ class GitHubStarSupportTest {
             assertEquals(846, snapshot.stargazersCount)
             assertNull(snapshot.starred)
             val request = server.takeRequest()
-            assertEquals("/repos/yuga-hashimoto/and-code", request.path)
+            assertEquals("/repos/CN-Movn/MCode", request.path)
             assertNull(request.getHeader("Authorization"))
         }
 
@@ -83,7 +83,7 @@ class GitHubStarSupportTest {
             assertEquals(true, snapshot.starred)
             server.takeRequest()
             val starRequest = server.takeRequest()
-            assertEquals("/user/starred/yuga-hashimoto/and-code", starRequest.path)
+            assertEquals("/user/starred/CN-Movn/MCode", starRequest.path)
             assertEquals("Bearer token-123", starRequest.getHeader("Authorization"))
         }
 

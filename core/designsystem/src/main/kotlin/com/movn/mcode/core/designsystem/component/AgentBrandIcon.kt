@@ -25,7 +25,7 @@ import com.movn.mcode.core.designsystem.theme.MCode
  * Official third-party agent brands managed by MCode.
  *
  * Assets, sources, retrieval dates, hashes and usage restrictions are documented in
- * `docs/v1/12-agent-brand-assets.md`. Do not draw approximations or AI-generated substitutes.
+ * `THIRD_PARTY_NOTICES.md`. Do not draw approximations or AI-generated substitutes.
  */
 enum class AgentBrand(val displayName: String) {
     OPEN_CODE("OpenCode"),

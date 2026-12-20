@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
  * When constructed with `observeBotDeletions = true` (default), deleting a Bot from [BotRepository]
  * automatically removes it from every group (dropping groups left with fewer than two members).
  *
- * Root wiring is documented in `ROOT_WIRING.md` next to this file. UI entry points are
+ * UI entry points are
  * [com.movn.mcode.v1.bots.group.ui.V1BotGroupEditorRoute],
  * [com.movn.mcode.v1.bots.group.ui.V1BotGroupChatRoute] and
  * [com.movn.mcode.v1.bots.group.ui.rememberBotGroupService].

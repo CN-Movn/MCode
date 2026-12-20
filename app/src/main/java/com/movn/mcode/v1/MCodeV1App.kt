@@ -376,16 +376,14 @@ fun MCodeV1App(
     // the agent/model configuration. Home chats never carry a Bot context provider; the Bot
     // context binds its provider to the active Bot chat only.
     //
-    // INTEGRATION HOOKS for parallel feature work:
-    //  * Session continuity / Composer: ChatViewModel is built in ONE place (`chatViewModelFactory`)
-    //    and instantiated for `home` and `bots` contexts only. New constructor params/effects go
-    //    there; keep both contexts sharing the app-level activity repo/notification/catalog flows.
-    //  * Transactional Model Picker: Home overview picker actions below operate on
-    //    `homeChatViewModel`; Bot chat picker calls land on `botsChatViewModel` through V1ChatRoute.
-    //    Do not collapse the two back onto one VM or Home state will be overwritten by Bot chats.
-    //  * Bots group chat: the shell only knows `botsChatContent`; root chooses which composable to
-    //    place in the Bots slot. A group chat can replace the V1ChatRoute call there and should keep
-    //    receiving `bottomInset`; give it its own VM/context key so it cannot share the Home VM.
+    // Design notes:
+    //  * ChatViewModel is built in one place (`chatViewModelFactory`) and instantiated for the
+    //    `home` and `bots` contexts only, sharing the app-level activity, notification and catalog
+    //    repositories.
+    //  * The Home overview model picker operates on `homeChatViewModel`; Bot chat picker actions
+    //    operate on `botsChatViewModel` through V1ChatRoute, keeping the two contexts independent.
+    //  * The shell only hosts `botsChatContent`; a group chat replaces the V1ChatRoute slot and
+    //    receives the same bottom inset while keeping its own ViewModel/context key.
     var selectedTabKey by rememberSaveable { mutableStateOf(V1ShellTab.HOME.key) }
     val selectedTab = V1ShellTab.fromKey(selectedTabKey)
     var homeChatRuntimeId by rememberSaveable { mutableStateOf(selectedRuntime?.id) }

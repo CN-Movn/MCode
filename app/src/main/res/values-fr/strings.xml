@@ -581,7 +581,7 @@
     <string name="legal_app_version_row">Version de l\'application</string>
     <string name="legal_build_version_row">Version du build</string>
     <string name="legal_doc_load_error">Impossible de charger ce document sur cet appareil.</string>
-    <string name="legal_non_affiliation_note">AndCode est un projet open source indépendant. Il n\'est affilié à, approuvé par, ni officiellement soutenu par OpenCode, Anthropic ou Google.</string>
+    <string name="legal_non_affiliation_note">MCode est un projet open source indépendant. Il n\'est affilié à, approuvé par, ni officiellement soutenu par OpenCode, Anthropic ou Google.</string>
     <string name="legal_license_texts_section">Textes des licences</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>

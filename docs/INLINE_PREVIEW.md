@@ -1,6 +1,6 @@
 # Inline chat preview
 
-AndCode can show a web page inside the conversation — either a loopback dev server or a static
+MCode can show a web page inside the conversation — either a loopback dev server or a static
 site from the workspace — as a live, interactive card. Link previews are always loopback
 (`localhost`, `127.0.0.1`, `::1`). An explicit agent `browser_preview` of a public https page is
 allowed only after the user turns on **Settings → "Let the agent control the Guest Browser"**, so

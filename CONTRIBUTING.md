@@ -10,13 +10,14 @@ Please keep that upstream attribution intact when reusing code or documentation.
 1. Fork `CN-Movn/MCode`
 2. Create a feature branch: `git checkout -b feat/your-feature`
 3. Make your changes
-4. Run the relevant checks locally, e.g. `./gradlew :app:testFdroidDebugUnitTest :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`
+4. Run the relevant checks locally, e.g.
+   `./gradlew :app:testFdroidDebugUnitTest :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`
 5. Commit with a clear message following [Conventional Commits](https://www.conventionalcommits.org/)
 6. Push and open a Pull Request against `master`
 
 ## Commit Message Convention
 
-All commits must follow [Conventional Commits](https://www.conventionalcommits.org/):
+All commits should follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
 <type>(<scope>): <description>
@@ -25,11 +26,13 @@ All commits must follow [Conventional Commits](https://www.conventionalcommits.o
 Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
 
 Examples:
+
 - `feat: add voice input support`
 - `fix(chat): resolve SSE reconnection loop`
 - `chore: bump dependencies`
 
-The repository does not currently ship GitHub Actions workflows; run the relevant Gradle tasks locally before opening a PR.
+The repository does not currently ship GitHub Actions workflows; run the relevant Gradle tasks
+locally before opening a PR.
 
 ## Development Setup
 
@@ -40,22 +43,32 @@ The repository does not currently ship GitHub Actions workflows; run the relevan
 
 ## Project Structure
 
-```
-app/src/main/java/com/yugahashimoto/andcode/
-├── core/          # Cross-cutting APIs, storage, security, diagnostics
-├── data/          # API clients, repositories, models, settings
-├── feature/       # Chat, workspace, settings, schedules, assistant and more
-├── runtime/       # On-device PRoot runtime and agent targets
-├── startup/       # App startup initializers
-└── ui/            # Jetpack Compose screens, theme and components
+```text
+app/                 Android app: entry points, v1 UI, legacy business layer, resources and tests
+core/model/          Pure Kotlin domain models
+core/common/         Pure Kotlin shared utilities
+core/designsystem/   Compose design system, themes and components
+feature/shell/       Home / Bots / More shell and unified model picker
+agentdisplay/        Background agent-display helper APK
+benchmark/           Baseline Profile benchmark module
+runtime_tools/       Runtime asset lock files and Termux build recipes
+scripts/             Runtime preparation and verification scripts
+docs/                Architecture, runtime, authentication/data-flow and security docs
 ```
 
 ## Code Style
 
 - Kotlin with Jetpack Compose
 - Follow existing patterns in the codebase
-- No comments unless explaining non-obvious logic
+- Keep comments focused on non-obvious behavior and rationale
 - Prefer immutable data classes and sealed interfaces
+
+## Keeping the Repository Clean
+
+- Do not commit signing keys, `local.properties`, `google-services.json`, `.env`, API keys or tokens.
+- Do not commit build outputs, APKs, logs, local archives or IDE files.
+- Keep documentation accurate and avoid adding local machine paths, temporary evidence folders or
+  internal development logs.
 
 ## Pull Request Guidelines
 
@@ -69,8 +82,8 @@ app/src/main/java/com/yugahashimoto/andcode/
 
 - Use the [GitHub issue tracker](https://github.com/CN-Movn/MCode/issues)
 - Include device model, Android version, and app version
-- For connection issues, note whether you're using local runtime or remote
-- For security vulnerabilities, please follow [SECURITY.md](SECURITY.md) instead of opening a public issue
+- For security vulnerabilities, please follow [SECURITY.md](SECURITY.md) instead of opening a
+  public issue
 
 ## Code of Conduct
 
