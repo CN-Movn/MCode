@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_sidebar_all_projects">All projects</string>
+    <string name="v1_sidebar_sort">Sort chats</string>
+    <string name="v1_sidebar_sort_recent">Recent activity</string>
+    <string name="v1_sidebar_sort_manual">Manual order</string>
+    <string name="v1_sidebar_pinned_section">Pinned</string>
+    <string name="v1_sidebar_pin">Pin</string>
+    <string name="v1_sidebar_unpin">Unpin</string>
+    <string name="v1_sidebar_rename">Rename</string>
+    <string name="v1_sidebar_rename_title">Rename chat</string>
+    <string name="v1_sidebar_rename_hint">Chat title</string>
+    <string name="v1_sidebar_save">Save</string>
+    <string name="v1_sidebar_cancel">Cancel</string>
+    <string name="v1_sidebar_delete">Delete</string>
+    <string name="v1_sidebar_delete_title">Delete chats?</string>
+    <string name="v1_sidebar_delete_selected_body">%1$d chats will be permanently deleted.</string>
+    <string name="v1_sidebar_archive">Archive</string>
+    <string name="v1_sidebar_inbox">Inbox</string>
+    <string name="v1_sidebar_select">Select</string>
+    <string name="v1_sidebar_move_up">Move up</string>
+    <string name="v1_sidebar_move_down">Move down</string>
+    <string name="v1_sidebar_drag_to_reorder">Drag to reorder</string>
+    <string name="v1_sidebar_chat_actions">Chat actions</string>
+    <string name="v1_sidebar_selected_count">%1$d selected</string>
+    <string name="v1_sidebar_no_chats_filter">No chats match</string>
+    <string name="v1_search_section_messages">Messages</string>
+    <string name="v1_search_messages_searching">Searching messages…</string>
+    <string name="v1_search_message_match_count">%1$d matches</string>
+</resources>

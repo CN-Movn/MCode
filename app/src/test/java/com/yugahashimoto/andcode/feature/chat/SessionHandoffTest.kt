@@ -126,10 +126,10 @@ class SessionHandoffTest {
 
         val context = buildHandoffContext(messages, sourceLabel = "Claude Code")
 
-        assertTrue(context.startsWith("[AndCode handoff context · Claude Code]"))
+        assertTrue(context.startsWith("[MCode handoff context · Claude Code]"))
         assertTrue(context.contains("User: Plan the feature"))
         assertTrue(context.contains("Assistant: Here is the plan"))
-        assertTrue(context.endsWith("[/AndCode handoff context]"))
+        assertTrue(context.endsWith("[/MCode handoff context]"))
     }
 
     @Test

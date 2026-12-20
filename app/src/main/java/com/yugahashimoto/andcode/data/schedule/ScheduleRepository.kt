@@ -56,6 +56,24 @@ class ScheduleRepository(context: Context) {
         persistRuns()
     }
 
+    /**
+     * Deletes every schedule owned by [botId] together with their run history and returns the
+     * deleted schedules so the caller can cancel their alarms.
+     */
+    @Synchronized
+    fun deleteForBot(botId: String): List<Schedule> {
+        val normalized = botId.trim()
+        if (normalized.isEmpty()) return emptyList()
+        val removed = mutableSchedules.value.filter { it.botId?.trim() == normalized }
+        if (removed.isEmpty()) return emptyList()
+        val ids = removed.mapTo(mutableSetOf()) { it.id }
+        mutableSchedules.update { current -> current.filterNot { it.id in ids } }
+        mutableRuns.update { current -> current.filterNot { it.scheduleId in ids } }
+        persistSchedules()
+        persistRuns()
+        return removed
+    }
+
     @Synchronized
     fun setEnabled(
         id: String,
@@ -114,23 +132,17 @@ class ScheduleRepository(context: Context) {
      */
     @Synchronized
     fun reconcileStaleRuns(now: Long = System.currentTimeMillis()): Int {
-        var reconciled = 0
-        mutableRuns.update { current ->
-            current.map { run ->
-                if (run.isActive) {
-                    reconciled++
-                    run.copy(
-                        status = ScheduleRunStatus.FAILED,
-                        finishedAt = now,
-                        error = interruptedRunMessage,
-                    )
-                } else {
-                    run
-                }
-            }
+        val result =
+            reconcileStaleScheduleRuns(
+                runs = mutableRuns.value,
+                now = now,
+                interruptedMessage = interruptedRunMessage,
+            )
+        if (result.reconciled > 0) {
+            mutableRuns.value = result.runs
+            persistRuns()
         }
-        if (reconciled > 0) persistRuns()
-        return reconciled
+        return result.reconciled
     }
 
     /** Performs a terminal transition only while the run is still active. */
@@ -159,24 +171,26 @@ class ScheduleRepository(context: Context) {
 
     private fun loadSchedules(): List<Schedule> {
         val stored = preferences.getString(KEY_SCHEDULES, null)
-        if (stored != null) return ScheduleCodec.decodeSchedules(stored)
-        return legacyPreferences.getString(KEY_SCHEDULES, null)?.let { encoded ->
-            val decoded = ScheduleCodec.decodeSchedules(encoded)
-            preferences.edit().putString(KEY_SCHEDULES, encoded).apply()
-            if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_SCHEDULES).apply()
-            decoded
-        }.orEmpty()
+        if (stored != null) {
+            ScheduleCodec.decodeSchedulesOrNull(stored)?.let { return it }
+        }
+        val legacy = legacyPreferences.getString(KEY_SCHEDULES, null) ?: return emptyList()
+        val decoded = ScheduleCodec.decodeSchedulesOrNull(legacy) ?: return emptyList()
+        preferences.edit().putString(KEY_SCHEDULES, legacy).apply()
+        if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_SCHEDULES).apply()
+        return decoded
     }
 
     private fun loadRuns(): List<ScheduleRun> {
         val stored = preferences.getString(KEY_RUNS, null)
-        if (stored != null) return ScheduleCodec.decodeRuns(stored)
-        return legacyPreferences.getString(KEY_RUNS, null)?.let { encoded ->
-            val decoded = ScheduleCodec.decodeRuns(encoded)
-            preferences.edit().putString(KEY_RUNS, encoded).apply()
-            if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_RUNS).apply()
-            decoded
-        }.orEmpty()
+        if (stored != null) {
+            ScheduleCodec.decodeRunsOrNull(stored)?.let { return it }
+        }
+        val legacy = legacyPreferences.getString(KEY_RUNS, null) ?: return emptyList()
+        val decoded = ScheduleCodec.decodeRunsOrNull(legacy) ?: return emptyList()
+        preferences.edit().putString(KEY_RUNS, legacy).apply()
+        if (!keepsLegacyCopy) legacyPreferences.edit().remove(KEY_RUNS).apply()
+        return decoded
     }
 
     private fun persistSchedules() {

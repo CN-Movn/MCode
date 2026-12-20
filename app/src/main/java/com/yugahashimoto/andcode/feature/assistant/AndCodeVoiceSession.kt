@@ -59,8 +59,10 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordService
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
-import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
-import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.font.FontFamily
+import com.movn.mcode.core.designsystem.theme.MCodeTheme
+import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -130,7 +132,11 @@ class AndCodeVoiceSession(context: Context) :
             setViewTreeSavedStateRegistryOwner(this@AndCodeVoiceSession)
             setViewTreeViewModelStoreOwner(this@AndCodeVoiceSession)
             setContent {
-                AndCodeTheme {
+                MCodeTheme(
+                    darkTheme = mcodeDarkThemeForLegacyPreference(settings.theme, isSystemInDarkTheme()),
+                    uiFontSize = settings.uiFontSize,
+                    codeFontSize = settings.codeFontSize,
+                ) {
                     VoiceAssistantSurface(
                         state = assistantState.value,
                         userText = userText.value,
@@ -663,7 +669,7 @@ private fun VoicePermissionCard(
                 Text(request.permission, fontWeight = FontWeight.SemiBold)
             }
             request.patterns.forEach {
-                Text(it, fontFamily = CodeFontFamily, style = MaterialTheme.typography.bodySmall)
+                Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
             Column(
                 modifier = Modifier.fillMaxWidth(),

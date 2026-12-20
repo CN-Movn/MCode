@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_model_picker_confirm">确认</string>
+    <string name="v1_model_picker_applying">正在应用…</string>
+    <string name="v1_model_picker_apply_error_title">无法应用更改</string>
+    <string name="v1_model_picker_preview_loading">正在加载此 Agent 的模型…</string>
+    <string name="v1_model_picker_preview_error">无法加载此 Agent：%1$s</string>
+    <string name="v1_model_picker_runtime_required">请选择可用的 Agent。</string>
+    <string name="v1_model_picker_runtime_disabled">此 Agent 当前不可用。</string>
+    <string name="v1_model_picker_invalid_model">请选择此 Agent 可用的模型。</string>
+    <string name="v1_model_picker_invalid_preset">此 Agent 不支持该预设。</string>
+    <string name="v1_model_picker_unsupported_variant">所选模型不支持该思考强度。</string>
+    <string name="v1_model_picker_fast_unsupported">此 Agent 不支持快速模式。</string>
+    <string name="v1_model_picker_permissions_unsupported">此 Agent 不支持自动允许权限。</string>
+</resources>

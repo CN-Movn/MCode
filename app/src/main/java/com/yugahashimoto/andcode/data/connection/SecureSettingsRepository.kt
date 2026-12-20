@@ -491,7 +491,7 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putString(KEY_THEME, value).apply()
 
     var uiFontSize: Int
-        get() = preferences.getInt(KEY_UI_FONT_SIZE, 16)
+        get() = preferences.getInt(KEY_UI_FONT_SIZE, 15)
         set(value) = preferences.edit().putInt(KEY_UI_FONT_SIZE, value).apply()
 
     var codeFontSize: Int

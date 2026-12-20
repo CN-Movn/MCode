@@ -318,6 +318,12 @@ tasks.matching { it.name.contains("Fdroid") && it.name.contains("ArtProfile") }.
 }
 
 dependencies {
+    // MCode v1.0 modular foundation
+    implementation(project(":core:model"))
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":feature:shell"))
+
     // Core Android
     implementation("androidx.core:core-ktx:1.15.0")
 
@@ -384,8 +390,11 @@ dependencies {
     testImplementation("org.json:json:20231013")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    // API 37 removed InputManager.getInstance(); the 2025+ runner/espresso line fixes the
+    // reflection crash in Espresso's event injector on Android 17 devices/emulators.
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")

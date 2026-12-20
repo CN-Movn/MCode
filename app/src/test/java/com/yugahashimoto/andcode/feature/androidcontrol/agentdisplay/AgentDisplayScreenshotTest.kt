@@ -32,7 +32,7 @@ class AgentDisplayScreenshotTest {
                 outcomes.removeFirst()
             },
             hostFile = { File("/host" + it.removePrefix("/workspace")) },
-            writePng = { _, target -> calls += "write $target" },
+            writePng = { _, target -> calls += "write ${target.invariantSeparatorsPath}" },
             sleep = { calls += "sleep $it" },
         )
 

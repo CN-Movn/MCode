@@ -470,8 +470,8 @@ class LocalOpenCodeAcpRuntime(
         directory: String? = null,
     ): OpenCodeSession =
         withContext(Dispatchers.IO) {
+            val cwd = normalizeGuestCwd(directory, requireDeviceStorage = true)
             val client = ensureClient()
-            val cwd = normalizeGuestCwd(directory)
             val result = client.newSession(cwd = cwd, mcpServers = emptyList())
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
@@ -2103,15 +2103,24 @@ class LocalOpenCodeAcpRuntime(
         private const val PART_TYPE_FILE = "file"
         private const val TOOL_TODOWRITE = "todowrite"
 
-        fun normalizeGuestCwd(directory: String?): String {
+        fun normalizeGuestCwd(
+            directory: String?,
+            requireDeviceStorage: Boolean = false,
+        ): String {
             val trimmed = directory?.trim().orEmpty()
             if (!trimmed.startsWith("/")) return WORKSPACE_ROOT
             val canonical = com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders.canonicalGuestPath(trimmed)
             // Shared-storage workspaces only exist inside the sandbox once all-files access is
-            // granted (which is what binds /sdcard). Until then keep sessions in /workspace.
+            // granted (which is what binds /sdcard). New sessions must never silently fall back to
+            // the internal /workspace mount: fail with an actionable message instead.
             if (com.yugahashimoto.andcode.core.storage.DeviceStorage.isDeviceStoragePath(canonical) &&
                 com.yugahashimoto.andcode.core.storage.DeviceStorage.mounts().isEmpty
             ) {
+                if (requireDeviceStorage) {
+                    throw IllegalStateException(
+                        com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders.DEVICE_STORAGE_PERMISSION_MESSAGE,
+                    )
+                }
                 return WORKSPACE_ROOT
             }
             return canonical

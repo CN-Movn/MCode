@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
@@ -10,6 +11,7 @@ import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -52,6 +54,42 @@ data class RuntimeCatalogState(
     internal val agentsInitialReadPending: Boolean = false,
 )
 
+/**
+ * A non-active runtime's model/agent catalogue, loaded so the transactional picker can show what
+ * the target runtime offers before the user confirms a switch. Nothing here is committed to the
+ * active runtime: [RuntimeCatalogRepository.state] and [RuntimeRegistry.selected] stay untouched.
+ */
+data class PreviewCatalog(
+    val runtimeId: String,
+    val providers: ProviderCatalog = ProviderCatalog(),
+    val agents: List<OpenCodeAgent> = emptyList(),
+    val loading: Boolean = false,
+    val providersLoading: Boolean = false,
+    val agentsLoading: Boolean = false,
+    val providersLoaded: Boolean = false,
+    val agentsLoaded: Boolean = false,
+    val providersError: String? = null,
+    val agentsError: String? = null,
+) {
+    val error: String?
+        get() =
+            listOfNotNull(
+                providersError?.takeIf { it.isNotBlank() },
+                agentsError?.takeIf { it.isNotBlank() },
+            ).takeIf { it.isNotEmpty() }?.joinToString("\n")
+
+    val isLoading: Boolean
+        get() = loading || providersLoading || agentsLoading
+
+    /** Providers that are connected according to this preview catalogue. */
+    val connectedProviders: List<OpenCodeProvider>
+        get() {
+            val connected = providers.connected.toSet()
+            if (connected.isEmpty()) return emptyList()
+            return providers.all.filter { it.id in connected }
+        }
+}
+
 class RuntimeCatalogRepository(
     private val registry: RuntimeRegistry,
     private val scope: CoroutineScope,
@@ -72,6 +110,199 @@ class RuntimeCatalogRepository(
 
     val state: StateFlow<RuntimeCatalogState> = mutableState.asStateFlow()
     private val refreshMutex = Mutex()
+
+    private val mutablePreviewCatalogs = MutableStateFlow<Map<String, PreviewCatalog>>(emptyMap())
+
+    /**
+     * Preview catalogues keyed by runtime id. Loading one never selects that runtime or touches the
+     * active [state]; failed previews retain the previous data for that runtime and expose errors.
+     */
+    val previewCatalogs: StateFlow<Map<String, PreviewCatalog>> = mutablePreviewCatalogs.asStateFlow()
+    private val previewLocks = mutableMapOf<String, Mutex>()
+
+    private fun previewLock(runtimeId: String): Mutex =
+        synchronized(previewLocks) { previewLocks.getOrPut(runtimeId) { Mutex() } }
+
+    private fun updatePreview(
+        runtimeId: String,
+        transform: (PreviewCatalog) -> PreviewCatalog,
+    ) {
+        mutablePreviewCatalogs.update { catalogs ->
+            val current = catalogs[runtimeId] ?: PreviewCatalog(runtimeId = runtimeId)
+            catalogs + (runtimeId to transform(current))
+        }
+    }
+
+    private fun previewFailure(error: Throwable): String =
+        error.safeMessage(messages.connectionFailed).takeIf { it.isNotBlank() } ?: messages.connectionFailed
+
+    private suspend fun <T> attemptPreviewRead(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    private fun resolvePreviewTarget(runtimeId: String): RuntimeTarget? =
+        registry.target(runtimeId) ?: registry.targets.value.firstOrNull { it.id == runtimeId }
+
+    private suspend fun loadPreviewProviders(target: RuntimeTarget): Result<ProviderCatalog> {
+        val runtimeId = target.id
+        val cached = providerCache?.readAny(runtimeId)
+        updatePreview(runtimeId) { current ->
+            current.copy(
+                providers = current.providers.takeIf { it.all.isNotEmpty() } ?: cached ?: current.providers,
+                providersLoading = true,
+                providersError = null,
+                loading = true,
+            )
+        }
+        val result = attemptPreviewRead { target.listProviders() }
+        val error = result.exceptionOrNull()
+        updatePreview(runtimeId) { current ->
+            current.copy(
+                providers = result.getOrNull() ?: current.providers,
+                providersLoaded = result.isSuccess || current.providersLoaded,
+                providersLoading = false,
+                providersError = error?.let(::previewFailure),
+                loading = current.agentsLoading,
+            )
+        }
+        result.getOrNull()?.takeIf { it.connected.isNotEmpty() }?.let { providers ->
+            val version =
+                attemptPreviewRead { target.health() }.getOrNull()?.version?.takeIf { it.isNotBlank() }
+                    ?: return@let
+            providerCache?.write(runtimeId, version, providers)
+        }
+        return result
+    }
+
+    private suspend fun loadPreviewAgents(target: RuntimeTarget): Result<List<OpenCodeAgent>> {
+        val runtimeId = target.id
+        val cached = agentCache?.read(runtimeId)
+        updatePreview(runtimeId) { current ->
+            current.copy(
+                agents = current.agents.takeIf { it.isNotEmpty() } ?: cached.orEmpty(),
+                agentsLoading = true,
+                agentsError = null,
+                loading = true,
+            )
+        }
+        val result = attemptPreviewRead { target.listAgents() }
+        val error = result.exceptionOrNull()
+        updatePreview(runtimeId) { current ->
+            current.copy(
+                agents = result.getOrNull() ?: current.agents,
+                agentsLoaded = result.isSuccess || current.agentsLoaded,
+                agentsLoading = false,
+                agentsError = error?.let(::previewFailure),
+                loading = current.providersLoading,
+            )
+        }
+        result.getOrNull()?.let { agents ->
+            if (agents.hasSelectableAgent()) agentCache?.write(runtimeId, agents)
+        }
+        return result
+    }
+
+    /**
+     * Loads (or refreshes) the provider and agent catalogue for [runtimeId] without changing the
+     * selected runtime or the active [state]. Both reads happen concurrently; a partial failure
+     * keeps the previous/cached half in the preview and records its error, while returning failure
+     * so callers do not commit a selection validated against an incomplete preview.
+     */
+    suspend fun previewCatalog(runtimeId: String): Result<PreviewCatalog> {
+        val target =
+            resolvePreviewTarget(runtimeId)
+                ?: run {
+                    val message = "未找到运行环境：$runtimeId"
+                    updatePreview(runtimeId) {
+                        it.copy(
+                            loading = false,
+                            providersLoading = false,
+                            agentsLoading = false,
+                            providersError = message,
+                            agentsError = message,
+                        )
+                    }
+                    return Result.failure(IllegalArgumentException(message))
+                }
+        return previewLock(runtimeId).withLock {
+            val cachedProviders = providerCache?.readAny(runtimeId)
+            val cachedAgents = agentCache?.read(runtimeId)
+            updatePreview(runtimeId) { current ->
+                current.copy(
+                    providers = current.providers.takeIf { it.all.isNotEmpty() } ?: cachedProviders ?: current.providers,
+                    agents = current.agents.takeIf { it.isNotEmpty() } ?: cachedAgents.orEmpty(),
+                    loading = true,
+                    providersLoading = true,
+                    agentsLoading = true,
+                    providersError = null,
+                    agentsError = null,
+                )
+            }
+            val (providersResult, agentsResult) =
+                supervisorScope {
+                    val providers = async { attemptPreviewRead { target.listProviders() } }
+                    val agents = async { attemptPreviewRead { target.listAgents() } }
+                    providers.await() to agents.await()
+                }
+            val providersError = providersResult.exceptionOrNull()
+            val agentsError = agentsResult.exceptionOrNull()
+            val finalPreview =
+                previewCatalogs.value[runtimeId] ?: PreviewCatalog(runtimeId = runtimeId)
+            updatePreview(runtimeId) { current ->
+                current.copy(
+                    providers = providersResult.getOrNull() ?: current.providers,
+                    agents = agentsResult.getOrNull() ?: current.agents,
+                    loading = false,
+                    providersLoading = false,
+                    agentsLoading = false,
+                    providersLoaded = providersResult.isSuccess || current.providersLoaded,
+                    agentsLoaded = agentsResult.isSuccess || current.agentsLoaded,
+                    providersError = providersError?.let(::previewFailure),
+                    agentsError = agentsError?.let(::previewFailure),
+                )
+            }
+            providersResult.getOrNull()?.takeIf { it.connected.isNotEmpty() }?.let { providers ->
+                val version =
+                    attemptPreviewRead { target.health() }.getOrNull()?.version?.takeIf { it.isNotBlank() }
+                if (version != null) providerCache?.write(runtimeId, version, providers)
+            }
+            agentsResult.getOrNull()?.takeIf { it.hasSelectableAgent() }?.let { agents ->
+                agentCache?.write(runtimeId, agents)
+            }
+            val failure = providersError ?: agentsError
+            if (failure != null) {
+                Result.failure(failure)
+            } else {
+                Result.success(previewCatalogs.value[runtimeId] ?: finalPreview)
+            }
+        }
+    }
+
+    /** Refreshes only the provider half of [runtimeId]'s preview catalogue. */
+    suspend fun refreshPreviewProviders(runtimeId: String): Result<ProviderCatalog> {
+        val target =
+            resolvePreviewTarget(runtimeId)
+                ?: return Result.failure(IllegalArgumentException("未找到运行环境：$runtimeId"))
+        return previewLock(runtimeId).withLock { loadPreviewProviders(target) }
+    }
+
+    /** Refreshes only the agent half of [runtimeId]'s preview catalogue. */
+    suspend fun refreshPreviewAgents(runtimeId: String): Result<List<OpenCodeAgent>> {
+        val target =
+            resolvePreviewTarget(runtimeId)
+                ?: return Result.failure(IllegalArgumentException("未找到运行环境：$runtimeId"))
+        return previewLock(runtimeId).withLock { loadPreviewAgents(target) }
+    }
+
+    /** Fire-and-forget preview refresh for UI callbacks; failures land in [previewCatalogs]. */
+    fun refreshPreviewCatalog(runtimeId: String) {
+        scope.launch { previewCatalog(runtimeId) }
+    }
 
     /**
      * The one load-time agent read in flight and the runtime it is for, so overlapping loads do not

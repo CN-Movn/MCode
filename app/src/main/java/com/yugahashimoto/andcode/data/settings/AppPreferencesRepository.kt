@@ -61,7 +61,7 @@ data class AppPreferences(
     val recentModelKeys: List<String> = emptyList(),
     val hiddenModelKeys: Set<String> = emptySet(),
     val theme: String = "auto",
-    val uiFontSize: Int = 16,
+    val uiFontSize: Int = 15,
     val codeFontSize: Int = 12,
     val syntaxTheme: String = "one-dark",
     val toolCallDetailLevel: String = "detailed",

@@ -17,15 +17,15 @@ class EmbeddedCommandSuiteTest {
     fun environmentIncludesLoader32WhenPresent() {
         val env = samplePaths(loader32 = File(LOADER32_PATH)).environment()
 
-        assertEquals(LOADER_PATH, env[ENV_PROOT_LOADER])
-        assertEquals(LOADER32_PATH, env[ENV_PROOT_LOADER_32])
+        assertEquals(File(LOADER_PATH).absolutePath, env[ENV_PROOT_LOADER])
+        assertEquals(File(LOADER32_PATH).absolutePath, env[ENV_PROOT_LOADER_32])
     }
 
     @Test
     fun environmentOmitsLoader32WhenAbsent() {
         val env = samplePaths(loader32 = null).environment()
 
-        assertEquals(LOADER_PATH, env[ENV_PROOT_LOADER])
+        assertEquals(File(LOADER_PATH).absolutePath, env[ENV_PROOT_LOADER])
         assertFalse(env.containsKey(ENV_PROOT_LOADER_32))
     }
 

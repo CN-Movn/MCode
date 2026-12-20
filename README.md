@@ -120,6 +120,7 @@ THIRD_PARTY_LICENSES/ 第三方许可证原文
 - [Agent Display](docs/AGENT_DISPLAY.md)
 - [内嵌预览](docs/INLINE_PREVIEW.md)
 - [认证与数据流](docs/AUTHENTICATION_AND_DATA_FLOW.md)
+- [v1.0 架构升级文档中心](docs/v1/README.md)（原生 Runtime 架构、模块化边界与验收设计）
 
 ## 隐私与安全
 

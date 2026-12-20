@@ -72,7 +72,7 @@ data class WorkspaceFolderActions(
 /** Browsing state for picking an existing folder out of what the on-device sandbox can see. */
 data class FolderPickerState(
     val visible: Boolean = false,
-    val path: String = WorkspaceFolders.GUEST_ROOT,
+    val path: String = WorkspaceFolders.DEVICE_STORAGE_PATH,
     val directories: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val unavailable: Boolean = false,
@@ -118,7 +118,7 @@ class WorkspaceViewModel(
             // Read imperatively: the registry recomputes this set while building the target list, so
             // it is already up to date by the time `targets` emits.
             val unusableIds = registry.unusableProfileIds.value
-            val defaultPath = WorkspaceFolders.canonicalGuestPath(settings.defaultWorkspacePath)
+            val defaultPath = WorkspaceFolders.sanitizedDefaultWorkspacePath(settings.defaultWorkspacePath)
             val localSelected = selected == null || selected.type == RuntimeType.LOCAL
             val storageMounts = deviceStorage()
             val visible =
@@ -126,6 +126,7 @@ class WorkspaceViewModel(
                     runtimeWorkspaces = runtime.workspaces,
                     registered = registeredProjects(selected),
                     hidden = settings.hiddenWorkspacePaths.toSet(),
+                    phoneStorageOnly = localSelected,
                 )
             val workspaces =
                 if (localSelected) {
@@ -189,6 +190,7 @@ class WorkspaceViewModel(
         // Registering a folder again is how a removal is undone: the user pointed at this path, so
         // it belongs back on the list even if they had hidden it earlier.
         val canonical = WorkspaceFolders.canonicalGuestPath(serverPath)
+        if (!WorkspaceFolders.isPhoneStoragePath(canonical)) return
         settings.hiddenWorkspacePaths = settings.hiddenWorkspacePaths.filter { it != canonical && it != serverPath }
         val current = settings.projectPaths.toMutableList()
         if (canonical !in current) {
@@ -202,6 +204,7 @@ class WorkspaceViewModel(
     fun setDefaultWorkspace(path: String): String? {
         if (!WorkspaceFolders.isValidWorkspacePath(path)) return null
         val canonical = WorkspaceFolders.canonicalGuestPath(path)
+        if (!WorkspaceFolders.isPhoneStoragePath(canonical)) return null
         if (DeviceStorage.isDeviceStoragePath(canonical)) {
             runCatching { DeviceStorage.hostDirectory(deviceStorage(), canonical)?.mkdirs() }
         }
@@ -278,36 +281,21 @@ class WorkspaceViewModel(
         // Re-read on every open, not once at construction: the user leaves for the system settings
         // screen to grant all-files access and comes back to this same picker.
         val deviceStorageAvailable = !deviceStorage().isEmpty
-        if (!folderBrowser.isAvailable()) {
-            folderPicker.value =
-                FolderPickerState(
-                    visible = true,
-                    unavailable = true,
-                    deviceStorageAvailable = deviceStorageAvailable,
-                    setAsDefault = setAsDefault,
-                )
-            return
-        }
-        // With phone storage reachable, open directly on it so DCIM / Download / Documents are
-        // the first things shown instead of the Linux environment's system directories.
-        val startPath =
-            if (deviceStorageAvailable) {
-                WorkspaceFolders.DEVICE_STORAGE_PATH
-            } else {
-                WorkspaceFolders.GUEST_ROOT
-            }
+        // The picker only ever browses the phone's own folders. When storage access is not granted
+        // yet the screen offers to grant it instead of exposing the Linux environment's paths.
         folderPicker.value =
             FolderPickerState(
                 visible = true,
-                path = startPath,
+                path = WorkspaceFolders.DEVICE_STORAGE_PATH,
                 deviceStorageAvailable = deviceStorageAvailable,
                 setAsDefault = setAsDefault,
             )
-        browseFolder(startPath)
+        browseFolder(WorkspaceFolders.DEVICE_STORAGE_PATH)
     }
 
     fun browseFolder(path: String) {
-        val normalized = WorkspaceFolders.normalize(path)
+        val normalized = WorkspaceFolders.canonicalGuestPath(path)
+        if (!WorkspaceFolders.isPhoneStoragePath(normalized)) return
         folderPicker.update { it.copy(path = normalized, isLoading = true) }
         viewModelScope.launch {
             val children = withContext(Dispatchers.IO) { folderBrowser.children(normalized) }
@@ -318,15 +306,21 @@ class WorkspaceViewModel(
         }
     }
 
-    fun browseFolderUp() = browseFolder(WorkspaceFolders.parentOf(folderPicker.value.path))
+    fun browseFolderUp() {
+        val current = WorkspaceFolders.canonicalGuestPath(folderPicker.value.path)
+        if (current == WorkspaceFolders.DEVICE_STORAGE_PATH) return
+        val parent = WorkspaceFolders.parentOf(current)
+        if (!WorkspaceFolders.isPhoneStoragePath(parent)) return
+        browseFolder(parent)
+    }
 
     fun browseFolderInto(name: String) = browseFolder(WorkspaceFolders.childOf(folderPicker.value.path, name))
 
     /** Registers the folder currently open in the picker (or makes it the default) and closes it. */
     fun confirmFolderPicker(): String? {
         val picker = folderPicker.value
-        val path = picker.path
-        if (path == WorkspaceFolders.GUEST_ROOT) return null
+        val path = WorkspaceFolders.canonicalGuestPath(picker.path)
+        if (path == WorkspaceFolders.GUEST_ROOT || !WorkspaceFolders.isPhoneStoragePath(path)) return null
         val confirmed =
             if (picker.setAsDefault) {
                 setDefaultWorkspace(path) ?: return null

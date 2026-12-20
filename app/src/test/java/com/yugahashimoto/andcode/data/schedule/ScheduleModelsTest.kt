@@ -127,6 +127,7 @@ class ScheduleModelsTest {
                     name = "nightly",
                     runtimeId = "local-android",
                     workspacePath = "/workspace",
+                    botId = "bot-1",
                     cron = "0 2 * * *",
                     prompt = "run tests",
                 ),
@@ -135,9 +136,42 @@ class ScheduleModelsTest {
         val encoded = ScheduleCodec.encodeSchedules(schedules)
         val decoded = ScheduleCodec.decodeSchedules(encoded)
         assertEquals(schedules, decoded)
+        assertEquals("bot-1", decoded.first().botId)
 
         val runs = listOf(ScheduleRun(scheduleId = "s1", sessionId = "sess", runtimeId = "r"))
         assertEquals(runs, ScheduleCodec.decodeRuns(ScheduleCodec.encodeRuns(runs)))
+    }
+
+    @Test
+    fun `safe codec returns null for corrupted storage instead of throwing`() {
+        assertNull(ScheduleCodec.decodeSchedulesOrNull("{not-json"))
+        assertNull(ScheduleCodec.decodeRunsOrNull("[{\"broken\":"))
+
+        assertEquals(emptyList<Schedule>(), ScheduleCodec.decodeSchedulesOrNull(""))
+        assertEquals(emptyList<ScheduleRun>(), ScheduleCodec.decodeRunsOrNull("  "))
+    }
+
+    @Test
+    fun `stale active runs are failed on restart without touching terminal runs`() {
+        val running = ScheduleRun(scheduleId = "s", sessionId = "live", runtimeId = "r", status = ScheduleRunStatus.RUNNING)
+        val pending = ScheduleRun(scheduleId = "s", sessionId = "wait", runtimeId = "r", status = ScheduleRunStatus.PENDING)
+        val done =
+            ScheduleRun(
+                scheduleId = "s",
+                sessionId = "done",
+                runtimeId = "r",
+                status = ScheduleRunStatus.COMPLETED,
+                finishedAt = 5L,
+            )
+
+        val result = reconcileStaleScheduleRuns(listOf(running, pending, done), now = 99L, interruptedMessage = "中断")
+
+        assertEquals(2, result.reconciled)
+        assertEquals(ScheduleRunStatus.FAILED, result.runs[0].status)
+        assertEquals(99L, result.runs[0].finishedAt)
+        assertEquals("中断", result.runs[0].error)
+        assertEquals(ScheduleRunStatus.FAILED, result.runs[1].status)
+        assertEquals(done, result.runs[2])
     }
 
     @Test

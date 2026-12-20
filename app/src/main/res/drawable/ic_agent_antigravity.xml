@@ -1,15 +1,20 @@
 <!--
-  Antigravity mark used for the local runtime picker. This is an app-owned vector identifier, not
-  a bundled copy of Google's CLI artwork.
+  Google Antigravity official arch mark (monochrome, tintable extraction for small list glyphs).
+  Source: https://antigravity.google/favicon.svg (linked from https://antigravity.google/ header)
+  Retrieved: 2026-12-20; source SHA-256: de7911c3d206a3d2fe3d5b4e76e84b185c581d7a259406f64db247b5b824f02e
+  Trademark/copyright: Google LLC. Not open-source licensed; used nominatively to identify the Antigravity runtime.
+  Modification: official arch path kept at the favicon's original centering; circular backdrop and colour filters omitted for tinting.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:tint="?attr/colorControlNormal">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,2A10,10 0,1 0,12 22A10,10 0,1 0,12 2M12,5.2L18.1,18.8H15.5L14.2,15.7H9.8L8.5,18.8H5.9L12,5.2M10.7,13.5H13.3L12,10.3L10.7,13.5Z" />
+    android:viewportWidth="136"
+    android:viewportHeight="136">
+    <group
+        android:translateX="12"
+        android:translateY="10">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M89.6992 93.695C94.3659 97.195 101.366 94.8617 94.9492 88.445C75.6992 69.7783 79.7825 18.445 55.8659 18.445C31.9492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59.8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z" />
+    </group>
 </vector>

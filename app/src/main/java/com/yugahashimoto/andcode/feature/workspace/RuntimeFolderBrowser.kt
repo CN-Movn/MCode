@@ -4,69 +4,31 @@ import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import java.io.File
 
 /**
- * Walks what the on-device sandbox can see, so the user can point a workspace at a folder that is
- * already there.
+ * Browses the phone's own folders for workspace selection.
  *
- * Importing a folder and cloning a repository both create something new under `/workspace`. Neither
- * helps with a directory that already exists — a repository cloned from the terminal, anything
- * under `/root`, or a project the user keeps in the phone's own `Download` folder — so those were
- * unreachable from the settings screen.
- *
- * The listing is read from the host filesystem rather than through an agent: the rootfs is a plain
- * directory tree inside the app's own storage, so this works while the runtime is stopped, which is
- * exactly when a user is setting a workspace up.
+ * Workspaces are phone folders (`/sdcard/...` and mounted volumes under `/storage/...`); the Linux
+ * environment's internal directories are deliberately not offered. The listing reads the host
+ * filesystem through [DeviceStorage] rather than asking an agent, so it works while the runtime is
+ * stopped and before a Linux environment is installed.
  */
 class RuntimeFolderBrowser(
     private val rootfsHostDir: File,
     private val workspaceHostDir: File,
     private val deviceStorage: () -> DeviceStorage.Mounts = DeviceStorage::mounts,
 ) {
-    /** False before the runtime is installed, when there is no filesystem to walk yet. */
-    fun isAvailable(): Boolean = rootfsHostDir.isDirectory
+    /** False before any runtime is installed; phone storage access can also make browsing available. */
+    fun isAvailable(): Boolean = rootfsHostDir.isDirectory || !deviceStorage().isEmpty
 
     fun children(path: String): List<String> {
-        val mounts = deviceStorage()
+        val normalized = WorkspaceFolders.canonicalGuestPath(path)
+        if (!WorkspaceFolders.isPhoneStoragePath(normalized)) return emptyList()
         val host =
-            WorkspaceFolders.hostDirectory(rootfsHostDir, workspaceHostDir, path, mounts)
+            WorkspaceFolders.hostDirectory(rootfsHostDir, workspaceHostDir, normalized, deviceStorage())
                 ?: return emptyList()
-        val names =
-            host.listFiles().orEmpty()
-                .filter { it.isDirectory }
-                .map { it.name }
-        val merged =
-            if (WorkspaceFolders.normalize(path) == WorkspaceFolders.GUEST_ROOT) {
-                // At "/" hide the Linux environment's own system directories: they hold no user
-                // projects and bury the phone's storage and the app workspace in a long list.
-                val userVisible = names.filterNot { it in GUEST_SYSTEM_DIRECTORIES }
-                userVisible + WorkspaceFolders.syntheticRootNames(mounts)
-            } else {
-                names
-            }
-        return merged.distinct().sortedWith(compareBy({ it.startsWith(".") }, { it.lowercase() }))
-    }
-
-    private companion object {
-        val GUEST_SYSTEM_DIRECTORIES =
-            setOf(
-                "bin",
-                "dev",
-                "etc",
-                "home",
-                "lib",
-                "lib64",
-                "media",
-                "mnt",
-                "opt",
-                "proc",
-                "root",
-                "run",
-                "sbin",
-                "srv",
-                "sys",
-                "system",
-                "tmp",
-                "usr",
-                "var",
-            )
+        return host.listFiles().orEmpty()
+            .filter { it.isDirectory }
+            .map { it.name }
+            .distinct()
+            .sortedWith(compareBy({ it.startsWith(".") }, { it.lowercase() }))
     }
 }

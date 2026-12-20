@@ -187,6 +187,29 @@ class WorkspaceFoldersTest {
         assertEquals(listOf("/root/.config/dotfiles", "/workspace/app"), visible.map { it.path })
     }
 
+    @Test
+    fun `phone-only listing hides Linux sandbox paths and legacy workspace registrations`() {
+        val visible =
+            WorkspaceFolders.visibleWorkspaces(
+                runtimeWorkspaces =
+                    listOf(
+                        ref("/workspace"),
+                        ref("/workspace/app"),
+                        ref("/root/scratch"),
+                        ref("/sdcard/Download"),
+                        ref("/sdcard/Documents/notes"),
+                    ),
+                registered = listOf(ref("/workspace/app"), ref("/sdcard/Pictures")),
+                hidden = emptySet(),
+                phoneStorageOnly = true,
+            )
+
+        assertEquals(
+            listOf("/sdcard/Pictures", "/sdcard/Download", "/sdcard/Documents/notes"),
+            visible.map { it.path },
+        )
+    }
+
     private companion object {
         const val APP = "/workspace/app"
     }

@@ -40,5 +40,13 @@ fun AndCodeApplication.reportScheduleStartFailure(
             reason
         }
     scheduleRepository.recordRunSkipped(schedule, recorded)
-    notifications.notifyScheduleNotStarted(schedule.id, schedule.displayName, recorded)
+    val botId = schedule.botId?.trim()?.takeIf(String::isNotEmpty)
+    val botName = botId?.let { id -> bots.blob(id)?.name }
+    val title = botScheduleNotificationTitle(botName, schedule.displayName).ifBlank { schedule.displayName }
+    notifications.notifyScheduleNotStarted(
+        scheduleId = schedule.id,
+        scheduleName = title,
+        reason = recorded,
+        botId = botId,
+    )
 }

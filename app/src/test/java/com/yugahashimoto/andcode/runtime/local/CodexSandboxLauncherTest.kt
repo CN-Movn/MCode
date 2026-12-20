@@ -20,7 +20,7 @@ class CodexSandboxLauncherTest {
                 )
 
             assertEquals("/workspace/and-code", workingDirectoryArg(command))
-            assertTrue(command.contains("/tmp/ws:/workspace"))
+            assertTrue(command.contains("${File("/tmp/ws").absolutePath}:/workspace"))
             assertEquals(listOf("/bin/sh", "-c", "git status --porcelain=v1"), command.takeLast(3))
         } finally {
             rootfs.deleteRecursively()

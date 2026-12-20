@@ -48,7 +48,7 @@ class LocalTerminalLauncherTest {
         val command = command()
 
         assertTrue(command.first().endsWith("proot"))
-        assertTrue("/data/runtime/workspace:/workspace" in command)
+        assertTrue("${File("/data/runtime/workspace").absolutePath}:/workspace" in command)
         val scriptIndex = command.indexOf("/usr/bin/script")
         assertTrue("script must provide the pty", scriptIndex > 0)
         assertEquals("-qefc", command[scriptIndex + 1])
@@ -245,10 +245,9 @@ class LocalTerminalLauncherTest {
             writeText("#!/bin/sh\necho \"\$*\"\n")
             setExecutable(true)
         }
-        val shell = if (interactive) listOf("sh", "-i", "-c") else listOf("sh", "-c")
         val process =
-            ProcessBuilder(shell + "$setup. '${profile.path}'; codex $arguments")
-                .apply { environment()["PATH"] = "${directory.path}:${environment()["PATH"]}" }
+            hostShell("export PATH=\$PWD:\$PATH; $setup. './${profile.name}'; codex $arguments", interactive)
+                .directory(directory)
                 .redirectError(File(directory, "stderr"))
                 .start()
         // Nothing more is typed: an interactive shell that did not finish the command would otherwise wait.

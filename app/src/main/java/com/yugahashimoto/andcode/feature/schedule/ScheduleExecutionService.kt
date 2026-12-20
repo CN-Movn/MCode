@@ -13,16 +13,21 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.movn.mcode.core.model.Bot
+import com.movn.mcode.core.model.BotMemory
+import com.movn.mcode.v1.bots.BotPromptBuilder
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.MainActivity
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
 import com.yugahashimoto.andcode.data.schedule.Schedule
 import com.yugahashimoto.andcode.data.schedule.ScheduleRun
 import com.yugahashimoto.andcode.data.schedule.ScheduleRunStatus
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import kotlinx.coroutines.CancellationException
@@ -58,6 +63,9 @@ class ScheduleExecutionService : Service() {
 
     /** The text a later start reuses so it does not replace a running schedule's notification. */
     @Volatile private var foregroundText: String? = null
+    @Volatile private var foregroundSessionId: String? = null
+    @Volatile private var foregroundRuntimeId: String? = null
+    @Volatile private var foregroundBotId: String? = null
 
     /** Active schedule IDs; different schedules use independent sessions concurrently. */
     private val executionCoordinator = ScheduleExecutionCoordinator()
@@ -86,6 +94,9 @@ class ScheduleExecutionService : Service() {
             if (executionCoordinator.hasActiveSchedules()) {
                 foregroundText ?: getString(R.string.schedule_notification_starting)
             } else {
+                foregroundSessionId = null
+                foregroundRuntimeId = null
+                foregroundBotId = null
                 getString(R.string.schedule_notification_starting)
             }
         if (!enterForeground(notificationText)) {
@@ -192,7 +203,34 @@ class ScheduleExecutionService : Service() {
             return
         }
 
-        val target = app.runtimeRegistry.target(schedule.runtimeId)
+        val botId = schedule.botId?.trim()?.takeIf(String::isNotEmpty)
+        val bot = botId?.let { app.bots.blob(it) }
+        if (botId != null && bot == null) {
+            cannotStart("Bot 不存在或已被删除", retryable = false)
+            return
+        }
+        val botMemory = bot?.let { app.bots.memory(it.id) }
+        val notificationTitle = botScheduleNotificationTitle(bot?.name, schedule.displayName)
+        // A Bot schedule follows its Bot's current agent: if the user changes the Bot's agent, the
+        // next run resolves a runtime for the new agent. Never fall back to the schedule's stale
+        // runtimeId when the Bot has an agent, because that target may belong to a different agent.
+        val target =
+            if (bot != null) {
+                val candidates =
+                    app.runtimeRegistry.targets.value.map { candidate ->
+                        val state = candidate.state.value
+                        ScheduleRuntimeCandidate(
+                            id = candidate.id,
+                            agentId = candidate.agent?.id,
+                            connected = state is RuntimeState.Connected,
+                            unavailable = state is RuntimeState.Unavailable,
+                        )
+                    }
+                resolveBotScheduleRuntimeId(bot.agent.id, schedule.runtimeId, candidates)
+                    ?.let(app.runtimeRegistry::target)
+            } else {
+                app.runtimeRegistry.target(schedule.runtimeId)
+            }
         if (target == null) {
             // Not retryable: the registry builds its targets synchronously when it is constructed,
             // so this is never a runtime that has yet to appear - it is one the schedule points at
@@ -219,17 +257,48 @@ class ScheduleExecutionService : Service() {
                 cannotStart(getString(R.string.schedule_runtime_connection_failed))
                 return
             }
+            val workspace = botScheduleWorkspace(bot, schedule)
+            val sessionTitle =
+                if (bot != null) {
+                    notificationTitle.ifBlank { null }
+                } else {
+                    schedule.displayName.ifBlank { null }
+                }
             val session =
                 target.createSession(
-                    title = schedule.displayName.ifBlank { null },
-                    directory = schedule.workspacePath.takeIf(String::isNotBlank),
+                    title = sessionTitle,
+                    directory = workspace,
                 )
+            if (bot != null) {
+                // Link as soon as the session exists so even an aborted or failed run remains in the
+                // Bot's conversation history. A persistence hiccup must not abort the run itself.
+                runCatching {
+                    app.bots.linkConversation(
+                        botId = bot.id,
+                        conversationId = session.id,
+                        runtimeId = target.id,
+                        workspacePath = workspace.orEmpty(),
+                        title = sessionTitle.orEmpty(),
+                    )
+                }.onFailure { error ->
+                    Log.w(TAG, "Could not link scheduled session ${session.id} to Bot ${bot.id}", error)
+                }
+            }
             val run = app.scheduleRepository.recordRunStarted(schedule, session.id, target.id)
             activeRun = run
             // The slot is covered; a retry armed by an earlier attempt would now start a second run.
             app.scheduleManager.cancelRetry(schedule.id)
-            updateForegroundNotification(app.getString(R.string.schedule_notification_running))
-            runPrompt(target, schedule, run, ScheduleExecutionState())
+            updateForegroundNotification(
+                text =
+                    botScheduleForegroundText(
+                        notificationTitle,
+                        getString(R.string.schedule_notification_running),
+                    ),
+                sessionId = session.id,
+                runtimeId = target.id,
+                botId = bot?.id,
+            )
+            runPrompt(target, schedule, run, ScheduleExecutionState(), bot, botMemory, notificationTitle)
         } catch (cancellation: CancellationException) {
             // The system stopped the service under us. Settle the run so hasActiveRun does not go
             // on blocking the schedule until the next process start, but never report it as a
@@ -250,7 +319,13 @@ class ScheduleExecutionService : Service() {
                 // Announced whatever runtime is on screen, unlike settle(): a run that threw on the
                 // way to its outcome leaves nothing in the chat for a watching user to read, so the
                 // suppression that keeps a settled failure from being said twice would just lose it.
-                app.notifications.notifySessionError(run.sessionId, message, target.id)
+                app.notifications.notifySessionError(
+                    sessionId = run.sessionId,
+                    message = message,
+                    runtimeId = target.id,
+                    chatTitle = notificationTitle.takeIf(String::isNotBlank),
+                    botId = bot?.id,
+                )
             }
         } finally {
             // A cron schedule arms its next alarm when this run settles, whatever the outcome.
@@ -294,13 +369,20 @@ class ScheduleExecutionService : Service() {
         schedule: Schedule,
         run: ScheduleRun,
         state: ScheduleExecutionState,
+        bot: Bot?,
+        botMemory: BotMemory?,
+        notificationTitle: String,
     ) {
-        val autoAccept = schedule.autoAcceptPermissions ?: app.settings.autoAcceptPermissions
+        // Bot schedules default to full access, matching interactive Bot chats and group runs;
+        // an explicit per-schedule choice still overrides that default.
+        val autoAccept =
+            schedule.autoAcceptPermissions
+                ?: if (bot != null) true else app.settings.autoAcceptPermissions
         state.markProgress()
         // Subscribe before sending: fast runtimes can emit idle during sendMessage itself.
         val watcher: Deferred<ScheduleCompletion> =
             scope.async(start = CoroutineStart.UNDISPATCHED) {
-                awaitStreamCompletion(target, schedule, run, autoAccept, state)
+                awaitStreamCompletion(target, schedule, run, autoAccept, state, notificationTitle, bot?.id)
             }
         // The poll sleeps before its first read, so it only ever sees this prompt's own turn.
         val transcriptPoll: Deferred<ScheduleCompletion> = scope.async { pollForCompletion(target, run, state) }
@@ -312,17 +394,26 @@ class ScheduleExecutionService : Service() {
                 }
             }
         try {
+            val effectivePrompt =
+                if (bot != null) {
+                    BotPromptBuilder.composeTaskPrompt(bot, botMemory, schedule.prompt)
+                } else {
+                    schedule.prompt
+                }
+            val selection = botSchedulePromptSelection(bot, schedule)
             target.sendMessage(
                 run.sessionId,
                 PromptRequest(
-                    text = schedule.prompt,
-                    providerId = schedule.providerId,
-                    modelId = schedule.modelId,
-                    agent = schedule.agentId,
+                    text = effectivePrompt,
+                    providerId = selection.providerId,
+                    modelId = selection.modelId,
+                    variant = selection.variant,
+                    agent = selection.agentId,
                 ),
             )
             when (val settlement = awaitSettlement(settled, state)) {
-                is ScheduleSettlement.Settled -> settle(target, schedule, run, settlement.completion)
+                is ScheduleSettlement.Settled ->
+                    settle(target, schedule, run, settlement.completion, notificationTitle, bot?.id)
                 is ScheduleSettlement.GaveUp -> {
                     val message =
                         when (settlement.timeout) {
@@ -334,7 +425,13 @@ class ScheduleExecutionService : Service() {
                     recordFailed(run, message)
                     // Unlike a settled failure this is never something the user is watching happen,
                     // so it is announced whatever runtime is on screen.
-                    app.notifications.notifySessionError(run.sessionId, message, target.id)
+                    app.notifications.notifySessionError(
+                        sessionId = run.sessionId,
+                        message = message,
+                        runtimeId = target.id,
+                        chatTitle = notificationTitle.takeIf(String::isNotBlank),
+                        botId = bot?.id,
+                    )
                 }
             }
         } finally {
@@ -375,6 +472,8 @@ class ScheduleExecutionService : Service() {
         schedule: Schedule,
         run: ScheduleRun,
         completion: ScheduleCompletion,
+        notificationTitle: String,
+        botId: String?,
     ) {
         val notifyUser = target.id != app.runtimeRegistry.selected.value?.id
         when (completion) {
@@ -382,8 +481,15 @@ class ScheduleExecutionService : Service() {
                 if (notifyUser) {
                     val title =
                         runCatching { target.session(run.sessionId).title }
-                            .getOrDefault(schedule.displayName)
-                    app.notifications.notifySessionComplete(run.sessionId, title, target.id)
+                            .getOrNull()
+                            ?.takeIf(String::isNotBlank)
+                            ?: notificationTitle.ifBlank { schedule.displayName }
+                    app.notifications.notifySessionComplete(
+                        sessionId = run.sessionId,
+                        chatTitle = title,
+                        runtimeId = target.id,
+                        botId = botId,
+                    )
                 }
                 recordCompleted(run)
             }
@@ -391,7 +497,13 @@ class ScheduleExecutionService : Service() {
                 // Stopping the run by hand settles it as MessageAbortedError; the user made that
                 // decision, so it is not announced as a failure.
                 if (notifyUser && !completion.silent) {
-                    app.notifications.notifySessionError(run.sessionId, completion.message, target.id)
+                    app.notifications.notifySessionError(
+                        sessionId = run.sessionId,
+                        message = completion.message,
+                        runtimeId = target.id,
+                        chatTitle = notificationTitle.takeIf(String::isNotBlank),
+                        botId = botId,
+                    )
                 }
                 recordFailed(run, completion.message)
             }
@@ -453,10 +565,12 @@ class ScheduleExecutionService : Service() {
         run: ScheduleRun,
         autoAccept: Boolean,
         state: ScheduleExecutionState,
+        notificationTitle: String,
+        botId: String?,
     ): ScheduleCompletion {
         val reason =
             try {
-                watchForCompletion(target, schedule, run, autoAccept, state)?.let { return it }
+                watchForCompletion(target, schedule, run, autoAccept, state, notificationTitle, botId)?.let { return it }
                 getString(R.string.schedule_event_stream_ended)
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -520,9 +634,12 @@ class ScheduleExecutionService : Service() {
         run: ScheduleRun,
         autoAccept: Boolean,
         state: ScheduleExecutionState,
+        notificationTitle: String,
+        botId: String?,
     ): ScheduleCompletion? {
         val targetSessionId = run.sessionId
         val notifyUser = target.id != app.runtimeRegistry.selected.value?.id
+        val chatTitle = notificationTitle.ifBlank { schedule.displayName }
 
         try {
             target.events().collect { event ->
@@ -550,12 +667,12 @@ class ScheduleExecutionService : Service() {
                                 )
                             }
                         } else if (notifyUser) {
-                            app.notifications.notifyPermission(event.request, schedule.displayName, target.id)
+                            app.notifications.notifyPermission(event.request, chatTitle, target.id, botId = botId)
                         }
                     }
                     is OpenCodeEvent.QuestionAsked -> {
                         if (event.request.sessionId == targetSessionId && notifyUser) {
-                            app.notifications.notifyQuestion(event.request, schedule.displayName, target.id)
+                            app.notifications.notifyQuestion(event.request, chatTitle, target.id, botId = botId)
                         }
                     }
                     else -> Unit
@@ -579,8 +696,16 @@ class ScheduleExecutionService : Service() {
         app.scheduleRepository.finishRun(run.id, ScheduleRunStatus.FAILED, error = error)
     }
 
-    private fun updateForegroundNotification(text: String) {
+    private fun updateForegroundNotification(
+        text: String,
+        sessionId: String? = null,
+        runtimeId: String? = null,
+        botId: String? = null,
+    ) {
         foregroundText = text
+        foregroundSessionId = sessionId
+        foregroundRuntimeId = runtimeId
+        foregroundBotId = botId
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(NOTIFICATION_ID, notification(text))
     }
@@ -627,6 +752,16 @@ class ScheduleExecutionService : Service() {
                 0,
                 Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    foregroundSessionId?.takeIf(String::isNotBlank)?.let { sessionId ->
+                        putExtra(RuntimeNotificationHelper.EXTRA_OPEN_CHAT, true)
+                        putExtra(RuntimeNotificationHelper.EXTRA_TARGET_SESSION_ID, sessionId)
+                        foregroundRuntimeId?.takeIf(String::isNotBlank)?.let {
+                            putExtra(RuntimeNotificationHelper.EXTRA_RUNTIME_ID, it)
+                        }
+                        foregroundBotId?.takeIf(String::isNotBlank)?.let {
+                            putExtra(RuntimeNotificationHelper.EXTRA_BOT_ID, it)
+                        }
+                    }
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

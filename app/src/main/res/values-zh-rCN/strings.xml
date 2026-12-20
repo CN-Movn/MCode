@@ -1495,4 +1495,17 @@
     <string name="remove_chat_quote">移除引用</string>
     <string name="picker_continue_caption">切换模型或智能体后，当前对话会无缝继续，完整保留历史并自动同步最多 16,000 字符上下文。</string>
     <string name="chat_error_switch_agent">切换智能体</string>
+    <string name="section_v1_preview">MCode v1.0 预览</string>
+    <string name="settings_v1_preview_row">打开 v1.0 新界面开发预览</string>
+    <string name="settings_v1_preview_value">M1</string>
+    <string name="v1_runtime_status_disconnected">未连接</string>
+    <string name="v1_runtime_status_connecting">正在连接…</string>
+    <string name="v1_runtime_status_connected">已连接 · %1$s</string>
+    <string name="v1_runtime_status_unavailable">不可用</string>
+    <string name="v1_runtime_status_failed">连接失败</string>
+    <string name="v1_runtime_no_selection">未选择运行环境</string>
+    <string name="v1_chat_composer_attach">添加附件</string>
+    <string name="v1_chat_workspace_action">工作区与项目</string>
+    <string name="v1_model_subtitle_context">上下文 %1$s</string>
+    <string name="v1_model_subtitle_fast">支持快速模式</string>
 </resources>

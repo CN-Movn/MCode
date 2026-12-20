@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_bots_add_cd">Create Bot or group chat</string>
+    <string name="v1_bots_menu_create_bot">Create Bot</string>
+    <string name="v1_bots_menu_create_group">Create group chat</string>
+    <string name="v1_bots_empty_title_plus">Create a Bot or group chat</string>
+    <string name="v1_bots_empty_body_plus">Tap + in the top-right corner to create a Bot or start a group chat with multiple Bots.</string>
+    <string name="v1_bots_groups_section">Group chats</string>
+    <string name="v1_bots_group_members">%1$d members</string>
+    <string name="v1_bots_group_avatar_cd">Group chat</string>
+</resources>

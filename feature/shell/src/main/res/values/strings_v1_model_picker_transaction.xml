@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_model_picker_confirm">Confirm</string>
+    <string name="v1_model_picker_applying">Applying…</string>
+    <string name="v1_model_picker_apply_error_title">Could not apply changes</string>
+    <string name="v1_model_picker_preview_loading">Loading models for this agent…</string>
+    <string name="v1_model_picker_preview_error">Could not load this agent: %1$s</string>
+    <string name="v1_model_picker_runtime_required">Select an available agent.</string>
+    <string name="v1_model_picker_runtime_disabled">This agent is unavailable.</string>
+    <string name="v1_model_picker_invalid_model">Select a model available for this agent.</string>
+    <string name="v1_model_picker_invalid_preset">This preset is not available for this agent.</string>
+    <string name="v1_model_picker_unsupported_variant">This reasoning effort is not supported by the selected model.</string>
+    <string name="v1_model_picker_fast_unsupported">This agent does not support Fast mode.</string>
+    <string name="v1_model_picker_permissions_unsupported">This agent does not support auto-allowing permissions.</string>
+</resources>

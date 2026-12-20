@@ -17,6 +17,12 @@ data class Schedule(
     val name: String = "",
     /** The runtime target (agent) this schedule runs on. */
     val runtimeId: String = "",
+    /**
+     * When non-null, this schedule executes as the identified MCode Bot: the executor injects the
+     * Bot's identity/system prompt/memory, uses its working directory and links the run session
+     * back to the Bot's conversation history. Null for a plain conversation schedule.
+     */
+    val botId: String? = null,
     /** Working directory for the session, e.g. /workspace/android-code. */
     val workspacePath: String = "",
     val providerId: String? = null,
@@ -228,7 +234,47 @@ object ScheduleCodec {
 
     fun decodeSchedules(encoded: String): List<Schedule> = if (encoded.isBlank()) emptyList() else json.decodeFromString(encoded)
 
+    /** Decodes stored schedules, returning null instead of crashing startup on corrupted storage. */
+    fun decodeSchedulesOrNull(encoded: String): List<Schedule>? =
+        runCatching { decodeSchedules(encoded) }.getOrNull()
+
     fun encodeRuns(runs: List<ScheduleRun>): String = json.encodeToString(runs)
 
     fun decodeRuns(encoded: String): List<ScheduleRun> = if (encoded.isBlank()) emptyList() else json.decodeFromString(encoded)
+
+    /** Decodes stored run history, returning null instead of crashing startup on corrupted storage. */
+    fun decodeRunsOrNull(encoded: String): List<ScheduleRun>? =
+        runCatching { decodeRuns(encoded) }.getOrNull()
+}
+
+/** Result of settling active runs left behind by a previous process. */
+data class ScheduleRunReconcileResult(
+    val runs: List<ScheduleRun>,
+    val reconciled: Int,
+)
+
+/**
+ * Marks active runs as failed with [interruptedMessage]. Pure so the startup recovery rule can be
+ * verified without Android preferences.
+ */
+fun reconcileStaleScheduleRuns(
+    runs: List<ScheduleRun>,
+    now: Long,
+    interruptedMessage: String,
+): ScheduleRunReconcileResult {
+    var reconciled = 0
+    val updated =
+        runs.map { run ->
+            if (run.isActive) {
+                reconciled++
+                run.copy(
+                    status = ScheduleRunStatus.FAILED,
+                    finishedAt = now,
+                    error = interruptedMessage,
+                )
+            } else {
+                run
+            }
+        }
+    return ScheduleRunReconcileResult(updated, reconciled)
 }

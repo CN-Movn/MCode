@@ -53,7 +53,7 @@ class LocalRuntimeProcessLauncherTest {
         assertEquals("/usr/lib/jvm/java-17-openjdk", environment["JAVA_HOME"])
         assertEquals("/tmp", environment["TMPDIR"])
         assertEquals("/root/.config", environment["XDG_CONFIG_HOME"])
-        assertEquals("/android/proot-tmp", environment["PROOT_TMP_DIR"])
+        assertEquals(File("/android/proot-tmp").absolutePath, environment["PROOT_TMP_DIR"])
         assertEquals("/native/lib", environment["LD_LIBRARY_PATH"])
         assertTrue(environment["OPENCODE_DISABLE_AUTOUPDATE"] == "true")
         // Off by default (Wi-Fi), so OpenCode still refreshes its model catalog.
@@ -479,7 +479,7 @@ class LocalRuntimeProcessLauncherTest {
             parentFile.mkdirs()
             writeText(
                 "${EmbeddedCommandSuite.PROOT_LIBRARY_NAME}\u0000-r\u0000" +
-                    runtimeDirectory.resolve("environment/rootfs").path,
+                    runtimeDirectory.resolve("environment/rootfs").absolutePath,
             )
         }
         procRoot.resolve("101/cmdline").apply {
@@ -509,7 +509,7 @@ class LocalRuntimeProcessLauncherTest {
                     buildList {
                         add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
                         add("-r")
-                        add(runtimeDirectory.resolve("environment/rootfs").path)
+                        add(runtimeDirectory.resolve("environment/rootfs").absolutePath)
                         addAll(arguments.drop(1))
                     }.joinToString("\u0000", postfix = "\u0000"),
                 )

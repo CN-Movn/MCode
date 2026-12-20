@@ -22,6 +22,9 @@ object WorkspaceFolders {
     /** Default workspace: the phone's own Download folder, seen as `/sdcard/Download` in the sandbox. */
     const val DEFAULT_WORKSPACE_PATH = "/sdcard/Download"
 
+    const val DEVICE_STORAGE_PERMISSION_MESSAGE =
+        "手机工作区需要授予“所有文件访问权限”后才能使用，请先返回 MCode 授权；MCode 不会把新对话写入内部 /workspace。"
+
     private const val SHARED_STORAGE_ROOT = "/storage/emulated/0"
     private const val SHARED_STORAGE_ALIAS = DEVICE_STORAGE_PATH
 
@@ -39,6 +42,13 @@ object WorkspaceFolders {
     }
 
     fun isValidWorkspacePath(path: String): Boolean = canonicalGuestPath(path) != GUEST_ROOT
+
+    /** True for folders on the phone's own storage (`/sdcard/...` or `/storage/...`), never Linux sandbox paths. */
+    fun isPhoneStoragePath(path: String): Boolean = DeviceStorage.isDeviceStoragePath(canonicalGuestPath(path))
+
+    /** Default workspace is always a phone folder; the fallback is Download. */
+    fun sanitizedDefaultWorkspacePath(path: String?): String =
+        canonicalGuestPath(path.orEmpty()).takeIf(::isPhoneStoragePath) ?: DEFAULT_WORKSPACE_PATH
 
     fun defaultWorkspaceRef(path: String): WorkspaceRef {
         val normalized = canonicalGuestPath(path)
@@ -91,14 +101,17 @@ object WorkspaceFolders {
         runtimeWorkspaces: List<WorkspaceRef>,
         registered: List<WorkspaceRef>,
         hidden: Set<String>,
+        phoneStorageOnly: Boolean = false,
     ): List<WorkspaceRef> {
         val byPath = linkedMapOf<String, WorkspaceRef>()
-        registered.forEach { byPath[it.path] = it }
-        // The local runtimes already drop their own sandbox state directories; a remote
-        // runtime's list is taken as is, since those paths can be real projects there.
-        // The bare /workspace root is the app's sandbox mount, not a user project: the default
-        // Download workspace already covers fresh chats, and user projects below /workspace stay.
+        registered
+            .filter { !phoneStorageOnly || isPhoneStoragePath(it.path) }
+            .forEach { byPath[it.path] = it }
+        // Local workspaces are phone folders only: the Linux sandbox paths (`/workspace`, `/root`,
+        // ...) are internal runtime details and the default Download folder covers fresh chats.
+        // A remote runtime's list is taken as is, since those paths can be real projects there.
         runtimeWorkspaces.filterNot { it.path == WORKSPACE_ROOT }.forEach { ref ->
+            if (phoneStorageOnly && !isPhoneStoragePath(ref.path)) return@forEach
             val existing = byPath[ref.path]
             byPath[ref.path] =
                 if (existing == null) {

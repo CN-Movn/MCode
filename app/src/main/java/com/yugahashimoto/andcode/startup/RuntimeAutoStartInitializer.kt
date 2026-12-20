@@ -2,6 +2,12 @@ package com.yugahashimoto.andcode.startup
 
 import android.content.Context
 import androidx.startup.Initializer
+import com.movn.mcode.v1.onboarding.V1LegacyOnboardingSyncAction
+import com.movn.mcode.v1.onboarding.V1OnboardingStep
+import com.movn.mcode.v1.onboarding.V1OnboardingStore
+import com.movn.mcode.v1.onboarding.installedAgentIds
+import com.movn.mcode.v1.onboarding.legacyOnboardingSyncAction
+import com.movn.mcode.v1.onboarding.v1LegacySetupFacts
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.api.hasConnectedModels
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
@@ -71,20 +77,54 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
         ) {
             val localRuntimeStatus = app.localRuntimeManager.status()
             val hasRemoteConnection = app.settings.connections().isNotEmpty()
+            val metadata = runCatching { installedMetadata() }.getOrNull()
+            val hasOtherLocalAgent =
+                metadata?.let { value ->
+                    listOf(LocalAgent.ANTIGRAVITY, LocalAgent.CODEX).any(value::has)
+                } == true
             val setupConfigured =
                 hasUsableRuntimeSetup(localRuntimeStatus, hasRemoteConnection) ||
                     hasUsableRuntimeSetup(
                         localRuntimeStatus,
                         hasRemoteConnection,
-                        hasOtherLocalAgent =
-                            runCatching {
-                                installedMetadata()?.let { metadata ->
-                                    listOf(LocalAgent.ANTIGRAVITY, LocalAgent.CODEX).any(metadata::has)
-                                } == true
-                            }.getOrDefault(false),
+                        hasOtherLocalAgent = hasOtherLocalAgent,
                     )
-            if (app.settings.onboardingCompleted != setupConfigured) {
-                app.settings.onboardingCompleted = setupConfigured
+            val store = V1OnboardingStore(app)
+            var progress = store.read()
+            // Existing/legacy installations inherit setup completion and are never sent through
+            // first-run onboarding again. Active v1 drafts are left alone.
+            if (!progress.started && !progress.completed) {
+                val facts =
+                    v1LegacySetupFacts(app).copy(
+                        localRuntimeStatus = localRuntimeStatus,
+                        hasRemoteConnection = hasRemoteConnection,
+                        hasOtherLocalAgent = hasOtherLocalAgent,
+                    )
+                if (facts.initialized) {
+                    val inheritedAgents = installedAgentIds(metadata)
+                    progress =
+                        store.update { current ->
+                            current.copy(
+                                started = true,
+                                completed = true,
+                                currentStepKey = V1OnboardingStep.SUMMARY.key,
+                                selectedAgentIds =
+                                    inheritedAgents.ifEmpty { current.selectedAgentIds },
+                            )
+                        }
+                }
+            }
+            val action =
+                legacyOnboardingSyncAction(
+                    currentLegacyFlag = app.settings.onboardingCompleted,
+                    setupConfigured = setupConfigured,
+                    v1Started = progress.started,
+                    v1Completed = progress.completed,
+                )
+            when (action) {
+                V1LegacyOnboardingSyncAction.SET_COMPLETED -> app.settings.onboardingCompleted = true
+                V1LegacyOnboardingSyncAction.SET_INCOMPLETE -> app.settings.onboardingCompleted = false
+                V1LegacyOnboardingSyncAction.KEEP -> Unit
             }
         }
 

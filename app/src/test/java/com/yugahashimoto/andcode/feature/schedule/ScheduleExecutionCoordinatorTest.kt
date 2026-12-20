@@ -1,5 +1,10 @@
 package com.yugahashimoto.andcode.feature.schedule
 
+import java.util.Collections
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -76,6 +81,52 @@ class ScheduleForegroundDecisionTest {
         assertTrue(coordinator.tryStart("second", 2))
 
         assertEquals(null, coordinator.startIdToStopWhenIdle())
+    }
+
+    @Test
+    fun `concurrent starts admit each schedule once and independent schedules in parallel`() {
+        val coordinator = ScheduleExecutionCoordinator()
+        val executor = Executors.newFixedThreadPool(8)
+        try {
+            val start = CountDownLatch(1)
+            val duplicateResults = Collections.synchronizedList(mutableListOf<Boolean>())
+            val duplicateStarts =
+                (1..16).map { index ->
+                    executor.submit {
+                        start.await()
+                        duplicateResults += coordinator.tryStart("same", index)
+                    }
+                }
+            start.countDown()
+            duplicateStarts.forEach { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(1, duplicateResults.count { it })
+            // The single successful start leaves no active schedule; the newest start id is
+            // returned regardless of which thread won the race.
+            assertTrue(coordinator.finish("same") != null)
+            assertTrue(coordinator.startIdToStopWhenIdle() != null)
+
+            val parallelStart = CountDownLatch(1)
+            val parallelTasks =
+                (1..12).map { index ->
+                    executor.submit(
+                        Callable {
+                            parallelStart.await()
+                            coordinator.tryStart("parallel-$index", 100 + index)
+                        },
+                    )
+                }
+            parallelStart.countDown()
+            val results = parallelTasks.map { it.get(10, TimeUnit.SECONDS) as Boolean }
+            assertTrue(results.all { it })
+            var nonNullFinishes = 0
+            (1..12).forEach { index ->
+                if (coordinator.finish("parallel-$index") != null) nonNullFinishes++
+            }
+            assertEquals(1, nonNullFinishes)
+            assertTrue(coordinator.startIdToStopWhenIdle() != null)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test

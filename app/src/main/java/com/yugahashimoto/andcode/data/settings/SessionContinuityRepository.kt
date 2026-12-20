@@ -14,6 +14,8 @@ data class ContinuityAttachment(
     val filename: String,
     val mime: String,
     val url: String = "",
+    /** Guest workspace path preserved so a local runtime can still open the attached file. */
+    val workspacePath: String? = null,
 )
 
 /** One prior message kept so a chat continued on another agent still reads as one conversation. */

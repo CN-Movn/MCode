@@ -1,0 +1,238 @@
+package com.movn.mcode.v1.bots.group
+
+import com.movn.mcode.core.model.AgentKind
+import com.movn.mcode.core.model.Bot
+import com.movn.mcode.core.model.BotGroupMessage
+import com.movn.mcode.core.model.BotGroupMessageRole
+import com.movn.mcode.core.model.BotGroupMessageStatus
+import com.movn.mcode.core.model.BotMemory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BotGroupRuntimeResolverTest {
+    private fun candidate(
+        id: String,
+        agentId: String?,
+        connected: Boolean = false,
+        remoteOpenCode: Boolean = false,
+        unavailable: Boolean = false,
+    ) = BotGroupRuntimeCandidate(
+        id = id,
+        agentId = agentId,
+        remoteOpenCode = remoteOpenCode,
+        connected = connected,
+        unavailable = unavailable,
+    )
+
+    @Test
+    fun `bot agent resolves only matching runtime and never falls back to another agent`() {
+        val resolved =
+            resolveBotGroupRuntimeId(
+                botAgentId = AgentKind.CODEX.id,
+                candidates =
+                    listOf(
+                        candidate("opencode-connected", agentId = AgentKind.OPENCODE.id, connected = true),
+                        candidate("codex-disconnected", agentId = AgentKind.CODEX.id, connected = false),
+                    ),
+            )
+        assertEquals("codex-disconnected", resolved)
+
+        assertNull(
+            resolveBotGroupRuntimeId(
+                botAgentId = AgentKind.CODEX.id,
+                candidates = listOf(candidate("opencode-connected", agentId = AgentKind.OPENCODE.id, connected = true)),
+            ),
+        )
+    }
+
+    @Test
+    fun `prefers connected matching runtime and skips unavailable candidates`() {
+        val resolved =
+            resolveBotGroupRuntimeId(
+                botAgentId = AgentKind.OPENCODE.id,
+                candidates =
+                    listOf(
+                        candidate("unavailable", agentId = AgentKind.OPENCODE.id, connected = true, unavailable = true),
+                        candidate("idle", agentId = AgentKind.OPENCODE.id, connected = false),
+                        candidate("connected", agentId = AgentKind.OPENCODE.id, connected = true),
+                    ),
+            )
+        assertEquals("connected", resolved)
+
+        assertNull(
+            resolveBotGroupRuntimeId(
+                botAgentId = AgentKind.OPENCODE.id,
+                candidates =
+                    listOf(
+                        candidate("a", agentId = AgentKind.OPENCODE.id, connected = true, unavailable = true),
+                        candidate("b", agentId = AgentKind.OPENCODE.id, unavailable = true),
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    fun `remote target with no local agent is eligible only for OpenCode`() {
+        val remotes =
+            listOf(
+                candidate("remote", agentId = null, remoteOpenCode = true, connected = true),
+            )
+        assertEquals("remote", resolveBotGroupRuntimeId(AgentKind.OPENCODE.id, remotes))
+        assertNull(resolveBotGroupRuntimeId(AgentKind.CODEX.id, remotes))
+        assertNull(resolveBotGroupRuntimeId(AgentKind.ANTIGRAVITY.id, remotes))
+
+        val unknownLocal = listOf(candidate("unknown", agentId = null, remoteOpenCode = false, connected = true))
+        assertNull(resolveBotGroupRuntimeId(AgentKind.OPENCODE.id, unknownLocal))
+    }
+}
+
+class BotGroupPromptComposerTest {
+    private fun bot(
+        id: String = "bot-a",
+        name: String = "Alpha",
+        systemPrompt: String = "ALPHA_PROMPT",
+        role: String = "Reviewer",
+        directory: String = "/workspace/a",
+    ) = Bot(
+        id = id,
+        name = name,
+        role = role,
+        agent = AgentKind.OPENCODE,
+        modelSelection = com.movn.mcode.core.model.ModelSelection(providerId = "openai", modelId = "gpt-5"),
+        systemPrompt = systemPrompt,
+        workingDirectory = directory,
+        createdAtMillis = 1L,
+        updatedAtMillis = 1L,
+    )
+
+    private fun message(
+        id: String,
+        role: BotGroupMessageRole,
+        text: String,
+        status: BotGroupMessageStatus = BotGroupMessageStatus.COMPLETED,
+        senderName: String? = null,
+        senderAgent: String? = null,
+        senderModel: String? = null,
+        senderBotId: String? = null,
+    ) = BotGroupMessage(
+        id = id,
+        groupId = "g1",
+        taskId = "t1",
+        timestampMillis = 10L,
+        role = role,
+        status = status,
+        senderBotId = senderBotId,
+        senderName = senderName,
+        senderAgent = senderAgent,
+        senderModel = senderModel,
+        text = text,
+    )
+
+    @Test
+    fun `group context is attributed and bounded below the bot prompt limit`() {
+        val messages =
+            buildList {
+                add(message("u1", BotGroupMessageRole.USER, "please review"))
+                add(
+                    message(
+                        id = "b1",
+                        role = BotGroupMessageRole.BOT,
+                        text = "confirmed",
+                        senderBotId = "bot-a",
+                        senderName = "Alpha",
+                        senderAgent = "OpenCode",
+                        senderModel = "openai/gpt-5",
+                    ),
+                )
+                add(message("b2", BotGroupMessageRole.BOT, "", status = BotGroupMessageStatus.RUNNING))
+                repeat(80) { index ->
+                    add(message("b-extra-$index", BotGroupMessageRole.BOT, "long reply ".repeat(40) + index, senderName = "Beta"))
+                }
+            }
+        val context = BotGroupPromptComposer.buildGroupContext("Squad", messages)
+        assertTrue(context.length <= BotGroupPromptComposer.MAX_GROUP_CONTEXT_CHARS)
+        assertTrue(context.contains("context only"))
+        assertTrue(context.contains("never copy it into long-term memory"))
+        assertTrue(context.contains("earlier message(s) omitted"))
+
+        val shortContext = BotGroupPromptComposer.buildGroupContext("Squad", messages.take(3))
+        assertTrue(shortContext.contains("[User]: please review"))
+        assertTrue(shortContext.contains("[Bot Alpha (OpenCode · openai/gpt-5)]: confirmed"))
+        assertFalse(shortContext.contains("RUNNING"))
+
+        val prompt =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(),
+                memory = BotMemory(botId = "bot-b", content = "OTHER_BOT_SECRET", updatedAtMillis = 1L),
+                groupName = "Squad",
+                messages = messages.take(2),
+                taskText = "please review",
+                memberNames =
+                    mapOf(
+                        "bot-a" to "Alpha",
+                        "bot-b" to "Beta",
+                        "bot-c" to "代码审查",
+                        "bot-d" to "项目开发",
+                    ),
+            )
+        assertTrue(prompt.contains("ALPHA_PROMPT"))
+        assertTrue(prompt.contains("Role: Reviewer"))
+        assertFalse(prompt.contains("OTHER_BOT_SECRET"))
+        assertTrue(prompt.contains("[User]: please review"))
+        assertTrue(prompt.contains("Group members (exact @names)"))
+        assertTrue(prompt.contains("@Alpha (you)"))
+        assertTrue(prompt.contains("@项目开发"))
+        assertTrue(prompt.contains("for example @Beta"))
+
+        val withOwnMemory =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(),
+                memory = BotMemory(botId = "bot-a", content = "OWN_SECRET", updatedAtMillis = 1L),
+                groupName = "Squad",
+                messages = messages.take(2),
+                taskText = "please review",
+            )
+        assertTrue(withOwnMemory.contains("OWN_SECRET"))
+    }
+
+    @Test
+    fun `follow up prompt explains trigger and original request without leaking other memory`() {
+        val prompt =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(id = "bot-b", name = "Beta", systemPrompt = "BETA_PROMPT"),
+                memory = BotMemory(botId = "bot-b", content = "BETA_SECRET", updatedAtMillis = 1L),
+                groupName = "Squad",
+                messages =
+                    listOf(
+                        message("u1", BotGroupMessageRole.USER, "ship it"),
+                        message(
+                            "b1",
+                            BotGroupMessageRole.BOT,
+                            "Beta please verify @Beta",
+                            senderBotId = "bot-a",
+                            senderName = "Alpha",
+                            senderAgent = "OpenCode",
+                            senderModel = "openai/gpt-5",
+                        ),
+                    ),
+                taskText = "ship it",
+                isFollowUp = true,
+                round = 1,
+                triggerBotName = "Alpha",
+                triggerText = "Beta please verify @Beta",
+                originalUserText = "ship it",
+                memberNames = mapOf("bot-a" to "Alpha", "bot-b" to "Beta"),
+            )
+        assertTrue(prompt.contains("BETA_PROMPT"))
+        assertTrue(prompt.contains("BETA_SECRET"))
+        assertTrue(prompt.contains("mentioned you in their group reply"))
+        assertTrue(prompt.contains("Triggering reply from Alpha"))
+        assertTrue(prompt.contains("ship it"))
+        assertTrue(prompt.contains("@Alpha、@Beta (you)"))
+        assertTrue(prompt.contains("for example @Alpha"))
+        assertFalse(prompt.contains("@Beta please verify @Beta"))
+    }
+}

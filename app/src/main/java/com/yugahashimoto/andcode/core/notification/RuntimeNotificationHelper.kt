@@ -32,6 +32,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         request: PermissionRequest,
         chatTitle: String?,
         runtimeId: String,
+        botId: String? = null,
     ) {
         if (!canPostNotifications()) return
         val openIntent =
@@ -42,7 +43,7 @@ class RuntimeNotificationHelper(private val context: Context) {
                         EXTRA_OPEN_ACTIVITY to true,
                         EXTRA_TARGET_SESSION_ID to request.sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
-                    ),
+                    ).withBotId(botId),
             )
         val allowOnce = permissionActionIntent(request, runtimeId, PermissionResponse.ONCE, remember = false)
         val allowAlways = permissionActionIntent(request, runtimeId, PermissionResponse.ALWAYS, remember = true)
@@ -84,6 +85,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         request: QuestionRequest,
         chatTitle: String?,
         runtimeId: String,
+        botId: String? = null,
     ) {
         if (!canPostNotifications()) return
         val openIntent =
@@ -94,7 +96,7 @@ class RuntimeNotificationHelper(private val context: Context) {
                         EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to request.sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
-                    ),
+                    ).withBotId(botId),
             )
         val prompt = request.questions.firstOrNull()?.question?.takeIf(String::isNotBlank)
         val notification =
@@ -128,6 +130,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         sessionId: String,
         chatTitle: String?,
         runtimeId: String,
+        botId: String? = null,
     ) {
         cancelStalled(sessionId)
         if (!canPostNotifications()) return
@@ -139,7 +142,7 @@ class RuntimeNotificationHelper(private val context: Context) {
                         EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
-                    ),
+                    ).withBotId(botId),
             )
         val notification =
             NotificationCompat.Builder(context, CHANNEL_STATUS)
@@ -161,6 +164,8 @@ class RuntimeNotificationHelper(private val context: Context) {
         sessionId: String?,
         message: String?,
         runtimeId: String,
+        chatTitle: String? = null,
+        botId: String? = null,
     ) {
         sessionId?.let(::cancelStalled)
         if (!canPostNotifications()) return
@@ -172,12 +177,19 @@ class RuntimeNotificationHelper(private val context: Context) {
                         EXTRA_OPEN_ACTIVITY to true,
                         EXTRA_TARGET_SESSION_ID to (sessionId.orEmpty()),
                         EXTRA_RUNTIME_ID to runtimeId,
-                    ),
+                    ).withBotId(botId),
             )
+        val title = buildString {
+            append(context.getString(R.string.notification_error_title))
+            chatTitle?.trim()?.takeIf(String::isNotEmpty)?.let { label ->
+                append(" · ")
+                append(label)
+            }
+        }
         val notification =
             NotificationCompat.Builder(context, CHANNEL_STATUS)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(context.getString(R.string.notification_error_title))
+                .setContentTitle(title)
                 .setContentText(message ?: context.getString(R.string.notification_error_body))
                 .setContentIntent(intent)
                 .setAutoCancel(true)
@@ -197,12 +209,13 @@ class RuntimeNotificationHelper(private val context: Context) {
         scheduleId: String,
         scheduleName: String,
         reason: String,
+        botId: String? = null,
     ) {
         if (!canPostNotifications()) return
         val intent =
             pendingActivityIntent(
                 requestCode = ("schedule:$scheduleId").hashCode(),
-                extras = mapOf(EXTRA_OPEN_ACTIVITY to true),
+                extras = mapOf(EXTRA_OPEN_ACTIVITY to true).withBotId(botId),
             )
         val notification =
             NotificationCompat.Builder(context, CHANNEL_STATUS)
@@ -228,6 +241,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         chatTitle: String?,
         diagnosis: StallDiagnosis,
         runtimeId: String,
+        botId: String? = null,
     ) {
         if (!canPostNotifications()) return
         val intent =
@@ -238,7 +252,7 @@ class RuntimeNotificationHelper(private val context: Context) {
                         EXTRA_OPEN_CHAT to true,
                         EXTRA_TARGET_SESSION_ID to sessionId,
                         EXTRA_RUNTIME_ID to runtimeId,
-                    ),
+                    ).withBotId(botId),
             )
         val reason = diagnosis.explain(context)
         val title = chatTitle?.takeIf(String::isNotBlank) ?: context.getString(R.string.new_chat)
@@ -320,6 +334,9 @@ class RuntimeNotificationHelper(private val context: Context) {
         )
     }
 
+    private fun Map<String, Any>.withBotId(botId: String?): Map<String, Any> =
+        botId?.trim()?.takeIf(String::isNotEmpty)?.let { this + (EXTRA_BOT_ID to it) } ?: this
+
     private fun pendingActivityIntent(
         requestCode: Int,
         extras: Map<String, Any>,
@@ -392,6 +409,9 @@ class RuntimeNotificationHelper(private val context: Context) {
         /** The key [com.yugahashimoto.andcode.MainActivity] reads to jump straight to a session. */
         const val EXTRA_TARGET_SESSION_ID = "target_session_id"
         const val EXTRA_RUNTIME_ID = "runtime_id"
+
+        /** Present when the notified session belongs to a Bot, so the deep link can restore it. */
+        const val EXTRA_BOT_ID = "bot_id"
         const val EXTRA_PERMISSION_ID = "permission_id"
         const val EXTRA_PERMISSION_RESPONSE = "permission_response"
         const val EXTRA_PERMISSION_REMEMBER = "permission_remember"

@@ -29,53 +29,21 @@ class RuntimeFolderBrowserTest {
     }
 
     @Test
-    fun `the root hides Linux system directories and keeps user folders plus the workspace mount`() {
+    fun `the root and Linux sandbox directories are never browsable`() {
         val browser = browser()
         File(rootfs, "root").mkdirs()
         File(rootfs, "etc").mkdirs()
         File(rootfs, "projects").mkdirs()
-        File(rootfs, "init").writeText("not a directory")
-
-        assertEquals(listOf("projects", "workspace"), browser.children("/"))
-    }
-
-    @Test
-    fun `descending into the mount lists imported and cloned projects`() {
-        val browser = browser()
         File(workspace, "and-code").mkdirs()
-        File(workspace, "Notes").mkdirs()
 
-        assertEquals(listOf("and-code", "Notes"), browser.children("/workspace"))
+        assertEquals(emptyList<String>(), browser.children("/"))
+        assertEquals(emptyList<String>(), browser.children("/root"))
+        assertEquals(emptyList<String>(), browser.children("/workspace"))
+        assertEquals(emptyList<String>(), browser.children("/workspace/and-code"))
     }
 
     @Test
-    fun `hidden folders sort last so real projects are seen first`() {
-        val browser = browser()
-        File(rootfs, "root/.cache").mkdirs()
-        File(rootfs, "root/project").mkdirs()
-
-        assertEquals(listOf("project", ".cache"), browser.children("/root"))
-    }
-
-    @Test
-    fun `a path that climbs out of the environment lists nothing`() {
-        val browser = browser()
-        File(rootfs, "root").mkdirs()
-
-        assertEquals(emptyList<String>(), browser.children("/../../etc"))
-    }
-
-    @Test
-    fun `the root offers the device's own storage once access is granted`() {
-        val mounts = grantedStorage()
-        val browser = browser(mounts)
-        File(rootfs, "root").mkdirs()
-
-        assertEquals(listOf("sdcard", "storage", "workspace"), browser.children("/"))
-    }
-
-    @Test
-    fun `the device's folders are listed like any other`() {
+    fun `the phone's own folders are listed like any other`() {
         val mounts = grantedStorage()
         val browser = browser(mounts)
         File(sharedStorage, "Download").mkdirs()
@@ -86,20 +54,49 @@ class RuntimeFolderBrowserTest {
     }
 
     @Test
-    fun `without access the device's storage is not even offered`() {
+    fun `emulated storage aliases browse the same phone folders`() {
+        val mounts = grantedStorage()
+        val browser = browser(mounts)
+        File(sharedStorage, "Download/Project").mkdirs()
+
+        assertEquals(listOf("Project"), browser.children("/storage/emulated/0/Download"))
+    }
+
+    @Test
+    fun `hidden folders sort last so real workspace folders are seen first`() {
+        val mounts = grantedStorage()
+        val browser = browser(mounts)
+        File(sharedStorage, ".cache").mkdirs()
+        File(sharedStorage, "Projects").mkdirs()
+
+        assertEquals(listOf("Projects", ".cache"), browser.children("/sdcard"))
+    }
+
+    @Test
+    fun `a path that climbs out of the sandbox lists nothing`() {
+        val mounts = grantedStorage()
+        val browser = browser(mounts)
+
+        assertEquals(emptyList<String>(), browser.children("/sdcard/../../etc"))
+    }
+
+    @Test
+    fun `without storage access the phone folders are not listed`() {
         val browser = browser()
         File(rootfs, "root").mkdirs()
 
-        assertEquals(listOf("workspace"), browser.children("/"))
+        assertEquals(emptyList<String>(), browser.children("/"))
         assertEquals(emptyList<String>(), browser.children("/sdcard"))
     }
 
     @Test
-    fun `browsing is unavailable until the runtime is installed`() {
+    fun `browsing is unavailable until the runtime or phone storage is available`() {
         val installed = browser()
         val missing = File(temporaryFolder.root, "not-installed")
 
-        assertFalse(RuntimeFolderBrowser(missing, workspace).isAvailable())
+        assertFalse(RuntimeFolderBrowser(missing, workspace) { DeviceStorage.Mounts.None }.isAvailable())
         assertTrue(installed.isAvailable())
+        val mounts = grantedStorage()
+        assertTrue(RuntimeFolderBrowser(missing, workspace) { mounts }.isAvailable())
     }
 }

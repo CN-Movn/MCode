@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_bots_add_cd">创建 Bot 或群聊</string>
+    <string name="v1_bots_menu_create_bot">创建 Bot</string>
+    <string name="v1_bots_menu_create_group">创建群聊</string>
+    <string name="v1_bots_empty_title_plus">创建 Bot 或群聊</string>
+    <string name="v1_bots_empty_body_plus">点击右上角 + 创建 Bot，或发起多个 Bot 协作的群聊。</string>
+    <string name="v1_bots_groups_section">群聊</string>
+    <string name="v1_bots_group_members">%1$d 个成员</string>
+    <string name="v1_bots_group_avatar_cd">群聊</string>
+</resources>

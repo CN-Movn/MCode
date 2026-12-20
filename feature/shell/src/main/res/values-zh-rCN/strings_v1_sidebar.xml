@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v1_sidebar_all_projects">全部项目</string>
+    <string name="v1_sidebar_sort">排序会话</string>
+    <string name="v1_sidebar_sort_recent">最近活动</string>
+    <string name="v1_sidebar_sort_manual">手动排序</string>
+    <string name="v1_sidebar_pinned_section">已置顶</string>
+    <string name="v1_sidebar_pin">置顶</string>
+    <string name="v1_sidebar_unpin">取消置顶</string>
+    <string name="v1_sidebar_rename">重命名</string>
+    <string name="v1_sidebar_rename_title">重命名会话</string>
+    <string name="v1_sidebar_rename_hint">会话标题</string>
+    <string name="v1_sidebar_save">保存</string>
+    <string name="v1_sidebar_cancel">取消</string>
+    <string name="v1_sidebar_delete">删除</string>
+    <string name="v1_sidebar_delete_title">删除会话？</string>
+    <string name="v1_sidebar_delete_selected_body">%1$d 个会话将被永久删除。</string>
+    <string name="v1_sidebar_archive">归档</string>
+    <string name="v1_sidebar_inbox">收件箱</string>
+    <string name="v1_sidebar_select">选择</string>
+    <string name="v1_sidebar_move_up">上移</string>
+    <string name="v1_sidebar_move_down">下移</string>
+    <string name="v1_sidebar_drag_to_reorder">拖动排序</string>
+    <string name="v1_sidebar_chat_actions">会话操作</string>
+    <string name="v1_sidebar_selected_count">已选 %1$d 项</string>
+    <string name="v1_sidebar_no_chats_filter">没有匹配的会话</string>
+    <string name="v1_search_section_messages">消息</string>
+    <string name="v1_search_messages_searching">正在搜索消息…</string>
+    <string name="v1_search_message_match_count">%1$d 处匹配</string>
+</resources>

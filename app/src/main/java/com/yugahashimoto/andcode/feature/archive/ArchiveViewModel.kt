@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
-import com.yugahashimoto.andcode.ui.projectKeyOf
+import com.yugahashimoto.andcode.runtime.isSystemWorkspacePath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -215,4 +215,17 @@ internal fun filterArchivedChats(
 
 /** The name of the project folder a chat was started in, as the drawer groups it; null outside any project. */
 internal fun archivedProjectName(chat: ArchivedChat): String? =
-    projectKeyOf(chat.session.directory).substringAfterLast('/').takeIf { it.isNotBlank() }
+    archivedProjectKeyOf(chat.session.directory).substringAfterLast('/').takeIf { it.isNotBlank() }
+
+private fun archivedProjectKeyOf(directory: String?): String {
+    val trimmed = directory?.trim()?.trimEnd('/').orEmpty()
+    val usable =
+        if (trimmed.isNotBlank() && trimmed !in setOf("/", "/root", "/workspace") && !isSystemWorkspacePath(trimmed)) {
+            trimmed
+        } else {
+            ""
+        }
+    val marker = "/.worktree/"
+    val index = usable.indexOf(marker)
+    return if (index > 0) usable.substring(0, index) else usable
+}

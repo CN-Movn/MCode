@@ -8,7 +8,7 @@ import org.junit.Test
 class AntigravityProcessGateTest {
     @Test
     fun `readWithTimeout returns output from a process that exits quickly`() {
-        val process = ProcessBuilder("sh", "-c", "echo hello").redirectErrorStream(true).start()
+        val process = hostShell("echo hello").redirectErrorStream(true).start()
         val output = AntigravityProcessGate.readWithTimeout(process, 5_000)
         assertEquals("hello\n", output)
     }
@@ -17,7 +17,7 @@ class AntigravityProcessGateTest {
     fun `readWithTimeout gives up on a process that never produces output or exits`() {
         // A plain `readText()` before a `waitFor(timeout)` blocks here indefinitely, which is exactly
         // the bug confirmed on a real device: the timeout code after it was never reached.
-        val process = ProcessBuilder("sh", "-c", "sleep 30").redirectErrorStream(true).start()
+        val process = hostShell("sleep 30").redirectErrorStream(true).start()
         try {
             val started = System.currentTimeMillis()
             val output = AntigravityProcessGate.readWithTimeout(process, 500)
@@ -36,7 +36,7 @@ class AntigravityProcessGateTest {
     fun `withoutStdin gives the child an immediate EOF instead of an open pipe`() {
         with(AntigravityProcessGate) {
             val process =
-                ProcessBuilder("sh", "-c", "cat; echo done")
+                hostShell("cat; echo done")
                     .redirectErrorStream(true)
                     .withoutStdin()
                     .start()
@@ -47,7 +47,7 @@ class AntigravityProcessGateTest {
 
     @Test
     fun `an open stdin pipe is what makes such a child hang`() {
-        val process = ProcessBuilder("sh", "-c", "cat; echo done").redirectErrorStream(true).start()
+        val process = hostShell("cat; echo done").redirectErrorStream(true).start()
         try {
             assertNull(AntigravityProcessGate.readWithTimeout(process, 500))
         } finally {

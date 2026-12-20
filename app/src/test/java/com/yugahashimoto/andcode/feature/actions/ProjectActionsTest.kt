@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.actions
 
+import com.yugahashimoto.andcode.runtime.local.hostShell
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import org.junit.Assert.assertEquals
@@ -122,7 +123,11 @@ class ProjectActionsTest {
         val command = ProjectActionCommand.resolve("printf '%s\\n' \${project} \${path}", path)
 
         // Run through a real shell: the two values come back exactly, and nothing else runs.
-        val process = ProcessBuilder("sh", "-c", command).redirectErrorStream(true).start()
+        val process =
+            hostShell(command)
+                .apply { environment()["HOME"] = temporaryFolder.newFolder().absolutePath }
+                .redirectErrorStream(true)
+                .start()
         assertTrue(process.waitFor(10, TimeUnit.SECONDS))
         val output = process.inputStream.bufferedReader().readText()
         assertEquals("it's; rm -rf ~ \$(reboot) \${path}\n$path\n", output)
