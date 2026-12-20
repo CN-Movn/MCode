@@ -384,12 +384,12 @@ AppShell
 | 项目 | 项目列表（真实已登记项目/文件夹、当前默认项目标记、最近会话数）；添加项目（已有文件夹、SAF 导入、guest 路径、若支持可克隆 Git 仓库）；项目详情（会话、默认工作目录、Git 状态、项目动作、重命名/移除）；管理默认工作区 | 工作区选择、SAF 导入、`settings.projectPaths`、项目动作、抽屉项目筛选/新建归属 |
 | 文件 | “交付成果”库（跨会话/跨 Bot 的不可变交付快照：文件类型筛选、时间/会话/项目筛选、搜索、预览、保存、分享、定位）+ “工作区文件”最近访问/浏览入口 | `TurnArtifacts`、`ArtifactSnapshotStore`、`PresentBridge`、文件预览/保存/分享/定位、工作区浏览器 |
 | 订阅 | 第 8 节订阅与账号中心 | 现有登录/额度能力全部纳入并扩展多账号 |
-| Agent | Agent 管理中心：OpenCode/Codex/Antigravity 卡片（安装状态/版本/登录状态/模型数/额度摘要/最近更新），点击进入各 Agent 详情（登录/账号、模型可见性、推理/Fast、MCP、指令/提示词、诊断/更新/卸载）；“运行引擎”区（Orca 主/原生回退，状态、版本、健康检查、切换需确认并说明影响） | 现有设置中的 Agent 设置、Provider 设置、OpenCode/Codex/Antigravity 卡片、模型可见性、系统提示、Agent 指令、自定义 Provider、更新/回滚 |
+| Agent | Agent 管理中心：OpenCode/Codex/Antigravity 卡片（安装状态/版本/登录状态/模型数/额度摘要/最近更新），点击进入各 Agent 详情（登录/账号、模型可见性、推理/Fast、MCP、指令/提示词、诊断/更新/卸载）；原生运行时管理区（本地运行时安装/状态/能力/版本，异常时跳转环境页） | 现有设置中的 Agent 设置、Provider 设置、OpenCode/Codex/Antigravity 卡片、模型可见性、系统提示、Agent 指令、自定义 Provider、更新/回滚 |
 | 终端 | 打开 Linux Terminal：若已有活动终端会话可直接恢复（展示会话列表/工作目录）；否则在默认项目目录新建；顶部项目选择；保留终端全部能力（ANSI、特殊键、开发服务器端口 chip、进程清理、字号等） | `TerminalScreen`、`TerminalViewModel`、`DevServer*`、`ProcessTree` |
 | Git | Git / Worktree 中心：选择项目/仓库 → 当前分支与状态、变更文件（stage/unstage/diff/commit/push 若后端支持并有真实反馈）、分支列表、Worktree 列表（创建：名称/分支/基准；切换；删除需确认并检查未提交/未跟踪风险；状态：空闲/Agent 运行中）、“并行 Agent 会话”入口；无 Git/后端不支持时显示明确空态/原因 | 现有 `WorkspaceGit` 只读状态升级；PR 链接与状态；新增 Worktree 能力（M4） |
 | 已安排 | 定时任务中心：全部定时任务（普通会话/Bot，按启用/失败/下次运行排序）、日历/列表视图、新建、编辑、启停、立即运行、运行历史与失败原因；权限/电池优化引导 | `ScheduleListScreen`、`ScheduleEditorScreen`、`ScheduleRunsScreen`、重试/看门狗、Bot 定时任务 |
 | MCP/技能 | MCP 与 Skills 管理：按 Agent 的 MCP 服务器列表、添加本地/远程、检查/修复、OAuth/认证、移除；内置 MCode 桥只读说明；Skills 发现/查看来源/启用（真实来源，无来源不展示）；Plugins 仅当有真实扩展机制时作为子节出现，不做假插件商店 | `McpScreen/ViewModel`、`AgentMcpConfig`、Codex MCP 命令、OpenCode 技能/命令发现、内置 MCP 列表 |
-| 环境 | Linux 环境：运行时安装/状态/修复/更新/回滚/删除、存储占用明细（rootfs/Orca/Agent/工作区/缓存/快照）、下载与校验、日志与诊断导出（脱敏）、ADB 无线调试、设备存储访问开关、Android 控制/Agent Display 权限与组件状态、播放/导览；应用更新检查 | `LocalRuntimeManagementScreen`、`DiagnosticsSheet`、存储/清理、`AdbSettingsScreen`、Android Control 设置、Agent Display 设置 |
+| 环境 | Linux 环境：运行时安装/状态/修复/更新/回滚/删除、存储占用明细（rootfs/Agent 工作区/缓存/快照）、下载与校验、日志与诊断导出（脱敏）、ADB 无线调试、设备存储访问开关、Android 控制/Agent Display 权限与组件状态、播放/导览；应用更新检查 | `LocalRuntimeManagementScreen`、`DiagnosticsSheet`、存储/清理、`AdbSettingsScreen`、Android Control 设置、Agent Display 设置 |
 | 设置 | 应用设置：外观（浅色/深色/跟随系统、字体大小、代码字号、代码高亮主题）、聊天与发送行为、语音/TTS/唤醒词、通知、隐私与分析开关、语言、法律与开源许可、关于/版本/支持 | `SettingsScreenV2` 全部非 Agent 设置、语音设置、系统提示入口（如需）、LegalScreen、GitHub 支持等 |
 
 ## 8. 订阅与账号中心（核心页面）

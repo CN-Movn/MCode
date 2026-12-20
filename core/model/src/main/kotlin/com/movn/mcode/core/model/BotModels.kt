@@ -3,8 +3,8 @@ package com.movn.mcode.core.model
 /**
  * A local-first Bot owned by MCode App Core.
  *
- * The Bot identity, memory and schedules belong to MCode; agent conversations execute through an
- * [AgentRuntimePort] and are linked by [id]. Multiple Bots may use the same agent/model with
+ * The Bot identity, memory and schedules belong to MCode; agent conversations execute through the
+ * native runtime and are linked by [id]. Multiple Bots may use the same agent/model with
  * different instructions, memory and working directories.
  */
 data class Bot(

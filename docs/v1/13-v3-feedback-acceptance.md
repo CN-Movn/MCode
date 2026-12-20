@@ -2,7 +2,7 @@
 
 > 日期：2026-12-20；分支：`CN-Movn/develop/v1.0`；基线：`3191af5`（8 条并行工作流已合入）之上完成根接线、品牌补全与最终验收提交。
 > 本报告逐项记录 13 项反馈的**现象、根因、源码调用链、修复方案、自动化测试、真实运行证据、最终验收状态**；未完成/受外部凭据或真机矩阵阻塞的部分在每项及 §15 明确披露，不把未验证内容写成通过。
-> 最终交付 APK：`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`40,517,595` 字节，SHA-256 `71DD97AF9F66C812AA4A472B58F23647C341F4928CB67F767B2D0EBA3146710A`。
+> 最终交付 APK（清理前历史基线 `6fbab60`）：`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`40,517,595` 字节，SHA-256 `71DD97AF9F66C812AA4A472B58F23647C341F4928CB67F767B2D0EBA3146710A`；Orca 清理后的构建与验证见 [08-test-and-verification-report.md](08-test-and-verification-report.md) §10。
 > 真实运行证据目录：`D:\Workspace\Orca\MCode\v1-evidence-20261220-v3\`（截图、UI 树 XML、测试结果摘要、真实设备保留数据清单；不含凭据内容）。
 
 ## 0. 验收总览
@@ -20,8 +20,8 @@
 | 9 | Bots 删除重复创建入口、真正实现多 Bot 群聊 | **部分通过**：入口/UI/持久化/编排/群聊壳内实测通过；真实凭据下多 Bot 运行未实测 | `20`–`24`、`31`、`32` |
 | 10 | More 保持一屏 10 卡并重做视觉层级 | **通过** | `10`、`24`、`34`、`36` |
 | 11 | 全局 Design System 统一 | **通过**（单色 Token/Material 槽位/字体/按钮/品牌；固定色槽位限制见 12） | 23 项 designsystem 测试 + `27` 深色 UI |
-| 12 | 建立可信回归测试与验收体系 | **通过**（本轮定向 415 项单测全绿、边界 23、Shell 仪器 17、App 冒烟 1、证据目录；旧 Windows 全量基线失败仍披露） | 自动化测试结果摘要 + 证据目录 |
-| 13 | 继续推进 Orca、三 Agent 完整闭环、旧功能无损迁移 | **部分/持续**：真实设备三 Agent 均显示已连接且 OpenCode Go 真实模型目录可读；Orca R1 仍未通过、真实凭据跨 Agent 发送/ADB/诊断等旧能力逐项签核未完成 | `36`、`37`、真实设备保留数据清单 + 既有 10/05/06 文档 |
+| 12 | 建立可信回归测试与验收体系 | **通过**（原生定向 344 项单测全绿；清理原双 Runtime 71 项后边界 19 项 PASS；Shell 仪器 17、App 冒烟 1、证据目录；旧 Windows 全量基线失败仍披露） | 自动化测试结果摘要 + 证据目录 |
+| 13 | 三 Agent 完整闭环、旧功能无损迁移与架构收口 | **部分/持续**：真实设备三 Agent 均显示已连接且 OpenCode Go 真实模型目录可读；Orca Runtime 集成路线已按 ADR-0006 正式终止并清理；真实凭据跨 Agent 发送/ADB/诊断等旧能力逐项签核未完成 | `36`、`37`、真实设备保留数据清单 + 05/06/07/08 文档 |
 
 ## 1. Onboarding 精简为 6 步并迁移旧进度
 
@@ -48,7 +48,7 @@
   - 品牌资产与许可固定记录在 `docs/v1/12-agent-brand-assets.md`；OpenCode 使用 MIT 官方 mark（补 license/THIRD_PARTY_NOTICES/TRADEMARKS/legal 资源），Codex 使用 OpenAI 官方 Blossom 标记并始终配可见文字，Antigravity 使用官方 PNG/favicon path 不改色。
   - 统一 `AgentBrandBadge/Icon` 放在中性 `surfaceMuted + hairline cardBorder` 底上，浅/深色一致。
   - 主分支补齐剩余页面：Onboarding 选择卡/认证卡头、统一模型选择器运行时行、Bot 编辑运行时目标行、MCP 当前目标卡、环境“已安装组件”行、项目运行目标卡片、Chat 空态“运行环境”行、群聊无 Bot 快照时的 senderAgent 分组回退。
-- **自动化测试**：`AgentBrandTest`（`core:designsystem` 23 项之一）、`LegalDisclosureComplianceTest` 16 项通过、`V1ModuleBoundaryTest` 通过；模块边界 23 项 PASS（feature:shell 不依赖 app/具体 runtime）。
+- **自动化测试**：`AgentBrandTest`（`core:designsystem` 23 项之一）、`LegalDisclosureComplianceTest` 16 项通过、`V1ModuleBoundaryTest` 通过；模块边界 19 项 PASS（覆盖 7 个真实模块；feature:shell 不依赖 app/具体 runtime）。
 - **真实运行证据**：真实设备 `emulator-5554` 的模型选择器显示 OpenCode / Antigravity / Codex 三行官方品牌图标与真实连接版本（`36-real-device-transactional-picker.png/.xml`）；Codex 预览行（`37`）；测试 AVD Agents 步骤选择卡（`03`）、认证卡头（`05`）、Bots 菜单/列表（`21`）、深色主题 Welcome（`27-dark-theme.png/.xml`）。
 - **最终验收状态**：**通过**。OpenAI/Antigravity 商标/许可限制按 `12` 与 `TRADEMARKS.md` 诚实披露，不主张所有权。
 
@@ -172,29 +172,28 @@
 - **源码/测试调用链**：新增/更新测试位于 `app/src/test/java/com/movn/mcode/v1/{onboarding,chat,bots,bots/group,more}/`、`feature/shell/src/test/...`、`feature/shell/src/androidTest/.../V1ShellScreenTest.kt`、`app/src/androidTest/.../V1ProductSmokeTest.kt`、`core/designsystem/src/test/...`；根修复 `selectShellTab` 实时状态读取 + Shell 回调 lambda 化；`V1ShellScreenTest.drawerConsumesBackBeforeActiveChatSlot` 改为 Activity `onBackPressedDispatcher` 派发返回，保持“抽屉先消费返回、聊天 slot 后消费”的相同断言；`SessionHandoffTest` 旧 `AndCode` header 期望修正为当前 `MCode`。
 - **修复方案**：主分支统一编译 + 模块边界 + 定向单测 + 隔离 AVD 仪器测试 + 真实设备保留数据验证 + 证据目录 + 本报告逐项验收表；不删除测试、不降低断言、不用静态分析替代真机操作；明确披露旧 Windows 全量基线失败与外部凭据阻塞。
 - **自动化测试结果（最终代码）**：
-  - 模块边界 `verifyV1ModuleBoundaries`：**23 passed / 0 failed（PASS）**。
-  - 模块单测：`core:common` **5**、`core:designsystem` **23**、`runtime:api` **12**、`runtime:orca` **59**、`feature:shell` **52**，全部 0 failed。
+  - 模块边界 `verifyV1ModuleBoundaries`：**19 passed / 0 failed（PASS；覆盖 7 个真实模块）**。
+  - 模块单测：`core:model` **NO-SOURCE**、`core:common` **5**、`core:designsystem` **23**、`feature:shell` **52**，全部 0 failed（原 `runtime:api` 12 / `runtime:orca` 59 项随 ADR-0006 清理移除）。
   - `:app:testFdroidDebugUnitTest` 定向过滤（`com.movn.mcode.v1.*` + `ChatViewModelModelConfigTest` + `ChatSessionSwitchTest` + `SessionHandoffTest` + `RuntimeCatalogPreviewTest` + schedule + `OnboardingGateTest` + `LegalDisclosureComplianceTest`）：**264 tests / 0 failed / 0 errors / 0 skipped**。
-  - 合计定向单测 **415 passed / 0 failed**。
+  - 合计原生定向单测 **344 passed / 0 failed**（原双 Runtime 71 项已移除）。
   - 隔离 AVD `MCode_Test_API37`（端口 5556，`ANDROID_SERIAL=emulator-5556`）：`:feature:shell:connectedDebugAndroidTest` **17 tests / 0 failed**；`:app:connectedFdroidDebugAndroidTest` **1 test / 0 failed**（`V1ProductSmokeTest`）。全程未在 `emulator-5554` 运行 connected test。
   - 编译：`:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"` 成功；`:app:compileFdroidDebugKotlin`、`:app:compileFdroidDebugAndroidTestKotlin`、`:feature:shell:compileDebugAndroidTestKotlin` 均通过。
-  - 旧 app 全量 Windows 单测基线（上一轮记录）仍有 76 项环境/既有失败（2809 tests / 76 failed / 51 skipped）；本轮未删除/弱化测试、未宣称其通过，报告仅将本轮定向 415 项作为回归结论。
+  - 旧 app 全量 Windows 单测基线（上一轮记录）仍有 76 项环境/既有失败；本轮未删除/弱化测试、未宣称其通过，报告仅将本轮原生定向 344 项作为回归结论。
 - **真实证据目录**：`v1-evidence-20261220-v3\` 下含 01–41 截图、对应 UI 树 XML、`automated-test-summary.txt`、测试结果 XML 摘要、真实设备安装前后/最终数据清单（仅文件名/大小/时间，无凭据内容）、`final-state.txt`；真实设备安装日志/UI 证据均由实际设备操作生成。
 - **最终验收状态**：**通过**（含旧基线失败与外部凭据限制披露）。
 
-## 13. 继续推进 Orca、三 Agent 完整闭环、旧功能无损迁移
+## 13. 三 Agent 完整闭环、旧功能无损迁移与架构收口
 
-- **现象/差距**：Orca R1 未通过；三 Agent 真实凭据端到端与旧版全部设备能力签核尚未完成。
+- **现象/差距**：真实三 Agent 凭据端到端与旧版全部设备能力签核尚未完成；原 Orca Runtime 集成路线已按 ADR-0006 正式终止。
 - **已有推进与源码调用链**：
-  - Orca 产品化适配器与协议攻坚（`runtime/orca` 59 JVM 单测、真实 1.4.315 loopback AES-GCM/health/agents/accounts/网关注册，详见 `10-orca-integration-attack.md`）；`ORCA_PRIMARY` 未启用，默认仍为原生 Runtime。
-  - 真实设备 `emulator-5554` 的统一模型选择器显示 **OpenCode 1.19.6 / Antigravity 1.6.1 / Codex 0.179.0 三个运行时均为 Connected**，OpenCode Go 真实提供商/模型目录可读且当前模型为真实 `DeepSeek V4.1 Flash 1214`（`36`）；Codex 真实模型目录预览可读（`37`）。
+  - 按 [ADR-0006](adr/0006-native-runtime-only.md) 完成 Orca Runtime 路线清理：删除 `runtime:api`、`runtime:orca` 模块/测试/依赖，清理 `core:model` 中仅供双 Runtime/Orca 使用的模型与 `SecretRedactor` 的 Orca 专属规则，移除 Orca 专属文档与验收项；历史研究保留在 Git `6fbab60` 及之前提交；MCode 原生三 Agent、Bots/群聊、远程连接、定时任务与持久化能力完整保留。
+  - 原生 Runtime 为唯一正式架构：真实设备 `emulator-5554` 的统一模型选择器显示 **OpenCode 1.19.6 / Antigravity 1.6.1 / Codex 0.179.0 三个运行时均为 Connected**，OpenCode Go 真实提供商/模型目录可读且当前模型为真实 `DeepSeek V4.1 Flash 1214`（`36`）；Codex 真实模型目录预览可读（`37`）。
   - 旧版底层 `RuntimeRegistry`/`ChatViewModel`/`SettingsViewModel`/`BotRepository`/`Schedule*`/`Session*`/`DraftRepository`/`TurnArtifacts` 等全部继续复用；旧数据 `files/artifacts`、`files/bots/bots.json`（测试 Bot）、`files/catalog-cache`、`files/runtime`、`shared_prefs`（含真实账号与会话状态）在最终 `adb install -r` 后保持完好（`real-device-baseline-listing.txt`、`real-device-final-listing.txt`）；旧 Onboarding 完成态继承不重弹；侧边栏保留真实会话 `打招呼问候` / `打招呼` / `你好`（`33-real-device-sidebar-preserved-ui.xml`）。
 - **未完成/阻塞（诚实披露）**：
-  1. **Orca R1 仍未通过**：启动约 30s、空闲 PSS 约 517.5 MiB（超 ≤350MB 预算）、真实三 Agent E2E 缺 Agent 本体/凭据、ARM64/Relay/legacy/device-key/压缩帧/真实会话恢复等未完成；`ORCA_PRIMARY` 未启用。
-  2. **真实凭据闭环**：本轮未在最终设备输入真实 OpenCode API Key/OAuth、Codex ChatGPT/API Key、Antigravity Google 授权码；跨 Runtime 真实发送、真实凭据多 Bot 群聊回合、三 Agent 工具/交付/重启完整闭环待用户凭据环境验证。
-  3. **旧能力逐项设备签核**：TTS/唤醒词真机、ADB 实机配对、Android 控制/无障碍/悬浮窗、GitHub 完整登录、Chat 麦克风语音输入、旧迁移矩阵逐项设备签核仍待继续；仅 x86_64 API 37 模拟器验证，未覆盖 ARM64 真机与 Android 8/10/12/14/16 矩阵。
-  4. **品牌法务**：Codex Blossom 组合/裁剪与 Antigravity 官方 PNG 使用限制按 `12`/`TRADEMARKS.md` 由发布前品牌/法务复核。
-- **最终验收状态**：**部分/持续**；本轮产品体验 12 项已完成可验证闭环并保留真实用户数据，Orca 默认集成与外部凭据完整闭环不宣称通过。
+  1. **真实凭据闭环**：未在最终设备输入真实 OpenCode API Key/OAuth、Codex ChatGPT/API Key、Antigravity Google 授权码；跨 Runtime 真实发送、真实凭据多 Bot 群聊回合、三 Agent 工具/交付/重启完整闭环待用户凭据环境验证。
+  2. **旧能力逐项设备签核**：TTS/唤醒词真机、ADB 实机配对、Android 控制/无障碍/悬浮窗、GitHub 完整登录、Chat 麦克风语音输入、旧迁移矩阵逐项设备签核仍待继续；仅 x86_64 API 37 模拟器验证，未覆盖 ARM64 真机与 Android 8/10/12/14/16 矩阵。
+  3. **品牌法务**：Codex Blossom 组合/裁剪与 Antigravity 官方 PNG 使用限制按 `12`/`TRADEMARKS.md` 由发布前品牌/法务复核。
+- **最终验收状态**：**部分/持续**；本轮产品体验 12 项已完成可验证闭环并保留真实用户数据，Orca 路线清理已完成，外部凭据完整闭环不宣称通过。
 
 ## 14. 最终交付设备状态与复现
 
@@ -204,8 +203,8 @@
 ```powershell
 $env:JAVA_HOME='D:\Program\Android\jdk-17'
 $env:PATH="C:\Users\14500\AppData\Local\Temp\opencode\python312;$env:PATH"
-.\gradlew.bat verifyV1ModuleBoundaries :core:common:test :core:designsystem:testDebugUnitTest `
-  :runtime:api:test :runtime:orca:testDebugUnitTest :feature:shell:testDebugUnitTest `
+.\gradlew.bat verifyV1ModuleBoundaries :core:model:test :core:common:test :core:designsystem:test `
+  :feature:shell:test `
   "-Pandcode.fdroidBuild=true" --console=plain
 .\gradlew.bat :app:testFdroidDebugUnitTest --tests "com.movn.mcode.v1.*" `
   --tests "com.yugahashimoto.andcode.feature.chat.ChatViewModelModelConfigTest" `

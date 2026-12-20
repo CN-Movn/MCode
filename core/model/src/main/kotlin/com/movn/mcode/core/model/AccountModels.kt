@@ -119,7 +119,6 @@ enum class UsageStatus {
 }
 
 enum class UsageSource(val label: String) {
-    ORCA_ACCOUNTS_RPC("Orca accounts"),
     CODEX_APP_SERVER("Codex app-server"),
     AGY_USAGE_COMMAND("agy /usage"),
     OPENCODE_GO_API("OpenCode Go API"),

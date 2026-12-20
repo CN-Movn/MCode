@@ -7,10 +7,10 @@ import org.junit.Test
 
 class SecretRedactorTest {
     @Test
-    fun `pairing urls are redacted while keeping the scheme readable`() {
-        val raw = """{"url":"orca://pair?code=eyJ2IjoyLCJkZXZpY2VUb2tlbiI6ImFiYyJ9"}"""
+    fun `query tokens in urls are redacted while keeping the rest readable`() {
+        val raw = """{"url":"https://example.test/pair?code=eyJ2IjoyLCJkZXZpY2VUb2tlbiI6ImFiYyJ9"}"""
         val redacted = SecretRedactor.redact(raw)
-        assertEquals("""{"url":"orca://pair?code=<redacted>"}""", redacted)
+        assertEquals("""{"url":"https://example.test/pair?code=<redacted>"}""", redacted)
     }
 
     @Test
@@ -30,14 +30,14 @@ class SecretRedactorTest {
 
     @Test
     fun `ordinary log lines remain unchanged`() {
-        val raw = "orcad is bound to 127.0.0.1 (local only). nodeVersion=24.22.3"
+        val raw = "runtime host is bound to 127.0.0.1 (local only). nodeVersion=24.22.3"
         assertEquals(raw, SecretRedactor.redact(raw))
         assertFalse(SecretRedactor.containsLikelySecret(raw))
     }
 
     @Test
     fun `detects likely secret leaks`() {
-        assertTrue(SecretRedactor.containsLikelySecret("see orca://pair?code=abc"))
+        assertTrue(SecretRedactor.containsLikelySecret("see https://example.test/pair?code=abc"))
         assertTrue(SecretRedactor.containsLikelySecret("Authorization: Bearer abcdefghijklmnop"))
         assertFalse(SecretRedactor.containsLikelySecret("status.get ok runtimeId=abc"))
     }

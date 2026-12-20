@@ -64,8 +64,8 @@
 | 验证 | 结果 |
 | --- | --- |
 | `:app:assembleFdroidDebug -Pandcode.fdroidBuild=true`（含最终 OpenCode 提供商连接 UI） | **成功**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`37,975,047` 字节，SHA-256 `5D09FFC047B207E224052F4C493E5AF54A8B2E5AC092C41D0119B93B0DB343AA` |
-| `verifyV1ModuleBoundaries` | **PASS**：`23 passed, 0 failed` |
-| `:core:model:test` / `:core:common:test` / `:core:designsystem:testDebugUnitTest` / `:runtime:api:test` / `:runtime:orca:testDebugUnitTest` | 通过：SecretRedactor 5、设计 Token 3、RuntimeGateway 6 + Lifecycle 6、Orca 28（合计 48 项，0 失败） |
+| `verifyV1ModuleBoundaries` | **PASS**：清理后 `19 passed, 0 failed`（覆盖 7 个真实模块） |
+| `:core:model:test` / `:core:common:test` / `:core:designsystem:test` / `:feature:shell:test` | 通过：`core:model` NO-SOURCE、`core:common` SecretRedactor 5、`core:designsystem` 23、`feature:shell` 52；原双 Runtime 12+59 项随 ADR-0006 清理移除 |
 | `:app:testFdroidDebugUnitTest --tests "com.movn.mcode.v1.*"` | 通过：17 项（`BotRepositoryTest` 6、`V1ChatModelsTest` 9、`V1RecentSessionsTest` 1、`V1ModuleBoundaryTest` 1），0 失败 |
 | `:feature:shell:connectedDebugAndroidTest` | **13 tests，0 failures，0 errors，0 skipped**（`Pixel_8_API37`） |
 | `:app:connectedFdroidDebugAndroidTest` | **1 test，0 failures，0 errors，0 skipped**：`V1ProductSmokeTest` 验证 `MainActivity` 直接进入新 UI、三 Tab 与 10 卡均存在，且无旧预览/占位文本 |
@@ -108,7 +108,7 @@
 $env:JAVA_HOME='D:\Program\Android\jdk-17'
 $env:Path="C:\Users\14500\AppData\Local\Temp\opencode\python312;$env:Path"
 .\gradlew.bat verifyV1ModuleBoundaries :core:model:test :core:common:test `
-  :core:designsystem:testDebugUnitTest :runtime:api:test :runtime:orca:testDebugUnitTest `
+  :core:designsystem:test :feature:shell:test `
   :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true" --console=plain
 .\gradlew.bat :app:testFdroidDebugUnitTest "-Pandcode.fdroidBuild=true" --tests "com.movn.mcode.v1.*" --console=plain
 .\gradlew.bat :feature:shell:connectedDebugAndroidTest --console=plain
@@ -124,7 +124,7 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
 
 ## 5. 未完成与外部阻塞（诚实披露）
 
-- **Orca 集成**：仍为独立的 `:runtime:orca` Kotlin RPC 客户端库（28 JVM 单测 + 设备 libsodium + loopback live 测试）；R1 未通过（真实三 Agent E2E、ARM64 真机、生命周期/功耗、Relay/AES-256-GCM/自动重连/二进制订阅未完成，空闲 PSS 约 525 MB 超预算）。本轮**没有**把 Orca 包装成已完成的产品 Runtime；产品使用经过验证的原生 Runtime 适配层。Orca 端口/适配器与产品接入仍为后续门槛。
+- **Orca Runtime 集成路线已终止**：按 [ADR-0006](adr/0006-native-runtime-only.md) 正式结束该路线，不再推进 R1；相关 `runtime:api`/`runtime:orca` 模块、双 Runtime 模型、依赖与专属文档/验收项已清理（调整前历史基线 `6fbab60` 及更早研究保存在 Git 历史），MCode 原生 Runtime 为唯一正式产品运行架构。
 - 订阅页已加入 OpenCode 提供商连接/断开 UI（API Key 或浏览器登录方式、刷新目录），但本轮最终设备未输入真实凭据完成一次真实连接成功 → 模型目录刷新 → 对话的端到端实测；该闭环需用户用自有 API Key 或浏览器 OAuth 验证。
 - 旧版部分非核心设置/系统界面尚未在新 UI 提供对应入口：TTS/语音/唤醒词细项、ADB 调试设置、Android 设备控制/浏览器代理/悬浮待办开关、诊断报告，以及独立 Archive/Inbox/消息全文搜索页。相关底层服务/偏好仍保留；新侧边栏支持查看/打开真实会话及新建/搜索/设置，但尚未提供重命名/删除/归档/多选等会话管理动作。
 - 新 UI 的语音输入按钮暂时隐藏（未提供伪按钮）；Chat 附件使用系统文档多选（无独立相机/相册快捷菜单）；MCP 页面暂不展示 Skills 列表（`McpViewModel` 无真实 Skills API）；Worktree 仅支持本地运行时真实 git 命令，远程运行时明确不支持；`git` 页在没有本地 Git 仓库时只显示真实错误状态。
@@ -138,5 +138,5 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
 - 本轮在 8 条并行工作流合入后完成根接线：`MCodeV1App` 移除 `ROUTE_CHAT`，Home/Bots/群聊统一在持久 `V1ShellScreen` slot 内；双 ChatViewModel 上下文（home/bots）独立保存；`homeSessionController`/`botsSessionController` 交付跨 Runtime 会话连续性并注册 `SessionChainTracker.onDeleteSuperseded` 清理；Home 概览事务模型选择状态机（`previewRuntimeCatalogs`/`applying`/`applyError`/commit token/pending config）；群聊服务 `rememberBotGroupService(app)` 与 `activeBotGroupId` 互斥接管 Bots slot；`V1BotGroupChatContent` 无主题嵌入 Shell。
 - 品牌图标在既有 `AgentBrandIcon/Badge` 基础上补齐残留页面：Onboarding 选择/认证卡、统一模型选择器、Bot 编辑、MCP、环境、项目、Chat 空态、群聊 senderAgent 回退；`feature:shell` 仅依赖 core 品牌 API。
 - 真实模拟器验证发现并修复 `selectShellTab` 捕获旧 `selectedTab` 导致的 Home Tab 不响应/误退出 Home Chat bug，并将 Shell 回调由局部函数引用改为显式 lambda；在隔离 AVD 与真实设备均复测通过。
-- 最终自动化：定向单测 415 / 0 failed（core:common 5、designsystem 23、runtime:api 12、runtime:orca 59、feature:shell 52、app 过滤 264）；模块边界 23 PASS；隔离 AVD Shell Connected 17 / 0 failed、App 冒烟 1 / 0 failed；编译与 APK 成功（`40,517,595` 字节，SHA-256 `71DD97AF9F66C812AA4A472B58F23647C341F4928CB67F767B2D0EBA3146710A`）。
-- 真实设备 `emulator-5554` 仅做保留数据 `adb install -r`：Onboarding 不重弹、Home/Bots/More 持久底栏、原 `测试` Bot/侧边栏真实会话/运行目录/凭据文件均保留；模型选择器显示三 Agent 已连接与 OpenCode Go 真实模型目录，Codex 预览取消不改变配置；真实账号凭据内容未读取/泄露。未完成项（真实凭据闭环、真实多 Bot 回合、Orca R1、旧能力逐项签核）已在 13 §13 披露。
+- 最终自动化（清理后原生项）：定向单测 344 / 0 failed（core:common 5、designsystem 23、feature:shell 52、app 过滤 264；原 Orca 双 Runtime 的 71 项测试随模块清理移除）；模块边界 19 PASS（覆盖 7 个真实模块）；隔离 AVD Shell Connected 17 / 0 failed、App 冒烟 1 / 0 failed；编译与 APK 成功（清理前历史基线 APK `40,517,595` 字节 SHA-256 `71DD97AF...6710A`；清理后构建见 08 §10）。
+- 真实设备 `emulator-5554` 仅做保留数据 `adb install -r`：Onboarding 不重弹、Home/Bots/More 持久底栏、原 `测试` Bot/侧边栏真实会话/运行目录/凭据文件均保留；模型选择器显示三 Agent 已连接与 OpenCode Go 真实模型目录，Codex 预览取消不改变配置；真实账号凭据内容未读取/泄露。未完成项（真实凭据闭环、真实多 Bot 回合、旧能力逐项签核）已在 13 §13 披露。
