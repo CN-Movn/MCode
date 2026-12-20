@@ -246,8 +246,8 @@ class LocalTerminalLauncherTest {
             setExecutable(true)
         }
         val process =
-            hostShell("$setup. '${profile.invariantSeparatorsPath}'; codex $arguments", interactive)
-                .apply { environment()["PATH"] = "${directory.path}${File.pathSeparator}${environment()["PATH"]}" }
+            hostShell("export PATH=\$PWD:\$PATH; $setup. './${profile.name}'; codex $arguments", interactive)
+                .directory(directory)
                 .redirectError(File(directory, "stderr"))
                 .start()
         // Nothing more is typed: an interactive shell that did not finish the command would otherwise wait.

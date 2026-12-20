@@ -24,9 +24,8 @@ internal fun hostShell(script: String, interactive: Boolean = false): ProcessBui
         } else {
             null
         }
-    return ProcessBuilder(listOf(shell?.absolutePath ?: "sh") + flags + script).apply {
-        if (shell != null) {
-            environment()["PATH"] = shell.parent + File.pathSeparator + environment()["PATH"]
-        }
-    }
+    // ProcessBuilder can retain both Path and PATH on Windows. Set MSYS paths after
+    // entering sh so its external commands (sleep, cat) are resolved consistently.
+    val command = if (shell != null) "export PATH=/usr/bin:\$PATH; $script" else script
+    return ProcessBuilder(listOf(shell?.absolutePath ?: "sh") + flags + command)
 }
