@@ -7,7 +7,7 @@
 ## 1. 设计原则
 
 1. **低视觉噪声**：默认界面只保留当前任务必需内容；工具参数、原始输出、token 细节、模型元数据按需展开。
-2. **黑白灰为骨架，少量强调色**：大面积中性画布与表面；蓝色仅用于主操作/选中/用户消息/关键状态；彩色仅出现在分类图标和小面积状态。
+2. **黑白灰为骨架，少量表意色**：大面积中性画布与表面；主操作、选中、焦点、用户消息均使用中性墨色/纸色（浅色近黑 `#111114`、深色近白 `#F5F5F7`）；彩色仅出现在成功/警告/错误语义状态和分类图标。v3 变更详见 [12-agent-brand-assets.md](12-agent-brand-assets.md)。
 3. **留白与呼吸感**：手机宽度统一 20dp 页边距；空态大面积留白；卡片圆角统一、边框发丝级、阴影克制。
 4. **悬浮与胶囊**：顶部操作使用 44dp 圆形悬浮按钮；底部导航为悬浮胶囊；输入框为胶囊；底部操作按钮为胶囊。
 5. **手势与动效有意义**：拖拽侧边栏/返回、长按置顶、拖拽排序、输入框聚焦/停止状态均有轻量反馈；不做炫技动画；尊重系统“移除动画”。
@@ -28,23 +28,23 @@
 | `cardBorder` | `#E6E6EA` | `#2C2C32` | 1dp 发丝边框 |
 | `textPrimary` | `#0D0D10` | `#F5F5F7` | 主文本、图标、进度填充 |
 | `textSecondary` | `#5E5E66` | `#A8A8B0` | 副标题、元信息 |
-| `textTertiary` | `#8E8E96` | `#77777F` | 占位文案、弱提示 |
-| `accent` | `#0A84FF` | `#4DA3FF` | 主按钮、链接、焦点、选中文字 |
-| `accentPressed` | `#0070E0` | `#78B8FF` | 按压态 |
-| `onAccent` | `#FFFFFF` | `#06131F` | 主按钮前景 |
-| `accentSoft` | `#E7F2FF` | `#132B42` | 选中 chip/抽屉当前项背景 |
-| `userBubble` | `#D7E9F8` | `#17344C` | 用户消息气泡（参考截图浅蓝） |
-| `userBubbleText` | `#0D0D10` | `#F1F7FF` | 用户消息文字 |
+| `textTertiary` | `#6F6F77` | `#8A8A93` | 占位文案、弱提示 |
+| `accent` | `#111114` | `#F5F5F7` | 主按钮、链接、焦点、选中文字（v3 中性墨/纸） |
+| `accentPressed` | `#2C2C32` | `#D8D8DE` | 按压态 |
+| `onAccent` | `#FFFFFF` | `#0B0B0D` | 主按钮前景 |
+| `accentSoft` | `#DEDEE3` | `#32323A` | 选中 chip/抽屉当前项背景 |
+| `userBubble` | `#EAEAEE` | `#26262B` | 用户消息气泡（v3 中性灰） |
+| `userBubbleText` | `#0D0D10` | `#F5F5F7` | 用户消息文字 |
 | `assistantBubble` | `#F4F4F6` | `#1B1B1F` | 助手消息/结果卡片 |
 | `scrim` | `#000000` 24% | `#000000` 58% | 抽屉/弹层遮罩 |
-| `success` / `successSoft` | `#168A4A` / `#E7F6EE` | `#4CC38A` / `#132A20` | 完成、已连接、健康 |
-| `warning` / `warningSoft` | `#B25E00` / `#FFF3E3` | `#F0A54A` / `#2F2415` | 等待、额度≥80%、提醒 |
-| `error` / `errorSoft` | `#D13438` / `#FDECEC` | `#FF6B6B` / `#331A1C` | 失败、未连接、危险操作 |
+| `success` / `successSoft` | `#0E7A3F` / `#E7F6EE` | `#4CC38A` / `#132A20` | 完成、已连接、健康 |
+| `warning` / `warningSoft` | `#9C5200` / `#FFF3E3` | `#F0A54A` / `#2F2415` | 等待、额度≥80%、提醒 |
+| `error` / `errorSoft` | `#C0262B` / `#FDECEC` | `#FF6B6B` / `#331A1C` | 失败、未连接、危险操作 |
 | `divider` | `#ECECF0` | `#28282E` | 卡片内分隔线 |
 | `codeSurface` | `#F0F0F3` | `#111114` | 代码块/终端相关表面 |
-| `focusRing` | `accent` 60% | `accent` 70% | 键盘/无障碍焦点描边 |
+| `focusRing` | `#111114` 60% | `#F5F5F7` 70% | 键盘/无障碍焦点描边 |
 
-**分类图标色（仅图标，小面积）**：项目/环境蓝 `#2F8CFF`、文件琥珀 `#F0A020`、订阅紫 `#6B5BD6`、终端/Agent 中性深灰（深色下浅灰）、Git 橙 `#F06A3A`、已安排紫罗兰 `#7B61FF`、MCP 青绿 `#1F9E8F`。Bots 头像使用低饱和浅色底 + 深色线性图标，例如蓝、绿、琥珀、紫四组，由 Bot 自身配置决定。
+**分类图标色（仅图标，小面积）**：项目/环境蓝 `#2565C7`（深色 `#5AA8FF`）、文件琥珀 `#995C00`（`#F5B54A`）、订阅紫 `#5F4FD0`（`#9B8DFF`）、终端/Agent 中性深灰 `#34343A`（`#D0D0D8`）、Git 橙 `#B5481C`（`#FF8A5C`）、已安排紫罗兰 `#6249D9`（`#A38FFF`）、MCP 青绿 `#0F766C`（`#4CC7B7`）。Bots 头像使用低饱和浅色底 + 深色线性图标，例如蓝、绿、琥珀、紫四组，由 Bot 自身配置决定。
 
 **禁止**：在页面主体大面积使用渐变/霓虹/高饱和色；使用颜色作为唯一状态信号（必须搭配图标或文字）；在 UI 代码中硬编码未走 Token 的 `Color(0x...)`（预览/测试夹具除外）。
 
@@ -100,7 +100,7 @@
 | `MCard` | 24dp 圆角，`surfaceRaised`，1dp 边框，内边距 16–20dp；可按压时提供 pressed 容器色/轻微缩放（不超过 0.98） |
 | `MBotAvatar` | 圆形 52dp（详情页 56dp，列表 44dp 可选），浅色/深色适配底色 + 24dp 线性图标或用户图片；图片失败回退图标，不显示破图 |
 | `MMessageBubble` | 用户：`userBubble` 24dp 圆角，最大宽约 82%，右侧对齐，可长按复制/操作；助手：`assistantBubble` 或画布上的结构化块；错误/中断使用内联状态条 |
-| `MComposer` | 胶囊，最小高 56dp、最高 160dp（超出滚动），`surfaceRaised` + 1dp 边框 + 轻阴影；左 `+` 44dp、中间 BasicTextField、右麦克风/发送/停止 44dp；聚焦时边框 `accent`；输入法 `imePadding` 上推；支持附件预览、队列卡片、语音录制态 |
+| `MComposer` | 胶囊，最小高 56dp、最高 160dp（超出滚动），`surfaceRaised` + 1dp 边框 + 轻阴影；左 `+` 44dp、中间 BasicTextField、右麦克风/发送/停止 44dp；聚焦时边框为中性细线（`textTertiary` 半透明，无亮蓝描边）；输入法 `imePadding` 上推；支持附件预览、队列卡片、语音录制态 |
 | `MModelPill` / `MSelectChip` | 显示 Agent 图标+名称、模型+推理摘要、项目名称；过长省略但 `contentDescription` 提供全称 |
 | `MBottomNav` | 三入口（主页/Bots/更多），高 64dp 悬浮胶囊容器，`surfaceRaised` + 1dp 边框；每项 72×44dp 选中背景 `surfaceStrong` 圆角胶囊，图标 24dp；只显示图标（手机）但必须有 TalkBack 标签；选中状态不可仅靠颜色；底部安全区自动加 padding |
 | `MSidebar` | 见第 5 节；`MSidebarDestinationRow`、`MChatRow`、`MProjectFilterChip`、拖拽手柄、底部操作区组成 |

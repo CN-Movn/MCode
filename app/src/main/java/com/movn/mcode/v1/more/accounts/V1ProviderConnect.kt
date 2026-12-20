@@ -38,10 +38,12 @@ import com.movn.mcode.core.designsystem.component.MCard
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialogState
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthNotice
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
+import com.yugahashimoto.andcode.runtime.LocalAgent
 
 /** Real OpenCode provider connect/disconnect UI driving [SettingsViewModel]'s provider auth flow. */
 @Composable
@@ -58,6 +60,12 @@ internal fun V1OpenCodeProviderConnectCard(
     MCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AgentBrandBadge(
+                    agent = LocalAgent.OPEN_CODE,
+                    contentDescription = "OpenCode",
+                    size = 40.dp,
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = "连接 OpenCode 提供商",

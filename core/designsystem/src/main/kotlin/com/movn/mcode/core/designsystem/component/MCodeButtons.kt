@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +106,7 @@ fun MPrimaryButton(
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = MCode.sizes.touchTarget)
@@ -117,7 +120,7 @@ fun MPrimaryButton(
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(MCode.radii.full),
-        color = colors.accent,
+        color = if (pressed && enabled && !loading) colors.accentPressed else colors.accent,
         contentColor = colors.onAccent,
     ) {
         Row(

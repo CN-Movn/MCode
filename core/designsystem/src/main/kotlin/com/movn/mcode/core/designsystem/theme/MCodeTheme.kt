@@ -2,6 +2,7 @@ package com.movn.mcode.core.designsystem.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -59,6 +60,122 @@ private fun mcodeShapes() =
     )
 
 /**
+ * Complete Material 3 slot mapping derived from [MCodeColors]. Every slot is filled explicitly so
+ * dialogs, switches, text buttons, fields, sheets and ripples inherit MCode's monochrome accent
+ * system instead of Material's default blue/purple baseline palette.
+ */
+internal fun mcodeMaterialColorScheme(colors: MCodeColors): ColorScheme {
+    val primary = colors.accent
+    val onPrimary = colors.onAccent
+    val primaryContainer = colors.accentSoft
+    val onPrimaryContainer = colors.accent
+    val inversePrimary = colors.accentPressed
+    val secondary = colors.textPrimary
+    val onSecondary = colors.canvas
+    val secondaryContainer = colors.surfaceStrong
+    val onSecondaryContainer = colors.textPrimary
+    val tertiary = colors.accent
+    val onTertiary = colors.onAccent
+    val tertiaryContainer = colors.accentSoft
+    val onTertiaryContainer = colors.accent
+    val background = colors.canvas
+    val onBackground = colors.textPrimary
+    val surface = colors.surfaceRaised
+    val onSurface = colors.textPrimary
+    val surfaceVariant = colors.surfaceStrong
+    val onSurfaceVariant = colors.textSecondary
+    val surfaceTint = colors.surfaceRaised
+    val inverseSurface = colors.textPrimary
+    val inverseOnSurface = colors.canvas
+    val error = colors.error
+    val onError = colors.onAccent
+    val errorContainer = colors.errorSoft
+    val onErrorContainer = colors.error
+    val outline = colors.cardBorder
+    val outlineVariant = colors.divider
+    val scrim = colors.scrim
+    return if (colors.isDark) {
+        darkColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = inversePrimary,
+            secondary = secondary,
+            onSecondary = onSecondary,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = onTertiaryContainer,
+            background = background,
+            onBackground = onBackground,
+            surface = surface,
+            onSurface = onSurface,
+            surfaceVariant = surfaceVariant,
+            onSurfaceVariant = onSurfaceVariant,
+            surfaceTint = surfaceTint,
+            inverseSurface = inverseSurface,
+            inverseOnSurface = inverseOnSurface,
+            error = error,
+            onError = onError,
+            errorContainer = errorContainer,
+            onErrorContainer = onErrorContainer,
+            outline = outline,
+            outlineVariant = outlineVariant,
+            scrim = scrim,
+            surfaceBright = colors.surfaceRaised,
+            surfaceContainer = colors.surfaceRaised,
+            surfaceContainerHigh = colors.surfaceRaised,
+            surfaceContainerHighest = colors.surfaceStrong,
+            surfaceContainerLow = colors.surfaceMuted,
+            surfaceContainerLowest = colors.canvas,
+            surfaceDim = colors.canvas,
+        )
+    } else {
+        lightColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = inversePrimary,
+            secondary = secondary,
+            onSecondary = onSecondary,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = onTertiaryContainer,
+            background = background,
+            onBackground = onBackground,
+            surface = surface,
+            onSurface = onSurface,
+            surfaceVariant = surfaceVariant,
+            onSurfaceVariant = onSurfaceVariant,
+            surfaceTint = surfaceTint,
+            inverseSurface = inverseSurface,
+            inverseOnSurface = inverseOnSurface,
+            error = error,
+            onError = onError,
+            errorContainer = errorContainer,
+            onErrorContainer = onErrorContainer,
+            outline = outline,
+            outlineVariant = outlineVariant,
+            scrim = scrim,
+            surfaceBright = colors.surfaceRaised,
+            surfaceContainer = colors.surfaceRaised,
+            surfaceContainerHigh = colors.surfaceRaised,
+            surfaceContainerHighest = colors.surfaceStrong,
+            surfaceContainerLow = colors.surfaceMuted,
+            surfaceContainerLowest = colors.canvas,
+            surfaceDim = colors.canvas,
+        )
+    }
+}
+
+/**
  * MCode UI 2.0 theme. Only light/dark/system are supported; dynamic color and the legacy multi-theme
  * catalog are intentionally absent. Font sizes follow the app's existing UI/code font preferences.
  */
@@ -71,54 +188,7 @@ fun MCodeTheme(
 ) {
     val colors = if (darkTheme) DarkMCodeColors else LightMCodeColors
     val typography = remember(uiFontSize, codeFontSize) { mcodeTypography(uiFontSize, codeFontSize) }
-    val materialColors =
-        remember(darkTheme) {
-            if (darkTheme) {
-                darkColorScheme(
-                    primary = colors.accent,
-                    onPrimary = colors.onAccent,
-                    primaryContainer = colors.accentSoft,
-                    onPrimaryContainer = colors.accent,
-                    secondary = colors.textPrimary,
-                    onSecondary = colors.canvas,
-                    background = colors.canvas,
-                    onBackground = colors.textPrimary,
-                    surface = colors.surfaceRaised,
-                    onSurface = colors.textPrimary,
-                    surfaceVariant = colors.surfaceStrong,
-                    onSurfaceVariant = colors.textSecondary,
-                    outline = colors.cardBorder,
-                    outlineVariant = colors.divider,
-                    error = colors.error,
-                    onError = colors.canvas,
-                    errorContainer = colors.errorSoft,
-                    onErrorContainer = colors.error,
-                    scrim = colors.scrim,
-                )
-            } else {
-                lightColorScheme(
-                    primary = colors.accent,
-                    onPrimary = colors.onAccent,
-                    primaryContainer = colors.accentSoft,
-                    onPrimaryContainer = colors.accent,
-                    secondary = colors.textPrimary,
-                    onSecondary = colors.canvas,
-                    background = colors.canvas,
-                    onBackground = colors.textPrimary,
-                    surface = colors.surfaceRaised,
-                    onSurface = colors.textPrimary,
-                    surfaceVariant = colors.surfaceStrong,
-                    onSurfaceVariant = colors.textSecondary,
-                    outline = colors.cardBorder,
-                    outlineVariant = colors.divider,
-                    error = colors.error,
-                    onError = colors.canvas,
-                    errorContainer = colors.errorSoft,
-                    onErrorContainer = colors.error,
-                    scrim = colors.scrim,
-                )
-            }
-        }
+    val materialColors = remember(darkTheme) { mcodeMaterialColorScheme(colors) }
     val materialTypography = remember(typography) { typography.toMaterialTypography() }
     val shapes = remember { mcodeShapes() }
 

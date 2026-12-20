@@ -37,9 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +90,7 @@ import com.movn.mcode.core.designsystem.component.MProgressTone
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
@@ -876,9 +876,10 @@ private fun CodexAccountCard(
     MCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MIconTile(
-                    icon = Icons.Rounded.SmartToy,
-                    tint = colors.categorySubscription,
+                AgentBrandBadge(
+                    agent = LocalAgent.CODEX,
+                    contentDescription = "Codex",
+                    size = 40.dp,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -1023,9 +1024,10 @@ private fun AntigravityAccountCard(
     MCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MIconTile(
-                    icon = Icons.Rounded.Shield,
-                    tint = colors.categoryGit,
+                AgentBrandBadge(
+                    agent = LocalAgent.ANTIGRAVITY,
+                    contentDescription = "Antigravity",
+                    size = 40.dp,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -1378,10 +1380,19 @@ private fun ProviderAccountCard(
     MCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MIconTile(
-                    icon = if (target.type == RuntimeType.REMOTE) Icons.Rounded.Shield else Icons.Rounded.SmartToy,
-                    tint = colors.categoryMcp,
-                )
+                val agent = target.agent
+                if (agent != null) {
+                    AgentBrandBadge(
+                        agent = agent,
+                        contentDescription = agentDisplayName(agent.id),
+                        size = 40.dp,
+                    )
+                } else {
+                    MIconTile(
+                        icon = Icons.Rounded.Dns,
+                        tint = colors.categoryMcp,
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -26,9 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +57,7 @@ import com.movn.mcode.core.designsystem.component.MProgressTone
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
 import com.yugahashimoto.andcode.runtime.LocalAgent
@@ -353,10 +351,19 @@ private fun RuntimeTargetCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MIconTile(
-                    icon = agentIcon(target.agent),
-                    tint = agentTint(target.agent),
-                )
+                val agent = target.agent
+                if (agent != null) {
+                    AgentBrandBadge(
+                        agent = agent,
+                        contentDescription = agentTypeLabel(target),
+                        size = 40.dp,
+                    )
+                } else {
+                    MIconTile(
+                        icon = Icons.Rounded.Dns,
+                        tint = colors.categoryMcp,
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f),
@@ -760,11 +767,10 @@ private fun LocalAgentComponentRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MIconTile(
-            icon = agentIcon(agent),
-            tint = agentTint(agent),
+        AgentBrandBadge(
+            agent = agent,
+            contentDescription = agentDisplayName(agent.id),
             size = 36.dp,
-            iconSize = 20.dp,
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -1128,25 +1134,6 @@ private fun agentDisplayName(id: String): String =
         LocalAgent.ANTIGRAVITY.id -> "Antigravity"
         else -> id.ifBlank { "未知 Agent" }
     }
-
-private fun agentIcon(agent: LocalAgent?): ImageVector =
-    when (agent) {
-        LocalAgent.OPEN_CODE -> Icons.Rounded.Terminal
-        LocalAgent.CODEX -> Icons.Rounded.SmartToy
-        LocalAgent.ANTIGRAVITY -> Icons.Rounded.Shield
-        null -> Icons.Rounded.Dns
-    }
-
-@Composable
-private fun agentTint(agent: LocalAgent?): Color {
-    val colors = MCode.colors
-    return when (agent) {
-        LocalAgent.OPEN_CODE -> colors.categoryProject
-        LocalAgent.CODEX -> colors.categorySubscription
-        LocalAgent.ANTIGRAVITY -> colors.categoryGit
-        null -> colors.categoryMcp
-    }
-}
 
 private fun capabilityLabels(capabilities: RuntimeCapabilities): List<String> =
     buildList {

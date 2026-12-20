@@ -209,3 +209,21 @@ The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, and OFL-1.1 license texts ref
 `assets/legal/licenses/*.txt` inside the same APK (extractable with e.g. `unzip -p app.apk
 assets/legal/licenses/GPL-2.0.txt`), and at [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this
 source repository.
+
+## Agent brand marks used in the UI
+
+MCode v1.0 displays real official third-party brand marks to identify the coding agents it can run.
+Exact source URLs, retrieval date, source/asset SHA-256 hashes, modifications and usage restrictions
+are recorded in [docs/v1/12-agent-brand-assets.md](docs/v1/12-agent-brand-assets.md).
+
+| Mark | Source | Rights / license | Bundled files |
+|---|---|---|---|
+| OpenCode mark | [`anomalyco/opencode` `packages/identity/mark.svg`](https://github.com/anomalyco/opencode/blob/3f5bb21f163a95f5fe8f354875b1157d7f66137d/packages/identity/mark.svg), retrieved 2026-12-20 | MIT (Copyright (c) 2025 opencode); full text in [`THIRD_PARTY_LICENSES/MIT-opencode.txt`](THIRD_PARTY_LICENSES/MIT-opencode.txt) and `assets/legal/licenses/MIT-opencode.txt` | Monochrome vector extraction of the official mark path (`ic_agent_opencode.xml` in `:core:designsystem` and `:app`); background rectangle and inner grey fill omitted so the mark is tintable. |
+| OpenAI Blossom mark (compact Codex identifier) | [OpenAI Brand Guidelines](https://openai.com/brand/) -> `OpenAI-logos.zip` -> `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg`, retrieved 2026-12-20. The same page publishes `Codex-logos.zip` with the official Blossom + Codex wordmark lockup. | Trademark and copyright OpenAI. Not open-source licensed; use is subject to the [OpenAI Brand Guidelines and Trademark Usage Terms](https://openai.com/brand/#usage-terms). MCode is not affiliated with or endorsed by OpenAI. | Monochrome vector extraction (`ic_agent_codex.xml` in `:core:designsystem` and `:app`; fill is applied by the theme tint). OpenAI does not publish a standalone square Codex symbol, so the compact glyph is always paired with visible "Codex" text in the UI. |
+| Google Antigravity mark | [`antigravity.google/favicon.svg`](https://antigravity.google/favicon.svg) and [`antigravity.google/assets/image/antigravity-logo.png`](https://antigravity.google/assets/image/antigravity-logo.png), retrieved 2026-12-20 | Trademark and copyright Google LLC. Not open-source licensed; the `google-antigravity/antigravity-cli` repository publishes no license file. Used nominatively to identify the Antigravity runtime; MCode is not affiliated with or endorsed by Google. | Unmodified 276x276 full-colour PNG at `core/designsystem/src/main/res/drawable-nodpi/ic_agent_antigravity.png`; app-side 24dp monochrome tintable vector extraction (`app/src/main/res/drawable/ic_agent_antigravity.xml`) from the official favicon arch path for `LocalAgent.iconRes` rows. |
+
+These marks are used only to identify the corresponding third-party runtime in MCode's agent
+pickers, status cards and agent-management screens. They are not part of MCode's MIT-licensed
+source code and must not be reused separately from MCode without checking the rights holder's
+terms. Rights holders may request correction or removal via the issue tracker referenced in
+[TRADEMARKS.md](TRADEMARKS.md).
