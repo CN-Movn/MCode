@@ -296,3 +296,11 @@ data class BotSchedule(val id: String, val botId: String, val prompt: String, va
 5. **账号中心**：三平台登录/切换/额度/重置/错误/未知态均有真实接口测试与契约测试；无任何硬编码模拟额度或套餐名；平台差异如实展示。
 6. **数据迁移与安全**：v0.1.6 用户数据升级到 v1.0 并可回退，置顶/排序/草稿/日程/交付/会话可达性不丢；Room 不存 secret；`allowBackup=false`；合规/法律/许可测试通过。
 7. **交付物与产物**：交付卡片/不可变快照、终端、文件预览、MCP/技能、设置与 Workspace 能力迁移矩阵逐项有可达入口与真实回归结果。
+
+## 11. v4 用户反馈与最终交付补充（2026-12-20，详见 14）
+
+- **工作区边界**：本地工作区/默认工作区/添加工作区只接受手机文件夹（`/sdcard/...` 或 `/storage` 卷，默认 `/sdcard/Download`）；Linux 内部 `/workspace`、`/root` 路径在本地选择器与工作区列表隐藏，默认路径净化回退 Download；远程 OpenCode 工作区仍按远程报告路径展示。
+- **Bot 执行权限**：Bot 对话、Bot 群聊回合、Bot 定时任务默认「完全访问」（自动响应权限请求）；Home 普通聊天仍遵循全局权限偏好；Bot 编辑页明确展示默认权限，单个 Bot 计划保留显式始终拒绝/允许覆写；Agent 主动提问不伪造回答，仍诚实等待并可重试。
+- **群聊与聊天 UI**：群聊 Composer 复用 `MProgressiveComposer`；移除接收者/广播全部/chips/共享上下文说明；输入 `@` 自动弹出成员列表并插入提及；群聊 Bot 气泡与头像顶部同一基线，标题/元信息/正文统一进气泡；用户气泡紧凑化。
+- **尺寸体系**：默认 UI 字号 16→15，收紧 spacing/radii/sizes token、按钮/Composer/反馈/聊天时间线与气泡内边距；保留 48dp 触控目标；同条件实测冷启动与空闲 PSS 未回退（14 §11.4）。
+- **Orca Runtime**：已按 ADR-0006 正式终止并清理 `:runtime:api`/`:runtime:orca`、双 Runtime 模型/依赖/R1 文档与验收项；历史研究保留在 Git `6fbab60`；MCode 原生 Runtime 是唯一正式运行架构，Orca 仅作设计参考。

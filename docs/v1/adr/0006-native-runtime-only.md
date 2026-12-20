@@ -25,7 +25,7 @@
    - 从 `core:common` 的 `SecretRedactor` 移除 Orca `orca://pair` 专项规则；保留并测试通用 Bearer/Basic、查询参数、JSON 字段与键值密钥脱敏能力。
    - 移除 Orca 专属文档与脚本规则，更新架构、迁移矩阵、风险台账、路线图、测试报告、验收标准与 ADR；保留原生功能的有效验收项。
 5. **保留与不退化**：不得删除仍有效的测试或降低断言；原生三 Agent、Bots、群聊、远程连接、会话/事件/工具/Artifact/Memory/后台任务/持久化能力继续作为正式功能保留并验证。
-6. **历史追溯**：当前树不再保留 Orca 专属研究/攻坚文档；其历史与研究成果由 Git `6fbab60` 及之前提交完整保留，本 ADR 是当前树中唯一说明该历史决策的记录。
+6. **历史追溯**：当前树不再保留 Orca 专属研究/攻坚文档；其历史与研究成果由 Git `6fbab60` 及之前提交完整保留，本 ADR 是当前树中唯一现行决策记录（ADR-0002 仅保留历史废止记录）。
 
 ## 备选方案
 
@@ -45,5 +45,6 @@
 ## 验证
 
 - 清理后以相同命令复测工程指标并归档在清理报告；`scripts/verify_v1_module_boundaries.py` 覆盖剩余真实模块（`:app`、`:agentdisplay`、`:benchmark`、`:core:model`、`:core:common`、`:core:designsystem`、`:feature:shell`）并通过。
-- 构建 `:app:assembleFdroidDebug -Pandcode.fdroidBuild=true` 成功；`:core:model:test`、`:core:common:test`、`:core:designsystem:test`、`:feature:shell:test` 与受影响的 app 单测通过；不删除有效测试、不跳过失败测试。
+- 构建 `:app:assembleFdroidDebug -Pandcode.fdroidBuild=true` 成功；`:core:model:test`、`:core:common:test`、`:core:designsystem:test`、`:feature:shell:test` 与受影响的 app 单测通过；不删除有效测试、不跳过失败测试。最终 v4 APK `37,411,828` 字节（SHA-256 `BE6547...45EA`）通过签名/ZIP 对齐校验，并在隔离 AVD 与真实设备保留数据安装验证，详见 08 §10.5 与 14。
+- 独立二次审计（清理提交 `ee80d2e`）结论 PASS WITH NOTES；两处 P3（ADR-0001 相对链接与 `SecretRedactor` Basic/键值显式测试）已由 `f51a848` 修复。
 - 全仓库检索确认产品源码、脚本、资源与正式文档不再包含 Orca 运行入口、配置、依赖或兼容层；仅本 ADR 及明确标记历史/参考说明的内容可提及 Orca。

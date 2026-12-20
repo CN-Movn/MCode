@@ -195,3 +195,15 @@
 | BT-01 / BT-02 / BT-04 / 群聊 | Bots 单按钮 `+` 菜单（创建 Bot/创建群聊），列表内重复入口删除；新增完整多 Bot 群聊领域/`groups.json` 原子持久化与备份/`@` 提及/广播/顺序并行编排/真实 Runtime 执行器/编辑器/聊天 UI；群聊嵌入 Bots Shell slot，退出回列表 | Bots/群聊 59 单测 + 调度 61 测试；测试 AVD 单 `+` 菜单（`20`、`21`）、创建 Alpha/Beta 与 `Team` 群聊、Shell 内群聊/底栏/草稿跨 Tab/返回列表（`22`–`24`）；真实设备保留 `测试` Bot 与菜单（`31`、`32`） | [~] 功能/UI/编排/持久化通过；真实凭据多 Bot 运行与交互审批未实测 |
 | UI-04 / More | 保持一屏 10 卡并重做 44dp 图标色块/单行状态/24dp 圆角/按压反馈/精简头部 | `V1MoreLayoutTest` 11 + Shell 52/17；测试 AVD 1080×2400 一屏 10 卡（`10`）；真实设备 10 卡与真实摘要全部可见（`34`） | [x] |
 | ST-01 / 回归体系 | 原生定向 344 项单测全绿；边界 19（覆盖 7 个真实模块）；Shell 仪器 17、App 冒烟 1；修正陈旧 SessionHandoff 期望与 Espresso 窗口焦点测试依赖；最终保留数据 `adb install -r` 验证旧数据完好 | 证据目录 `v1-evidence-20261220-v3`（截图/UI 树/测试摘要/真实设备前后清单）；`31`、`33`、`40`、`41`；未在 5554 运行 connected test | [x] 旧 Windows 全量基线 76 项既有失败继续披露（清理后全量 75 failed，未新增受影响面失败） |
+
+## 12. v4 用户反馈整改补丁状态（2026-12-20，详见 14 与证据目录 `v1-evidence-20261220-v4`）
+
+| ID / 反馈项 | 本轮实现与根接线 | 验证证据 | 状态 |
+| --- | --- | --- | --- |
+| WS-07 / 工作区手机文件夹 | `WorkspaceFolders` phone-only 过滤与默认路径净化；`RuntimeFolderBrowser`/`WorkspaceViewModel`/Projects 选择器仅浏览 `/sdcard` 手机文件夹并显示默认 Download；Bot 编辑/Git/日程同步 phone-only 默认目录 | `Workspace*Test` 新增断言；隔离 AVD `01`–`03` 截图/XML：无 `workspace` 条目、选择器仅手机目录、添加 Documents 成功 | [x] |
+| UI-05 / 空态与顶栏精简 | `V1ChatEmptyState` 删除运行环境/智能体/模型提示方框；`V1ChatTopBar` 删除铅笔「新对话」按钮与 `onNewChat`/`startNewChat` | 隔离 AVD `04`/`05` XML 无三字段提示框与按钮节点 | [x] |
+| UI-06 / 群聊 Composer 统一、精简与 @ 自动弹窗 | 群聊复用 `MProgressiveComposer`；移除接收者/广播全部/chips/底部说明与旧字符串；`BotGroupMentions.mentionQueryAtEnd/filterMentionMembers/insertMention` + 成员弹层；无 @ 默认全员/显式 @ 定向路由保留 | `BotGroupMentionsTest` 7/7；隔离 AVD `09`–`11`：无旧 UI/文案、输入 `@` 弹 Alpha/Beta、点击插入 `@Alpha ` | [x] |
+| CH-18 / 气泡与整体尺寸 | 群聊 Bot 气泡改头像/气泡顶部对齐并统一承载名称/元信息/正文/工具/错误；用户气泡紧凑化；默认 UI 字号 16→15、token/按钮/Composer/时间线整体收紧，保留 48dp 触控目标 | 隔离 AVD `04`/`05`/`09`；真实设备 `real-device-03-group-chat` 已有群聊历史气泡；同条件性能与全量既有测试无回退（14 §11.4） | [x] |
+| BT-05 / Bot 默认完全访问 | `MCodeV1App` Bot 上下文、`BotGroupService`、`ScheduleExecutionService` 默认自动允许权限（显式计划设置可覆写）；Bot 对话隐藏权限开关且不写全局偏好；Bot 编辑页展示「默认权限 / 完全访问」 | 既有 ChatViewModel/群聊/调度测试全绿；隔离 AVD `08` 显示默认权限完全访问；真实凭据 E2E 仍待环境（14 §14） | [x] 默认路径/UI/单测；真实凭据继续项 |
+| BT-06 / 9+1 头像 5×2 | `BotAvatarPresets` 9 预设 + `randomBotAvatar`；`V1BotEditorRoute` 5 列×2 行网格含 Shuffle 随机按钮；旧 icon/color/customImage 兼容 | `BotAvatarPresetsTest` 3/3；隔离 AVD `06` XML 10 按钮两行各 5、`07` 随机截图 | [x] |
+| AR-05 / Orca 清理与独立审计 | `runtime:api`/`:runtime:orca`、双 Runtime 模型/依赖/专属文档/R1 验收项移除；ADR-0006；独立审计 PASS WITH NOTES 两处 P3 已修复 | 边界 19 PASS；模块与 app 全量/定向测试；真实设备保留数据；指标/性能见 08 §10、14 §11 | [x] |
