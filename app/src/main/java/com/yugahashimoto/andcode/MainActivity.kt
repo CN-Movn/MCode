@@ -60,9 +60,11 @@ class MainActivity : ComponentActivity() {
                 sessionId = sessionId,
                 runtimeId = intent.getStringExtra(RuntimeNotificationHelper.EXTRA_RUNTIME_ID),
                 token = deepLinkToken,
+                botId = intent.getStringExtra(RuntimeNotificationHelper.EXTRA_BOT_ID),
             )
         // Consume the extras at once so configuration changes do not reopen an old chat.
         intent.removeExtra(RuntimeNotificationHelper.EXTRA_TARGET_SESSION_ID)
         intent.removeExtra(RuntimeNotificationHelper.EXTRA_RUNTIME_ID)
+        intent.removeExtra(RuntimeNotificationHelper.EXTRA_BOT_ID)
     }
 }

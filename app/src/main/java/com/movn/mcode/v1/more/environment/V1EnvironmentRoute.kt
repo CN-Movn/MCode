@@ -102,6 +102,7 @@ import java.util.Locale
 fun V1EnvironmentRoute(
     app: AndCodeApplication,
     onBack: () -> Unit,
+    onOpenSetupGuide: (() -> Unit)? = null,
 ) {
     val preferences by app.preferences.state.collectAsState()
     MCodeTheme(
@@ -109,7 +110,7 @@ fun V1EnvironmentRoute(
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
-        V1EnvironmentContent(app = app, onBack = onBack)
+        V1EnvironmentContent(app = app, onBack = onBack, onOpenSetupGuide = onOpenSetupGuide)
     }
 }
 
@@ -117,6 +118,7 @@ fun V1EnvironmentRoute(
 private fun V1EnvironmentContent(
     app: AndCodeApplication,
     onBack: () -> Unit,
+    onOpenSetupGuide: (() -> Unit)? = null,
 ) {
     val managementViewModel: LocalRuntimeManagementViewModel =
         viewModel(
@@ -396,6 +398,14 @@ private fun V1EnvironmentContent(
                 }
 
                 RuntimeStatusCard(status = status)
+
+                onOpenSetupGuide?.let { openGuide ->
+                    MPillButton(
+                        text = "重新运行设置引导",
+                        onClick = openGuide,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 state.lastOperation?.let { operation ->
                     V1OperationResultCard(operation)

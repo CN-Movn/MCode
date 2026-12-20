@@ -666,12 +666,14 @@ class AndCodeApplication : Application() {
                 registry = runtimeRegistry,
                 scope = applicationScope,
                 onPermissionAsked = { request, title, runtimeId ->
-                    notifications.notifyPermission(request, title, runtimeId)
+                    val botId = runCatching { bots.botIdForConversation(request.sessionId, runtimeId) }.getOrNull()
+                    notifications.notifyPermission(request, title, runtimeId, botId = botId)
                 },
                 onPermissionResolved = notifications::cancelPermission,
                 onSessionIdle = { sessionId, title, runtimeId ->
                     AnalyticsReporter.recordRuntimeSessionCompleted()
-                    notifications.notifySessionComplete(sessionId, title, runtimeId)
+                    val botId = runCatching { bots.botIdForConversation(sessionId, runtimeId) }.getOrNull()
+                    notifications.notifySessionComplete(sessionId, title, runtimeId, botId = botId)
                     githubStarCoordinator.onSessionCompleted()
                 },
                 onSessionError = { sessionId, message, errorType, runtimeId ->
@@ -679,17 +681,23 @@ class AndCodeApplication : Application() {
                     // Report only the runtime id and error type: the raw message can echo prompts,
                     // model output, file paths and hosts, and stays on-device in the notification.
                     CrashReporter.recordRuntimeSessionError(runtimeId, errorType)
-                    notifications.notifySessionError(sessionId, message, runtimeId)
+                    val botId =
+                        sessionId?.let { id ->
+                            runCatching { bots.botIdForConversation(id, runtimeId) }.getOrNull()
+                        }
+                    notifications.notifySessionError(sessionId, message, runtimeId, botId = botId)
                 },
                 onQuestionAsked = { request, title, runtimeId ->
-                    notifications.notifyQuestion(request, title, runtimeId)
+                    val botId = runCatching { bots.botIdForConversation(request.sessionId, runtimeId) }.getOrNull()
+                    notifications.notifyQuestion(request, title, runtimeId, botId = botId)
                 },
                 onQuestionResolved = notifications::cancelQuestion,
                 // A run that dies in the background used to be silent by design: no event, no
                 // notification, and a drawer spinner that never stopped.
                 onSessionStalled = { sessionId, title, diagnosis, runtimeId ->
                     AnalyticsReporter.recordRuntimeSessionStalled(diagnosis.reason)
-                    notifications.notifySessionStalled(sessionId, title, diagnosis, runtimeId)
+                    val botId = runCatching { bots.botIdForConversation(sessionId, runtimeId) }.getOrNull()
+                    notifications.notifySessionStalled(sessionId, title, diagnosis, runtimeId, botId = botId)
                 },
                 unreadStore = settings,
                 messages = AndroidRuntimeActivityMessages(this),

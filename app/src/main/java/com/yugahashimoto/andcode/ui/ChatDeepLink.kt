@@ -10,4 +10,5 @@ data class ChatDeepLink(
     val sessionId: String,
     val runtimeId: String?,
     val token: Long,
+    val botId: String? = null,
 )

@@ -198,7 +198,6 @@ fun MPillButton(
                 style = MCode.typography.subhead,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
             )
             if (trailingIcon != null) {
                 Box(Modifier.size(width = 4.dp, height = 1.dp))

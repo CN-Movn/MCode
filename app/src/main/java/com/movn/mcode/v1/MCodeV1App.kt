@@ -1,8 +1,5 @@
 package com.movn.mcode.v1
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -44,6 +40,8 @@ import com.movn.mcode.core.model.Bot
 import com.movn.mcode.feature.shell.V1AgentOption
 import com.movn.mcode.feature.shell.V1BotSummary
 import com.movn.mcode.feature.shell.V1HomeState
+import com.movn.mcode.feature.shell.V1MessageSearchHit
+import com.movn.mcode.feature.shell.V1MessageSearchState
 import com.movn.mcode.feature.shell.V1ModelOption
 import com.movn.mcode.feature.shell.V1MoreCardState
 import com.movn.mcode.feature.shell.V1MoreDestination
@@ -52,11 +50,17 @@ import com.movn.mcode.feature.shell.V1RecentChat
 import com.movn.mcode.feature.shell.V1ShellActions
 import com.movn.mcode.feature.shell.V1ShellScreen
 import com.movn.mcode.feature.shell.V1ShellState
+import com.movn.mcode.feature.shell.V1SidebarSortMode
 import com.movn.mcode.v1.bots.BotPromptBuilder
 import com.movn.mcode.v1.bots.ui.V1BotEditorRoute
 import com.movn.mcode.v1.chat.V1ChatRoute
+import com.movn.mcode.v1.chat.buildV1HomeModelPickerState
+import com.movn.mcode.v1.chat.importV1Attachments
 import com.movn.mcode.v1.more.accounts.V1SubscriptionsRoute
 import com.movn.mcode.v1.more.agents.V1AgentsRoute
+import com.movn.mcode.v1.more.archive.V1ArchiveRoute
+import com.movn.mcode.v1.more.archive.V1InboxRoute
+import com.movn.mcode.v1.more.archive.V1MessageSearchRoute
 import com.movn.mcode.v1.more.environment.V1EnvironmentRoute
 import com.movn.mcode.v1.more.files.V1FilesRoute
 import com.movn.mcode.v1.more.git.V1GitRoute
@@ -65,9 +69,12 @@ import com.movn.mcode.v1.more.projects.V1ProjectsRoute
 import com.movn.mcode.v1.more.schedules.V1SchedulesRoute
 import com.movn.mcode.v1.more.settings.V1SettingsRoute
 import com.movn.mcode.v1.more.terminal.V1TerminalRoute
+import com.movn.mcode.v1.onboarding.V1OnboardingRoute
+import com.movn.mcode.v1.onboarding.shouldShowV1Onboarding
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.data.settings.DraftRepository
+import com.yugahashimoto.andcode.data.settings.DrawerSortMode
 import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
@@ -76,6 +83,7 @@ import com.yugahashimoto.andcode.feature.chat.ProcessExitReason
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
+import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -84,14 +92,18 @@ import com.yugahashimoto.andcode.ui.ChatDeepLink
 import com.yugahashimoto.andcode.ui.ViewModelFactory
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val ROUTE_HOME = "v1/home"
+private const val ROUTE_SETUP_GUIDE = "v1/setup-guide"
 private const val ROUTE_CHAT = "v1/chat?botId={botId}"
 private const val ROUTE_BOT_EDIT = "v1/bots/edit?botId={botId}"
 private const val ROUTE_PROJECTS = "v1/more/projects"
@@ -104,6 +116,9 @@ private const val ROUTE_ENVIRONMENT = "v1/more/environment"
 private const val ROUTE_MCP = "v1/more/mcp"
 private const val ROUTE_SCHEDULES = "v1/more/schedules"
 private const val ROUTE_SETTINGS = "v1/more/settings"
+private const val ROUTE_ARCHIVE = "v1/more/archive"
+private const val ROUTE_MESSAGE_SEARCH = "v1/more/search"
+private const val ROUTE_INBOX = "v1/more/inbox"
 
 private fun encodeArg(value: String?): String =
     if (value.isNullOrEmpty()) {
@@ -184,18 +199,9 @@ fun MCodeV1App(
     val snackbarHostState = remember { SnackbarHostState() }
     remember(context) { com.yugahashimoto.andcode.data.settings.SessionChainTracker.init(context) }
 
-    // Bot/schedule completion notifications and approval prompts need POST_NOTIFICATIONS on 13+.
-    val notificationPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (
-            Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    // First-run onboarding owns the welcome, diagnostics, permissions, install/auth and model
+    // setup. Existing installations inherit completion and go straight to Home.
+    var onboardingVisible by remember { mutableStateOf(shouldShowV1Onboarding(app)) }
 
     val preferences by app.preferences.state.collectAsState()
     val runtimeTargets by app.runtimeRegistry.targets.collectAsState()
@@ -213,6 +219,8 @@ fun MCodeV1App(
     val deletedSessionIds = remember { MutableStateFlow<Set<String>>(emptySet()) }
     val archivedSessionIds = remember { MutableStateFlow<Set<String>>(emptySet()) }
     val visibleChatSessionId = remember { MutableStateFlow<String?>(null) }
+    var messageSearchState by remember { mutableStateOf(V1MessageSearchState()) }
+    var messageSearchJob by remember { mutableStateOf<Job?>(null) }
 
     val workspaceViewModel: WorkspaceViewModel =
         viewModel(
@@ -343,6 +351,7 @@ fun MCodeV1App(
     val supersededSessionIds by com.yugahashimoto.andcode.data.settings.SessionChainTracker.supersededIds.collectAsState()
     val deletedSessionIdSet by deletedSessionIds.collectAsState()
     val archivedSessionIdSet by archivedSessionIds.collectAsState()
+    val visibleChatSession by visibleChatSessionId.collectAsState()
     val recentSessions =
         remember(
             allSessions,
@@ -620,6 +629,126 @@ fun MCodeV1App(
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
+    fun runtimeCandidatesForSession(sessionId: String, runtimeId: String?): List<RuntimeTarget> {
+        val targets = app.runtimeRegistry.targets.value
+        val resolvedRuntimeId =
+            runtimeId?.takeIf(String::isNotBlank)
+                ?: recentSessions.firstOrNull { it.id == sessionId }?.runtimeId
+                ?: app.catalogRepository.allSessions.value.firstOrNull { it.session.id == sessionId }?.runtimeId
+        return if (resolvedRuntimeId != null) targets.filter { it.id == resolvedRuntimeId } else targets
+    }
+
+    fun renameSession(sessionId: String, runtimeId: String?, rawTitle: String) {
+        val title = rawTitle.trim()
+        if (title.isEmpty()) return
+        scope.launch {
+            val candidates = runtimeCandidatesForSession(sessionId, runtimeId)
+            val renamed =
+                candidates.any { target ->
+                    try {
+                        target.renameSession(sessionId, title)
+                        true
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            if (renamed) {
+                chatViewModel.onSessionRenamed(sessionId, title)
+                app.catalogRepository.refreshSessionsOnly()
+            } else {
+                notify("重命名失败，请检查运行时连接状态")
+            }
+        }
+    }
+
+    fun deleteSessions(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        deletedSessionIds.update { it + ids }
+        scope.launch {
+            val failed = mutableSetOf<String>()
+            ids.forEach { id ->
+                val candidates = runtimeCandidatesForSession(id, null)
+                val deleted =
+                    runCatching { candidates.any { target -> target.deleteSession(id) } }.getOrDefault(false)
+                if (!deleted) failed += id
+                app.messageSearch.forget(id)
+            }
+            if (failed.isNotEmpty()) {
+                deletedSessionIds.update { it - failed }
+                notify("有 ${failed.size} 个会话删除失败，已恢复显示")
+            }
+            app.catalogRepository.refreshSessionsOnly()
+        }
+    }
+
+    fun archiveSessions(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        archivedSessionIds.update { it + ids }
+        app.preferences.setSessionsPinned(ids, false)
+        scope.launch {
+            val failed = mutableSetOf<String>()
+            ids.forEach { id ->
+                val candidates = runtimeCandidatesForSession(id, null)
+                val archived =
+                    runCatching {
+                        candidates.any { target ->
+                            target.archiveSession(id)
+                            true
+                        }
+                    }.getOrDefault(false)
+                if (!archived) failed += id
+                app.messageSearch.forget(id)
+            }
+            if (failed.isNotEmpty()) {
+                archivedSessionIds.update { it - failed }
+                notify("有 ${failed.size} 个会话归档失败，已恢复显示")
+            } else {
+                app.preferences.forgetRestoredSessions(ids)
+            }
+            app.catalogRepository.refreshSessionsOnly()
+        }
+    }
+
+    fun searchMessages(query: String) {
+        messageSearchJob?.cancel()
+        if (query.isBlank()) {
+            messageSearchState = V1MessageSearchState()
+            return
+        }
+        messageSearchState = V1MessageSearchState(query = query, searching = true)
+        messageSearchJob =
+            scope.launch {
+                runCatching {
+                    app.messageSearch.search(query, app.catalogRepository.allSessions.value).collect { progress ->
+                        messageSearchState =
+                            V1MessageSearchState(
+                                query = query,
+                                hits =
+                                    progress.hits.map { hit ->
+                                        val session = hit.ref.session
+                                        V1MessageSearchHit(
+                                            sessionId = session.id,
+                                            title =
+                                                session.title.takeIf { it.isNotBlank() }
+                                                    ?: session.slug?.takeIf { it.isNotBlank() }
+                                                    ?: "新对话",
+                                            snippet = hit.snippet.takeIf { it.isNotBlank() },
+                                            matchCount = hit.messageMatches,
+                                            titleMatch = hit.titleMatch,
+                                            runtimeId = hit.ref.runtimeId,
+                                        )
+                                    },
+                                searched = progress.searched,
+                                total = progress.total,
+                                searching = !progress.done,
+                            )
+                    }
+                }
+            }
+    }
+
     fun startFreshChat(workspacePath: String?, prompt: String?) {
         chatViewModel.setBotContextProvider(null)
         pendingSession = null
@@ -642,6 +771,46 @@ fun MCodeV1App(
         if (!prompt.isNullOrBlank()) chatViewModel.sendMessage(prompt)
         navController.navigate(chatRoute(null)) { launchSingleTop = true }
     }
+
+    val homeAttachmentPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+            if (uris.isNotEmpty()) {
+                if (selectedRuntime == null || !agentAvailable) {
+                    notify("请先配置可用的 Agent 运行时")
+                } else {
+                    startFreshChat(null, null)
+                    scope.launch {
+                        val outcome =
+                            runCatching {
+                                importV1Attachments(
+                                    context = context,
+                                    uris = uris,
+                                    isLocalRuntime = selectedRuntime?.kind == BackendKind.LOCAL,
+                                    agent = selectedRuntime?.agent,
+                                    sessionDirectory = chatState.sessionDirectory,
+                                    selectedWorkspacePath = chatState.selectedWorkspacePath,
+                                )
+                            }.getOrNull()
+                        if (outcome == null) {
+                            notify("无法读取所选附件")
+                        } else {
+                            outcome.ready.forEach { prepared ->
+                                val preview = prepared.preview
+                                if (preview != null) {
+                                    chatViewModel.addImageAttachment(prepared.attachment, preview)
+                                } else {
+                                    chatViewModel.addAttachment(prepared.attachment)
+                                }
+                            }
+                            if (outcome.failedCount > 0) notify("部分附件读取失败")
+                            if (outcome.droppedFilenames.isNotEmpty()) {
+                                notify("远程运行环境无法读取：${outcome.droppedFilenames.joinToString("、")}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
     fun openRecentChat(chat: V1RecentChat) {
         chatViewModel.setBotContextProvider(null)
@@ -774,7 +943,10 @@ fun MCodeV1App(
             return@LaunchedEffect
         }
         pendingBotAction = null
-        chatViewModel.setBotContextProvider(null)
+        chatViewModel.setBotContextProvider {
+            val currentBot = app.bots.blob(action.botId) ?: return@setBotContextProvider null
+            BotPromptBuilder.buildContext(currentBot, app.bots.memory(action.botId))
+        }
         if (!action.sessionId.isNullOrBlank()) {
             chatViewModel.openSession(
                 action.sessionId,
@@ -809,7 +981,21 @@ fun MCodeV1App(
         val knownSession = app.catalogRepository.allSessions.value.firstOrNull { it.session.id == link.sessionId }
         val runtimeId = link.runtimeId ?: knownSession?.runtimeId
         val title = knownSession?.session?.title?.takeIf { it.isNotBlank() } ?: link.sessionId
-        openSessionByDeepLink(link.sessionId, runtimeId, title, knownSession?.session?.directory)
+        val directory = knownSession?.session?.directory
+        val botId =
+            link.botId?.takeIf(String::isNotBlank)
+                ?: runCatching { app.bots.botIdForConversation(link.sessionId, runtimeId) }.getOrNull()
+        if (botId != null && app.bots.blob(botId) != null) {
+            openBotConversation(
+                botId = botId,
+                conversationId = link.sessionId,
+                runtimeId = runtimeId.orEmpty(),
+                title = title,
+                workspacePath = directory.orEmpty(),
+            )
+        } else {
+            openSessionByDeepLink(link.sessionId, runtimeId, title, directory)
+        }
     }
 
     val recentChats =
@@ -903,6 +1089,30 @@ fun MCodeV1App(
             )
         }
 
+    val homeModelPicker =
+        buildV1HomeModelPickerState(
+            context = context,
+            selectedRuntime = selectedRuntime,
+            runtimeTargets = runtimeTargets,
+            runtimeTargetStates = targetStates,
+            catalog = runtimeCatalogState,
+            providers = settingsState.providers,
+            agents = settingsState.agents,
+            selectedProviderId = chatState.selectedProviderId,
+            selectedModelId = chatState.selectedModelId,
+            selectedAgentId = chatState.selectedAgentId,
+            preferredProviderId = preferences.providerId,
+            preferredModelId = preferences.modelId,
+            preferredAgentId = preferences.agentId,
+            selectedVariant = chatState.selectedVariant,
+            fastModeAvailable = chatState.fastModeAvailable,
+            fastModeEnabled = chatState.fastModeEnabled,
+            fastModeDescription = chatState.fastModeDescription,
+            supportsPermissions = selectedRuntime?.capabilities?.permissions != false,
+            autoAcceptPermissions = preferences.autoAcceptPermissions,
+            hiddenModelKeys = preferences.hiddenModelKeys,
+        )
+
     val shellState =
         V1ShellState(
             home =
@@ -916,10 +1126,14 @@ fun MCodeV1App(
                     selectedProjectPath = selectedProjectPath,
                     agentOptions = agentOptions,
                     modelOptions = modelOptions,
+                    modelPicker = homeModelPicker,
                 ),
             recentChats = recentChats,
             bots = botSummaries,
             moreCards = moreCards,
+            sidebarSortMode = V1SidebarSortMode.fromKey(preferences.drawerSortMode.key),
+            sidebarManualOrder = preferences.drawerManualOrder,
+            messageSearch = messageSearchState,
         )
 
     val shellActions =
@@ -928,6 +1142,66 @@ fun MCodeV1App(
             onSendPrompt = { prompt -> startFreshChat(null, prompt) },
             onOpenRecentChat = ::openRecentChat,
             onSelectProject = { option -> chatViewModel.selectWorkspace(option.path.ifBlank { null }) },
+            onSetSessionPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
+            onRenameSession = ::renameSession,
+            onDeleteSessions = ::deleteSessions,
+            onArchiveSessions = ::archiveSessions,
+            onSelectSidebarSortMode = { mode ->
+                app.preferences.setDrawerSortMode(
+                    if (mode == V1SidebarSortMode.MANUAL) DrawerSortMode.MANUAL else DrawerSortMode.RECENT,
+                )
+            },
+            onChangeSidebarManualOrder = { order -> app.preferences.setDrawerManualOrder(order) },
+            onNewChatInProject = { option -> startFreshChat(option.path, null) },
+            onSearchMessages = ::searchMessages,
+            onOpenMessageSearchHit = { hit ->
+                val recent = recentChats.firstOrNull { it.id == hit.sessionId }
+                if (recent != null) {
+                    openRecentChat(recent)
+                } else {
+                    val known = app.catalogRepository.allSessions.value.firstOrNull { it.session.id == hit.sessionId }
+                    if (known == null) {
+                        notify("会话已不存在或已被删除")
+                    } else {
+                        openSessionByDeepLink(
+                            sessionId = hit.sessionId,
+                            runtimeId = hit.runtimeId ?: known.runtimeId,
+                            title = known.session.title.takeIf { it.isNotBlank() } ?: hit.title,
+                            directory = known.session.directory,
+                        )
+                    }
+                }
+            },
+            onAttachFiles = { homeAttachmentPicker.launch("*/*") },
+            onSelectAgentPreset = { agentId ->
+                if (settingsState.agents.any { it.name == agentId }) {
+                    val model =
+                        settingsState.providers
+                            .firstOrNull { it.id == effectiveProviderId }
+                            ?.models
+                            ?.get(effectiveModelId)
+                    app.preferences.selectAgent(agentId)
+                    chatViewModel.selectConfiguration(
+                        providerId = effectiveProviderId?.takeIf { model != null },
+                        modelId = effectiveModelId?.takeIf { model != null },
+                        agentId = agentId,
+                        contextLimit = model?.limit?.context ?: 0L,
+                        fastServiceTier = model?.codexFastServiceTier,
+                        fastByDefault = model?.codexFastByDefault == true,
+                        fastDescription = model?.codexFastDescription,
+                        fromPreferences = false,
+                    )
+                }
+            },
+            onSelectVariant = { providerId, modelId, variant ->
+                chatViewModel.selectVariant(variant, providerId, modelId)
+            },
+            onToggleFastMode = { enabled -> chatViewModel.setFastMode(enabled) },
+            onToggleAutoAccept = { enabled -> app.preferences.setAutoAcceptPermissions(enabled) },
+            onRefreshProviders = { app.catalogRepository.refreshProvidersOnly() },
+            onRefreshAgents = { app.catalogRepository.refreshAgents() },
+            onOpenArchive = { navController.navigate(ROUTE_ARCHIVE) { launchSingleTop = true } },
+            onOpenInbox = { navController.navigate(ROUTE_INBOX) { launchSingleTop = true } },
             onOpenMoreDestination = { destination ->
                 val route =
                     when (destination) {
@@ -999,12 +1273,29 @@ fun MCodeV1App(
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
+        if (onboardingVisible) {
+            V1OnboardingRoute(
+                app = app,
+                onFinished = { onboardingVisible = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+            return@MCodeTheme
+        }
         Box(Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = ROUTE_HOME,
                 modifier = Modifier.fillMaxSize(),
             ) {
+                composable(ROUTE_SETUP_GUIDE) {
+                    V1OnboardingRoute(
+                        app = app,
+                        onFinished = popBack,
+                        modifier = Modifier.fillMaxSize(),
+                        startInSetupMode = true,
+                        onBack = popBack,
+                    )
+                }
                 composable(ROUTE_HOME) {
                     V1ShellScreen(
                         state = shellState,
@@ -1025,7 +1316,7 @@ fun MCodeV1App(
                 ) { backStackEntry ->
                     val botId =
                         decodeArg(backStackEntry.arguments?.getString("botId"))?.takeIf { it.isNotBlank() }
-                    LaunchedEffect(chatViewModel, botId) {
+                    LaunchedEffect(chatViewModel, botId, selectedRuntime?.id) {
                         if (botId == null) {
                             chatViewModel.setBotContextProvider(null)
                         } else {
@@ -1050,6 +1341,8 @@ fun MCodeV1App(
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
                         onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
                         onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
+                        onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
+                        onOpenSubscriptions = { navController.navigate(ROUTE_SUBSCRIPTIONS) { launchSingleTop = true } },
                     )
                 }
 
@@ -1147,7 +1440,15 @@ fun MCodeV1App(
 
                 composable(ROUTE_SUBSCRIPTIONS) { V1SubscriptionsRoute(app = app, onBack = popBack) }
                 composable(ROUTE_AGENTS) { V1AgentsRoute(app = app, onBack = popBack) }
-                composable(ROUTE_ENVIRONMENT) { V1EnvironmentRoute(app = app, onBack = popBack) }
+                composable(ROUTE_ENVIRONMENT) {
+                    V1EnvironmentRoute(
+                        app = app,
+                        onBack = popBack,
+                        onOpenSetupGuide = {
+                            navController.navigate(ROUTE_SETUP_GUIDE) { launchSingleTop = true }
+                        },
+                    )
+                }
                 composable(ROUTE_MCP) { V1McpRoute(app = app, onBack = popBack) }
                 composable(ROUTE_SCHEDULES) {
                     V1SchedulesRoute(
@@ -1164,7 +1465,77 @@ fun MCodeV1App(
                         },
                     )
                 }
-                composable(ROUTE_SETTINGS) { V1SettingsRoute(app = app, onBack = popBack) }
+                composable(ROUTE_SETTINGS) {
+                    V1SettingsRoute(
+                        app = app,
+                        onBack = popBack,
+                        onOpenSession = { runtimeId, sessionId, title, directory ->
+                            openSessionByDeepLink(sessionId, runtimeId, title, directory)
+                        },
+                        archivedSessionIds = archivedSessionIdSet,
+                        deletedSessionIds = deletedSessionIdSet + supersededSessionIds,
+                        inboxVisibleSessionId = visibleChatSession,
+                        onArchiveRestored = { ids ->
+                            archivedSessionIds.update { it - ids }
+                            deletedSessionIds.update { it - ids }
+                            app.preferences.markSessionsRestored(ids)
+                        },
+                        onArchiveDeleted = { ids ->
+                            archivedSessionIds.update { it - ids }
+                            deletedSessionIds.update { it + ids }
+                            app.preferences.forgetRestoredSessions(ids)
+                        },
+                    )
+                }
+                composable(ROUTE_ARCHIVE) {
+                    V1ArchiveRoute(
+                        app = app,
+                        onBack = popBack,
+                        onOpenSession = { chat ->
+                            openSessionByDeepLink(
+                                chat.session.id,
+                                chat.runtimeId,
+                                chat.session.title,
+                                chat.session.directory,
+                            )
+                        },
+                        onSessionsRestored = { ids ->
+                            archivedSessionIds.update { it - ids }
+                            deletedSessionIds.update { it - ids }
+                            app.preferences.markSessionsRestored(ids)
+                        },
+                        onSessionsDeleted = { ids ->
+                            archivedSessionIds.update { it - ids }
+                            deletedSessionIds.update { it + ids }
+                            app.preferences.forgetRestoredSessions(ids)
+                        },
+                        onOpenAutoArchiveSettings = {
+                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable(ROUTE_MESSAGE_SEARCH) {
+                    V1MessageSearchRoute(
+                        app = app,
+                        onBack = popBack,
+                        onOpenSession = { runtimeId, sessionId, title, directory ->
+                            openSessionByDeepLink(sessionId, runtimeId, title, directory)
+                        },
+                        hiddenSessionIds = deletedSessionIdSet + supersededSessionIds,
+                        archivedSessionIds = archivedSessionIdSet,
+                    )
+                }
+                composable(ROUTE_INBOX) {
+                    V1InboxRoute(
+                        app = app,
+                        onBack = popBack,
+                        onOpenSession = { sessionId, title, runtimeId ->
+                            openSessionByDeepLink(sessionId, runtimeId, title, null)
+                        },
+                        visibleSessionId = visibleChatSession,
+                        hiddenSessionIds = deletedSessionIdSet + supersededSessionIds + archivedSessionIdSet,
+                    )
+                }
             }
 
             SnackbarHost(
