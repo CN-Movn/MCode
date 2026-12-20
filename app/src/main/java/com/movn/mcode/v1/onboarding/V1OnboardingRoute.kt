@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,8 +71,10 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AntigravityAuthCoordinator
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
+import com.yugahashimoto.andcode.runtime.local.OPENCODE_GO_PROVIDER_ID
 import com.yugahashimoto.andcode.ui.ViewModelFactory
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Complete MCode v1.0 onboarding flow.
@@ -79,9 +82,9 @@ import kotlinx.coroutines.delay
  * First-run mode persists every step/decision in [V1OnboardingStore] and finishes through
  * [onFinished] after marking the existing legacy onboarding flag complete.
  *
- * Re-entry mode ([startInSetupMode] = true) opens the same flow as a setup guide at the device/
- * environment step, allows jumping between steps, never overwrites first-run completion progress,
- * and returns through [onBack] (or [onFinished] when no back callback was supplied) when closed.
+ * Re-entry mode ([startInSetupMode] = true) opens the same flow as a setup guide at the agents
+ * step, allows jumping between steps, never overwrites first-run completion progress, and returns
+ * through [onBack] (or [onFinished] when no back callback was supplied) when closed.
  *
  * The caller is expected to host this route inside MCodeTheme, like every other v1 route.
  */
@@ -95,6 +98,7 @@ fun V1OnboardingRoute(
 ) {
     val context = LocalContext.current
     val colors = MCode.colors
+    val scope = rememberCoroutineScope()
     val onboardingViewModel: V1OnboardingViewModel =
         viewModel(
             key = if (startInSetupMode) "v1-onboarding-setup-guide" else "v1-onboarding-first-run",
@@ -141,7 +145,15 @@ fun V1OnboardingRoute(
         )
     val settingsState by settingsViewModel.state.collectAsState()
     settingsViewModel.onLocalRuntimeRestartNeeded = onboardingViewModel::restartLocalRuntime
-    settingsViewModel.onProviderAuthCompleted = { app.catalogRepository.refreshProvidersOnly() }
+    settingsViewModel.onProviderAuthCompleted = {
+        onboardingViewModel.onAgentAuthenticated(LocalAgent.OPEN_CODE)
+        app.catalogRepository.refreshProvidersOnly()
+        app.catalogRepository.refresh()
+        // Refresh the real OpenCode Go subscription quota state; never invent or buy a plan.
+        scope.launch {
+            runCatching { app.runtimeRegistry.targetFor(LocalAgent.OPEN_CODE)?.refreshRateLimits() }
+        }
+    }
 
     val codexSignInViewModel: CodexSignInViewModel =
         viewModel(
@@ -255,8 +267,6 @@ fun V1OnboardingRoute(
         )
     val abiSupported =
         isLocalRuntimeAbiSupported(Build.SUPPORTED_ABIS.toList(), runtimeStatus)
-    val remoteConnections =
-        remember(targets) { runCatching { app.runtimeRegistry.remoteProfiles().size }.getOrDefault(0) }
     val openCodeConnected = settingsState.connectedProviderIds.isNotEmpty()
     val openCodeConnectedNames =
         remember(settingsState.availableProviders, settingsState.connectedProviderIds) {
@@ -303,10 +313,13 @@ fun V1OnboardingRoute(
         if (antigravitySignedIn) onboardingViewModel.onAgentAuthenticated(LocalAgent.ANTIGRAVITY)
     }
 
-    val refreshProviders: () -> Unit = {
-        app.catalogRepository.refreshProvidersOnly()
-        settingsViewModel.refreshProviderAuth()
+    val openOpenCodeGoAuth: () -> Unit = {
+        val methods =
+            settingsViewModel.state.value.providerAuthMethods[OPENCODE_GO_PROVIDER_ID].orEmpty()
+        settingsViewModel.openProviderAuth(OPENCODE_GO_PROVIDER_ID)
+        settingsViewModel.selectProviderAuthMethod(preferredOpenCodeGoAuthMethodIndex(methods))
     }
+
     val refreshModelCatalog: () -> Unit = {
         app.codexController.refresh()
         app.antigravityController.refresh()
@@ -457,28 +470,20 @@ fun V1OnboardingRoute(
                     primaryText = stringResource(R.string.v1_onboarding_welcome_start),
                     onPrimary = {
                         onboardingViewModel.markStarted()
-                        goTo(V1OnboardingStep.ENVIRONMENT)
+                        goTo(V1OnboardingStep.PERMISSIONS)
                     },
-                )
-            V1OnboardingStep.ENVIRONMENT ->
-                V1BottomAction(
-                    primaryText = stringResource(R.string.v1_onboarding_env_next),
-                    primaryEnabled = !installUnsupported,
-                    onPrimary = { goTo(V1OnboardingStep.PERMISSIONS) },
-                    secondaryText = stringResource(R.string.v1_onboarding_env_recheck),
-                    onSecondary = { onboardingViewModel.refreshEnvironment() },
                 )
             V1OnboardingStep.PERMISSIONS ->
                 when {
                     !notificationRequired || notificationGranted ->
                         V1BottomAction(
                             primaryText = stringResource(R.string.v1_onboarding_permissions_next),
-                            onPrimary = { goTo(V1OnboardingStep.RUNTIME) },
+                            onPrimary = { goTo(V1OnboardingStep.AGENTS) },
                         )
                     progress.permissionOutcome == "skipped" ->
                         V1BottomAction(
                             primaryText = stringResource(R.string.v1_onboarding_permissions_next),
-                            onPrimary = { goTo(V1OnboardingStep.RUNTIME) },
+                            onPrimary = { goTo(V1OnboardingStep.AGENTS) },
                             secondaryText = stringResource(R.string.v1_onboarding_permissions_allow),
                             onSecondary = requestNotificationPermission,
                         )
@@ -489,18 +494,10 @@ fun V1OnboardingRoute(
                             secondaryText = stringResource(R.string.v1_onboarding_permissions_skip),
                             onSecondary = {
                                 onboardingViewModel.setPermissionOutcome("skipped")
-                                goTo(V1OnboardingStep.RUNTIME)
+                                goTo(V1OnboardingStep.AGENTS)
                             },
                         )
                 }
-            V1OnboardingStep.RUNTIME ->
-                V1BottomAction(
-                    primaryText = stringResource(R.string.v1_onboarding_runtime_next),
-                    primaryEnabled = !installUnsupported,
-                    onPrimary = { goTo(V1OnboardingStep.AGENTS) },
-                    secondaryText = stringResource(R.string.v1_onboarding_runtime_recheck),
-                    onSecondary = { onboardingViewModel.refreshEnvironment() },
-                )
             V1OnboardingStep.AGENTS ->
                 when {
                     selectedAgents.isEmpty() ->
@@ -508,7 +505,7 @@ fun V1OnboardingRoute(
                             primaryText = stringResource(R.string.v1_onboarding_agents_required),
                             primaryEnabled = false,
                             onPrimary = {},
-                            secondaryText = stringResource(R.string.v1_onboarding_runtime_recheck),
+                            secondaryText = stringResource(R.string.v1_onboarding_env_recheck),
                             onSecondary = { onboardingViewModel.refreshEnvironment() },
                         )
                     anyInstallActive ->
@@ -528,6 +525,7 @@ fun V1OnboardingRoute(
                             primaryText =
                                 stringResource(
                                     if (progress.installInterrupted ||
+                                        runtimeStatus is LocalRuntimeStatus.Broken ||
                                         progress.installFailedAgents.any { it in selectedAgents }
                                     ) {
                                         R.string.v1_onboarding_agents_retry_install
@@ -537,7 +535,7 @@ fun V1OnboardingRoute(
                                 ),
                             primaryEnabled = !installUnsupported,
                             onPrimary = { onboardingViewModel.startInstall(selectedAgents) },
-                            secondaryText = stringResource(R.string.v1_onboarding_runtime_recheck),
+                            secondaryText = stringResource(R.string.v1_onboarding_env_recheck),
                             onSecondary = { onboardingViewModel.refreshEnvironment() },
                         )
                 }
@@ -592,12 +590,7 @@ fun V1OnboardingRoute(
                 }
         }
 
-    val canStepBack =
-        if (startInSetupMode && currentStep == V1OnboardingStep.ENVIRONMENT) {
-            false
-        } else {
-            currentStep.previous() != null
-        }
+    val canStepBack = currentStep.previous() != null
     val handleSystemBack: () -> Unit = {
         val previous = if (canStepBack) currentStep.previous() else null
         when {
@@ -771,15 +764,10 @@ fun V1OnboardingRoute(
                     verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg),
                 ) {
                     when (step) {
-                        V1OnboardingStep.WELCOME -> V1WelcomeStep()
-                        V1OnboardingStep.ENVIRONMENT ->
-                            V1EnvironmentStep(
-                                runtimeStatus = runtimeStatus,
-                                metadata = metadata,
-                                installedAgents = installedAgents,
-                                remoteConnections = remoteConnections,
+                        V1OnboardingStep.WELCOME ->
+                            V1WelcomeStep(
                                 abiSupported = abiSupported,
-                                refreshing = environmentRefreshing,
+                                runtimeStatus = runtimeStatus,
                             )
                         V1OnboardingStep.PERMISSIONS ->
                             V1PermissionsStep(
@@ -789,26 +777,18 @@ fun V1OnboardingRoute(
                                 permissionRequested = permissionRequested,
                                 onOpenSettings = openNotificationSettings,
                             )
-                        V1OnboardingStep.RUNTIME ->
-                            V1RuntimeStep(
-                                runtimeStatus = runtimeStatus,
-                                metadata = metadata,
-                                installedAgents = installedAgents,
-                                installInterrupted = progress.installInterrupted,
-                                refreshing = environmentRefreshing,
-                            )
                         V1OnboardingStep.AGENTS ->
                             V1AgentsStep(
                                 selectedAgents = selectedAgents,
                                 onToggleAgent = onboardingViewModel::toggleAgent,
                                 installedAgents = installedAgents,
                                 runtimeStatus = runtimeStatus,
-                                metadata = metadata,
                                 codexUi = codexUi,
                                 antigravityUi = antigravityUi,
                                 progress = progress,
                                 installStarting = installStarting,
                                 abiSupported = abiSupported,
+                                refreshing = environmentRefreshing,
                             )
                         V1OnboardingStep.AUTH ->
                             V1AuthStep(
@@ -820,9 +800,7 @@ fun V1OnboardingRoute(
                                 antigravityUi = antigravityUi,
                                 onSkipAuth = onboardingViewModel::markAuthSkipped,
                                 onClearAuthSkip = onboardingViewModel::clearAuthSkipped,
-                                onOpenCodeOpenProviderAuth = settingsViewModel::openProviderAuth,
-                                onOpenCodeDisconnectProvider = settingsViewModel::disconnectProvider,
-                                onOpenCodeRefresh = refreshProviders,
+                                onOpenCodeSignIn = openOpenCodeGoAuth,
                                 onCodexSignIn = codexSignInViewModel::open,
                                 onCodexSignOut = {
                                     app.codexController.signOut()
@@ -833,12 +811,6 @@ fun V1OnboardingRoute(
                                 onAntigravityCancel = app.antigravityController::cancelAuth,
                                 onAntigravitySignOut = {
                                     app.antigravityController.logout()
-                                    onboardingViewModel.refreshMetadata()
-                                },
-                                onRefreshAgentStates = {
-                                    app.codexController.refresh()
-                                    app.antigravityController.refresh()
-                                    refreshProviders()
                                     onboardingViewModel.refreshMetadata()
                                 },
                             )
@@ -888,6 +860,12 @@ fun V1OnboardingRoute(
         settingsState.providerAuthDialog?.let { dialog ->
             V1ProviderAuthDialog(
                 state = dialog,
+                titleOverride =
+                    if (dialog.providerId == OPENCODE_GO_PROVIDER_ID) {
+                        stringResource(R.string.v1_onboarding_auth_dialog_opencode_title)
+                    } else {
+                        null
+                    },
                 onSelectMethod = settingsViewModel::selectProviderAuthMethod,
                 onInputChange = settingsViewModel::updateProviderAuthInput,
                 onApiKeyChange = settingsViewModel::updateProviderApiKey,
@@ -966,9 +944,7 @@ private fun V1OnboardingBottomBar(bottomAction: V1BottomAction) {
 private fun v1OnboardingStepTitleRes(step: V1OnboardingStep): Int =
     when (step) {
         V1OnboardingStep.WELCOME -> R.string.v1_onboarding_step_welcome
-        V1OnboardingStep.ENVIRONMENT -> R.string.v1_onboarding_step_environment
         V1OnboardingStep.PERMISSIONS -> R.string.v1_onboarding_step_permissions
-        V1OnboardingStep.RUNTIME -> R.string.v1_onboarding_step_runtime
         V1OnboardingStep.AGENTS -> R.string.v1_onboarding_step_agents
         V1OnboardingStep.AUTH -> R.string.v1_onboarding_step_auth
         V1OnboardingStep.MODEL -> R.string.v1_onboarding_step_model

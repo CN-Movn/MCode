@@ -1,5 +1,6 @@
 package com.movn.mcode.v1.onboarding
 
+import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeMetadata
@@ -9,9 +10,7 @@ enum class V1OnboardingStep(
     val key: String,
 ) {
     WELCOME("welcome"),
-    ENVIRONMENT("environment"),
     PERMISSIONS("permissions"),
-    RUNTIME("runtime"),
     AGENTS("agents"),
     AUTH("auth"),
     MODEL("model"),
@@ -27,8 +26,24 @@ enum class V1OnboardingStep(
     companion object {
         val total: Int get() = entries.size
 
+        /**
+         * Persisted keys from earlier builds whose standalone steps were folded into the current
+         * six-step flow. Old progress migrates to the nearest meaningful surviving step instead of
+         * being dropped or crashing on a missing enum entry.
+         */
+        private val legacyKeys: Map<String, V1OnboardingStep> =
+            mapOf(
+                "environment" to PERMISSIONS,
+                "runtime" to AGENTS,
+            )
+
         fun fromKey(key: String?): V1OnboardingStep =
-            entries.firstOrNull { it.key == key } ?: WELCOME
+            entries.firstOrNull { it.key == key }
+                ?: legacyKeys[key]
+                ?: WELCOME
+
+        /** Canonical persisted key after migrating legacy step keys. */
+        fun canonicalKey(key: String?): String = fromKey(key).key
     }
 }
 
@@ -122,11 +137,35 @@ fun resolveInitialOnboardingStep(
     progress: V1OnboardingProgress,
 ): V1OnboardingStep =
     when {
-        startInSetupMode -> V1OnboardingStep.ENVIRONMENT
+        startInSetupMode -> V1OnboardingStep.AGENTS
         progress.completed -> V1OnboardingStep.SUMMARY
         !progress.started -> V1OnboardingStep.WELCOME
         else -> V1OnboardingStep.fromKey(progress.currentStepKey)
     }
+
+/**
+ * Selects the auth method OpenCode Go should use straight away when the user taps its single
+ * sign-in action in onboarding.
+ *
+ * OpenCode's official runtime can expose either an OAuth/browser method or an API key method (the
+ * local runtime currently reports API key). OAuth is preferred when present; otherwise the API key
+ * method is selected. When the method list is not loaded yet, index 0 matches the API-key fallback
+ * that `SettingsViewModel.openProviderAuth` builds, so the user never sees a provider chooser.
+ */
+fun preferredOpenCodeGoAuthMethodIndex(methods: List<ProviderAuthMethod>): Int {
+    if (methods.isEmpty()) return 0
+    val browserOAuthIndex =
+        methods.indexOfFirst { method ->
+            method.type.equals("oauth", ignoreCase = true) &&
+                (method.label.contains("browser", ignoreCase = true) || method.label.contains("浏览器"))
+        }
+    if (browserOAuthIndex >= 0) return browserOAuthIndex
+    val oauthIndex = methods.indexOfFirst { it.type.equals("oauth", ignoreCase = true) }
+    if (oauthIndex >= 0) return oauthIndex
+    val apiIndex = methods.indexOfFirst { it.type.equals("api", ignoreCase = true) }
+    if (apiIndex >= 0) return apiIndex
+    return 0
+}
 
 /**
  * Reconciles a persisted pending install with the real runtime state, for example after the app was

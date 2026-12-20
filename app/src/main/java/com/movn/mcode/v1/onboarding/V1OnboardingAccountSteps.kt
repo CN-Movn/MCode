@@ -5,17 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,13 +18,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
@@ -52,8 +45,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.movn.mcode.core.designsystem.component.MBadge
 import com.movn.mcode.core.designsystem.component.MBannerTone
 import com.movn.mcode.core.designsystem.component.MCard
@@ -61,20 +52,16 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.theme.MCode
-import com.movn.mcode.v1.onboarding.V1OnboardingStep
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
-import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
-import com.yugahashimoto.andcode.feature.settings.ProviderAuthNotice
 import com.yugahashimoto.andcode.feature.settings.SettingsUiState
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AntigravityAuthCoordinator
 import com.yugahashimoto.andcode.runtime.local.AntigravityControllerState
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
-import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexUiState
 
 @Composable
@@ -87,16 +74,13 @@ internal fun V1AuthStep(
     antigravityUi: AntigravityControllerState,
     onSkipAuth: (LocalAgent) -> Unit,
     onClearAuthSkip: (LocalAgent) -> Unit,
-    onOpenCodeOpenProviderAuth: (String) -> Unit,
-    onOpenCodeDisconnectProvider: (String) -> Unit,
-    onOpenCodeRefresh: () -> Unit,
+    onOpenCodeSignIn: () -> Unit,
     onCodexSignIn: () -> Unit,
     onCodexSignOut: () -> Unit,
     onAntigravitySignIn: () -> Unit,
     onAntigravitySubmitCode: (String) -> Unit,
     onAntigravityCancel: () -> Unit,
     onAntigravitySignOut: () -> Unit,
-    onRefreshAgentStates: () -> Unit,
 ) {
     val colors = MCode.colors
     Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg)) {
@@ -111,19 +95,16 @@ internal fun V1AuthStep(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        val ordered = v1AgentDisplayOrder.filter { it in selectedAgents }
-        ordered.forEach { agent ->
+        v1AgentDisplayOrder.filter { it in selectedAgents }.forEach { agent ->
             when (agent) {
                 LocalAgent.OPEN_CODE ->
                     OpenCodeAuthCard(
                         installed = agent in installedAgents,
                         skipped = progress.isAuthSkipped(agent),
                         state = settingsState,
+                        onSignIn = onOpenCodeSignIn,
                         onSkip = { onSkipAuth(agent) },
                         onClearSkip = { onClearAuthSkip(agent) },
-                        onOpenProviderAuth = onOpenCodeOpenProviderAuth,
-                        onDisconnectProvider = onOpenCodeDisconnectProvider,
-                        onRefresh = onOpenCodeRefresh,
                     )
                 LocalAgent.CODEX ->
                     CodexAuthCard(
@@ -149,23 +130,29 @@ internal fun V1AuthStep(
                     )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.v1_onboarding_auth_privacy_note),
-                style = MCode.typography.footnote,
-                color = colors.textTertiary,
-                modifier = Modifier.weight(1f),
+    }
+}
+
+@Composable
+private fun AuthCard(
+    agent: LocalAgent,
+    description: String,
+    badgeText: String?,
+    badgeTint: Color?,
+    badgeContainer: Color?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    MCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AuthCardHeader(
+                agent = agent,
+                description = description,
+                badgeText = badgeText,
+                badgeTint = badgeTint,
+                badgeContainer = badgeContainer,
             )
+            content()
         }
-        MPillButton(
-            text = stringResource(R.string.v1_onboarding_auth_refresh_status),
-            onClick = onRefreshAgentStates,
-            leadingIcon = Icons.Rounded.Refresh,
-        )
     }
 }
 
@@ -222,29 +209,24 @@ private fun AuthCardHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpenCodeAuthCard(
     installed: Boolean,
     skipped: Boolean,
     state: SettingsUiState,
+    onSignIn: () -> Unit,
     onSkip: () -> Unit,
     onClearSkip: () -> Unit,
-    onOpenProviderAuth: (String) -> Unit,
-    onDisconnectProvider: (String) -> Unit,
-    onRefresh: () -> Unit,
 ) {
     val colors = MCode.colors
-    val providers = remember(state.availableProviders) { state.availableProviders.sortedBy { it.name.lowercase() } }
     val connectedIds = state.connectedProviderIds
     val connected = connectedIds.isNotEmpty()
     val providerNames =
-        remember(providers, connectedIds) {
+        remember(state.availableProviders, connectedIds) {
             connectedIds.sorted().joinToString(", ") { id ->
-                providers.firstOrNull { it.id == id }?.name?.takeIf(String::isNotBlank) ?: id
+                state.availableProviders.firstOrNull { it.id == id }?.name?.takeIf(String::isNotBlank) ?: id
             }
         }
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val (badgeText, badgeTint, badgeContainer) =
         when {
             !installed ->
@@ -272,280 +254,67 @@ private fun OpenCodeAuthCard(
                     colors.warningSoft,
                 )
         }
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AuthCardHeader(
-                agent = LocalAgent.OPEN_CODE,
-                description = stringResource(R.string.v1_onboarding_auth_opencode_desc),
-                badgeText = badgeText,
-                badgeTint = badgeTint,
-                badgeContainer = badgeContainer,
+    AuthCard(
+        agent = LocalAgent.OPEN_CODE,
+        description = stringResource(R.string.v1_onboarding_auth_opencode_desc),
+        badgeText = badgeText,
+        badgeTint = badgeTint,
+        badgeContainer = badgeContainer,
+    ) {
+        if (!installed) {
+            Text(
+                text = stringResource(R.string.v1_onboarding_auth_not_installed),
+                style = MCode.typography.callout,
+                color = colors.textSecondary,
             )
-            if (!installed) {
-                Text(
-                    text = stringResource(R.string.v1_onboarding_auth_not_installed),
-                    style = MCode.typography.callout,
-                    color = colors.textSecondary,
-                )
-                return@Column
-            }
-            when (state.providerAuthNotice) {
-                ProviderAuthNotice.CONNECTED ->
-                    MInlineBanner(
-                        text = stringResource(R.string.v1_onboarding_auth_provider_connected_banner),
-                        tone = MBannerTone.SUCCESS,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                ProviderAuthNotice.DISCONNECTED ->
-                    MInlineBanner(
-                        text = stringResource(R.string.v1_onboarding_auth_provider_disconnected_banner),
-                        tone = MBannerTone.INFO,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                null -> Unit
-            }
-            state.oauthMessage?.takeIf(String::isNotBlank)?.let { message ->
+            return@AuthCard
+        }
+        when {
+            connected ->
                 MInlineBanner(
-                    text = message,
-                    tone = MBannerTone.WARNING,
+                    title = stringResource(R.string.v1_onboarding_auth_opencode_connected_title),
+                    text = stringResource(R.string.v1_onboarding_auth_opencode_connected_body, providerNames),
+                    tone = MBannerTone.SUCCESS,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            if (skipped && !connected) {
+            skipped ->
                 Text(
                     text = stringResource(R.string.v1_onboarding_auth_skipped_body),
                     style = MCode.typography.callout,
                     color = colors.textSecondary,
                 )
+            else ->
+                Text(
+                    text = stringResource(R.string.v1_onboarding_auth_opencode_signed_out),
+                    style = MCode.typography.callout,
+                    color = colors.textSecondary,
+                )
+        }
+        state.oauthMessage?.takeIf(String::isNotBlank)?.let { message ->
+            MInlineBanner(
+                text = message,
+                tone = MBannerTone.WARNING,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (!connected) {
+            if (skipped) {
                 V1OnboardingSecondaryButton(
                     text = stringResource(R.string.v1_onboarding_auth_unskip_agent),
                     onClick = onClearSkip,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                if (connected) {
-                    MInlineBanner(
-                        title = stringResource(R.string.v1_onboarding_auth_opencode_connected_title),
-                        text = stringResource(R.string.v1_onboarding_auth_opencode_connected_body, providerNames),
-                        tone = MBannerTone.SUCCESS,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    connectedIds.sorted().forEach { id ->
-                        val name = providers.firstOrNull { it.id == id }?.name?.takeIf(String::isNotBlank) ?: id
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = name,
-                                    style = MCode.typography.bodyStrong,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = id,
-                                    style = MCode.typography.caption,
-                                    color = colors.textTertiary,
-                                )
-                            }
-                            MPillButton(
-                                text = stringResource(R.string.v1_onboarding_auth_change_provider),
-                                onClick = { onOpenProviderAuth(id) },
-                            )
-                            MPillButton(
-                                text = stringResource(R.string.v1_onboarding_auth_disconnect),
-                                onClick = { onDisconnectProvider(id) },
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.v1_onboarding_auth_opencode_none_connected),
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                    )
-                }
-                FlowRow(
+                V1OnboardingActionButton(
+                    text = stringResource(R.string.v1_onboarding_auth_sign_in_opencode),
+                    onClick = onSignIn,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MPillButton(
-                        text = stringResource(R.string.v1_onboarding_auth_select_provider),
-                        onClick = { pickerOpen = true },
-                        leadingIcon = Icons.Rounded.Search,
-                        selected = !connected,
-                    )
-                    MPillButton(
-                        text = stringResource(R.string.v1_onboarding_auth_refresh_providers),
-                        onClick = onRefresh,
-                        leadingIcon = Icons.Rounded.Refresh,
-                    )
-                    if (!connected) {
-                        MPillButton(
-                            text = stringResource(R.string.v1_onboarding_auth_skip_agent),
-                            onClick = onSkip,
-                        )
-                    }
-                }
-                if (providers.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.v1_onboarding_auth_no_providers),
-                        style = MCode.typography.footnote,
-                        color = colors.textTertiary,
-                    )
-                }
-            }
-        }
-    }
-    if (pickerOpen) {
-        V1ProviderPickerDialog(
-            providers = providers,
-            connectedIds = connectedIds,
-            onSelect = { providerId ->
-                pickerOpen = false
-                onOpenProviderAuth(providerId)
-            },
-            onRefresh = onRefresh,
-            onDismiss = { pickerOpen = false },
-        )
-    }
-}
-
-@Composable
-private fun V1ProviderPickerDialog(
-    providers: List<OpenCodeProvider>,
-    connectedIds: Set<String>,
-    onSelect: (String) -> Unit,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = MCode.colors
-    var query by rememberSaveable { mutableStateOf("") }
-    val filtered =
-        remember(providers, query) {
-            val needle = query.trim().lowercase()
-            if (needle.isEmpty()) {
-                providers
-            } else {
-                providers.filter {
-                    it.name.lowercase().contains(needle) || it.id.lowercase().contains(needle)
-                }
-            }
-        }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize().imePadding().padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
-                shape = RoundedCornerShape(MCode.radii.lg),
-                color = colors.surfaceRaised,
-                contentColor = colors.textPrimary,
-                border = BorderStroke(1.dp, colors.cardBorder),
-            ) {
-                Column(
-                    modifier = Modifier.padding(MCode.spacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.v1_onboarding_auth_select_provider),
-                            style = MCode.typography.title2,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MPillButton(
-                            text = stringResource(R.string.v1_onboarding_auth_refresh_providers),
-                            onClick = onRefresh,
-                            leadingIcon = Icons.Rounded.Refresh,
-                        )
-                    }
-                    V1OnboardingTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = stringResource(R.string.v1_onboarding_auth_search_provider),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (filtered.isEmpty()) {
-                        Text(
-                            text =
-                                stringResource(
-                                    if (providers.isEmpty()) {
-                                        R.string.v1_onboarding_auth_no_providers
-                                    } else {
-                                        R.string.v1_onboarding_auth_no_results
-                                    },
-                                ),
-                            style = MCode.typography.callout,
-                            color = colors.textSecondary,
-                        )
-                    } else {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 420.dp)
-                                    .verticalScroll(rememberScrollState()),
-                        ) {
-                            filtered.forEach { provider ->
-                                val connected = provider.id in connectedIds
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(MCode.radii.sm))
-                                            .clickable(role = Role.Button) { onSelect(provider.id) }
-                                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = provider.name.ifBlank { provider.id },
-                                            style = MCode.typography.bodyStrong,
-                                            color = colors.textPrimary,
-                                        )
-                                        Text(
-                                            text =
-                                                if (connected) {
-                                                    "${provider.id} · ${stringResource(R.string.v1_onboarding_auth_connected_badge)}"
-                                                } else {
-                                                    provider.id
-                                                },
-                                            style = MCode.typography.caption,
-                                            color = if (connected) colors.success else colors.textTertiary,
-                                        )
-                                    }
-                                    if (connected) {
-                                        MBadge(
-                                            text = stringResource(R.string.v1_onboarding_auth_connected_badge),
-                                            tint = colors.success,
-                                            container = colors.successSoft,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        V1OnboardingSecondaryButton(
-                            text = stringResource(R.string.v1_onboarding_auth_dialog_close),
-                            onClick = onDismiss,
-                        )
-                    }
-                }
+                )
+                V1OnboardingSecondaryButton(
+                    text = stringResource(R.string.v1_onboarding_auth_skip_agent),
+                    onClick = onSkip,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -590,72 +359,69 @@ private fun CodexAuthCard(
                     colors.warningSoft,
                 )
         }
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AuthCardHeader(
-                agent = LocalAgent.CODEX,
-                description = stringResource(R.string.v1_onboarding_auth_codex_desc),
-                badgeText = badgeText,
-                badgeTint = badgeTint,
-                badgeContainer = badgeContainer,
+    AuthCard(
+        agent = LocalAgent.CODEX,
+        description = stringResource(R.string.v1_onboarding_auth_codex_desc),
+        badgeText = badgeText,
+        badgeTint = badgeTint,
+        badgeContainer = badgeContainer,
+    ) {
+        if (!installed) {
+            Text(
+                text = stringResource(R.string.v1_onboarding_auth_not_installed),
+                style = MCode.typography.callout,
+                color = colors.textSecondary,
             )
-            if (!installed) {
+            return@AuthCard
+        }
+        codex.version?.takeIf(String::isNotBlank)?.let { version ->
+            Text(
+                text = stringResource(R.string.v1_onboarding_agents_version, version),
+                style = MCode.typography.caption,
+                color = colors.textTertiary,
+            )
+        }
+        when {
+            signedIn -> {
+                MInlineBanner(
+                    text = stringResource(R.string.v1_onboarding_auth_codex_signed_in),
+                    tone = MBannerTone.SUCCESS,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                V1OnboardingSecondaryButton(
+                    text = stringResource(R.string.v1_onboarding_auth_sign_out),
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            skipped -> {
                 Text(
-                    text = stringResource(R.string.v1_onboarding_auth_not_installed),
+                    text = stringResource(R.string.v1_onboarding_auth_skipped_body),
                     style = MCode.typography.callout,
                     color = colors.textSecondary,
                 )
-                return@Column
-            }
-            codex.version?.takeIf(String::isNotBlank)?.let { version ->
-                Text(
-                    text = stringResource(R.string.v1_onboarding_agents_version, version),
-                    style = MCode.typography.caption,
-                    color = colors.textTertiary,
+                V1OnboardingSecondaryButton(
+                    text = stringResource(R.string.v1_onboarding_auth_unskip_agent),
+                    onClick = onClearSkip,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            when {
-                signedIn -> {
-                    MInlineBanner(
-                        text = stringResource(R.string.v1_onboarding_auth_codex_signed_in),
-                        tone = MBannerTone.SUCCESS,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    V1OnboardingSecondaryButton(
-                        text = stringResource(R.string.v1_onboarding_auth_sign_out),
-                        onClick = onSignOut,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                skipped -> {
-                    Text(
-                        text = stringResource(R.string.v1_onboarding_auth_skipped_body),
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                    )
-                    V1OnboardingSecondaryButton(
-                        text = stringResource(R.string.v1_onboarding_auth_unskip_agent),
-                        onClick = onClearSkip,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                else -> {
-                    Text(
-                        text = stringResource(R.string.v1_onboarding_auth_codex_signed_out),
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                    )
-                    V1OnboardingActionButton(
-                        text = stringResource(R.string.v1_onboarding_auth_sign_in_codex),
-                        onClick = onSignIn,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    V1OnboardingSecondaryButton(
-                        text = stringResource(R.string.v1_onboarding_auth_skip_agent),
-                        onClick = onSkip,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            else -> {
+                Text(
+                    text = stringResource(R.string.v1_onboarding_auth_codex_signed_out),
+                    style = MCode.typography.callout,
+                    color = colors.textSecondary,
+                )
+                V1OnboardingActionButton(
+                    text = stringResource(R.string.v1_onboarding_auth_sign_in_codex),
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                V1OnboardingSecondaryButton(
+                    text = stringResource(R.string.v1_onboarding_auth_skip_agent),
+                    onClick = onSkip,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -716,31 +482,29 @@ private fun AntigravityAuthCard(
                     colors.warningSoft,
                 )
         }
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AuthCardHeader(
-                agent = LocalAgent.ANTIGRAVITY,
-                description = stringResource(R.string.v1_onboarding_auth_antigravity_desc),
-                badgeText = badgeText,
-                badgeTint = badgeTint,
-                badgeContainer = badgeContainer,
+    AuthCard(
+        agent = LocalAgent.ANTIGRAVITY,
+        description = stringResource(R.string.v1_onboarding_auth_antigravity_desc),
+        badgeText = badgeText,
+        badgeTint = badgeTint,
+        badgeContainer = badgeContainer,
+    ) {
+        if (!installed) {
+            Text(
+                text = stringResource(R.string.v1_onboarding_auth_not_installed),
+                style = MCode.typography.callout,
+                color = colors.textSecondary,
             )
-            if (!installed) {
-                Text(
-                    text = stringResource(R.string.v1_onboarding_auth_not_installed),
-                    style = MCode.typography.callout,
-                    color = colors.textSecondary,
-                )
-                return@Column
-            }
-            state.version?.takeIf(String::isNotBlank)?.let { version ->
-                Text(
-                    text = stringResource(R.string.v1_onboarding_agents_version, version),
-                    style = MCode.typography.caption,
-                    color = colors.textTertiary,
-                )
-            }
-            when (auth) {
+            return@AuthCard
+        }
+        state.version?.takeIf(String::isNotBlank)?.let { version ->
+            Text(
+                text = stringResource(R.string.v1_onboarding_agents_version, version),
+                style = MCode.typography.caption,
+                color = colors.textTertiary,
+            )
+        }
+        when (auth) {
                 is AntigravityAuthCoordinator.State.SignedIn -> {
                     MInlineBanner(
                         text =
@@ -811,28 +575,6 @@ private fun AntigravityAuthCard(
                         tone = MBannerTone.ERROR,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (auth.transcript.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.v1_onboarding_antigravity_cli_output),
-                            style = MCode.typography.caption,
-                            color = colors.textTertiary,
-                        )
-                        SelectionContainer {
-                            Text(
-                                text = auth.transcript,
-                                style = MCode.typography.mono,
-                                color = colors.textSecondary,
-                                maxLines = 8,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(MCode.radii.sm))
-                                        .background(colors.surfaceMuted)
-                                        .padding(10.dp),
-                            )
-                        }
-                    }
                     V1OnboardingActionButton(
                         text = stringResource(R.string.v1_onboarding_antigravity_retry),
                         onClick = onBeginAuth,
@@ -883,7 +625,6 @@ private fun AntigravityAuthCard(
                     }
                 }
             }
-        }
     }
 }
 

@@ -14,6 +14,10 @@ enum class V1LegacyOnboardingSyncAction {
  * - An in-progress v1 draft keeps it false so a partial install cannot mark onboarding complete.
  * - Without any v1 draft, setup detection only promotes false -> true and never demotes an existing
  *   completion (legacy upgrades keep their setup).
+ *
+ * Step-key migration from the removed environment/runtime steps happens before this sync reads the
+ * draft, in [V1OnboardingStore] and [V1OnboardingStep.canonicalKey]; this helper only reconciles
+ * the legacy completion flag.
  */
 fun legacyOnboardingSyncAction(
     currentLegacyFlag: Boolean,

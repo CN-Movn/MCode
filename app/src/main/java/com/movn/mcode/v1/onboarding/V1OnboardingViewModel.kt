@@ -1,5 +1,6 @@
 package com.movn.mcode.v1.onboarding
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.movn.mcode.v1.onboarding.V1OnboardingStep.SUMMARY
@@ -196,6 +197,15 @@ class V1OnboardingViewModel(
     /** Starts the real installer for [agents], choosing the same entry points as the legacy guide. */
     fun startInstall(agents: Set<LocalAgent>) {
         if (agents.isEmpty() || mutableInstallStarting.value || isAnyInstallRunning()) return
+        if (!isLocalRuntimeAbiSupported(Build.SUPPORTED_ABIS.toList(), app.localRuntimeManager.state.value)) {
+            // The ABI blocker lives on the Agents step now; never start an installer that cannot run.
+            finishInstallFailure(
+                agents = agents,
+                installed = currentInstalledAgents(),
+                reason = app.getString(R.string.v1_onboarding_install_error_unsupported),
+            )
+            return
+        }
         mutableInstallStarting.value = true
         updateProgress { current ->
             current.copy(

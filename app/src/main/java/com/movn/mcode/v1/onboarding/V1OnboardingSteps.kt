@@ -1,35 +1,26 @@
 package com.movn.mcode.v1.onboarding
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,13 +42,15 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityControllerState
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexUiState
-import com.yugahashimoto.andcode.runtime.local.LocalRuntimeMetadata
 
 internal val v1AgentDisplayOrder: List<LocalAgent> =
     listOf(LocalAgent.OPEN_CODE, LocalAgent.CODEX, LocalAgent.ANTIGRAVITY)
 
 @Composable
-internal fun V1WelcomeStep() {
+internal fun V1WelcomeStep(
+    abiSupported: Boolean,
+    runtimeStatus: LocalRuntimeStatus,
+) {
     val colors = MCode.colors
     Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg)) {
         V1OnboardingStepHeader(
@@ -65,6 +58,14 @@ internal fun V1WelcomeStep() {
             title = stringResource(R.string.v1_onboarding_welcome_title),
             body = stringResource(R.string.v1_onboarding_welcome_body),
         )
+        if (!abiSupported || runtimeStatus is LocalRuntimeStatus.UnsupportedAbi) {
+            MInlineBanner(
+                title = stringResource(R.string.v1_onboarding_abi_unsupported_title),
+                text = stringResource(R.string.v1_onboarding_abi_unsupported_body),
+                tone = MBannerTone.ERROR,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         V1OnboardingPanel {
             WelcomeFeatureRow(
                 icon = Icons.Rounded.Terminal,
@@ -106,135 +107,6 @@ private fun WelcomeFeatureRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MCode.typography.bodyStrong, color = colors.textPrimary)
             Text(body, style = MCode.typography.footnote, color = colors.textSecondary)
-        }
-    }
-}
-
-@Composable
-internal fun V1EnvironmentStep(
-    runtimeStatus: LocalRuntimeStatus,
-    metadata: LocalRuntimeMetadata?,
-    installedAgents: Set<LocalAgent>,
-    remoteConnections: Int,
-    abiSupported: Boolean,
-    refreshing: Boolean,
-) {
-    val colors = MCode.colors
-    val abis = remember { Build.SUPPORTED_ABIS.toList() }
-    val deviceLabel = "${Build.MANUFACTURER.orEmpty()} ${Build.MODEL.orEmpty()}".trim().ifBlank { "Android" }
-    val androidLabel = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-    val componentLabels =
-        v1AgentDisplayOrder
-            .filter { it in installedAgents }
-            .map { agent -> stringResource(agent.displayNameRes) }
-    val components =
-        if (componentLabels.isEmpty()) {
-            stringResource(R.string.v1_onboarding_env_none)
-        } else {
-            componentLabels.joinToString(" · ")
-        }
-    val unsupported = !abiSupported || runtimeStatus is LocalRuntimeStatus.UnsupportedAbi
-
-    Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg)) {
-        V1OnboardingStepHeader(
-            title = stringResource(R.string.v1_onboarding_env_title),
-            body = stringResource(R.string.v1_onboarding_env_body),
-        )
-        if (unsupported) {
-            MInlineBanner(
-                title = stringResource(R.string.v1_onboarding_env_unsupported_title),
-                text = stringResource(R.string.v1_onboarding_env_unsupported_body),
-                tone = MBannerTone.ERROR,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (runtimeStatus is LocalRuntimeStatus.UnsupportedAbi) {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.v1_onboarding_env_unsupported_abi_status,
-                            runtimeStatus.abi,
-                        ),
-                    style = MCode.typography.footnote,
-                    color = colors.error,
-                )
-            }
-        }
-        if (installedAgents.isNotEmpty() || remoteConnections > 0 || metadata?.components?.isNotEmpty() == true) {
-            MInlineBanner(
-                title = stringResource(R.string.v1_onboarding_env_existing_title),
-                text = stringResource(R.string.v1_onboarding_env_existing_body),
-                tone = MBannerTone.INFO,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        V1OnboardingPanel {
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_device),
-                value = deviceLabel,
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_android),
-                value = androidLabel,
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_abis),
-                value = abis.joinToString(", ").ifBlank { stringResource(R.string.v1_onboarding_env_none) },
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_primary_abi),
-                value = abis.firstOrNull().orEmpty().ifBlank { stringResource(R.string.v1_onboarding_env_none) },
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_compatibility),
-                value =
-                    stringResource(
-                        if (unsupported) {
-                            R.string.v1_onboarding_env_unsupported
-                        } else {
-                            R.string.v1_onboarding_env_supported
-                        },
-                    ),
-                valueColor = if (unsupported) colors.error else colors.success,
-            )
-        }
-        V1OnboardingPanel {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.v1_onboarding_env_runtime_status),
-                    style = MCode.typography.bodyStrong,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                RuntimeStatusBadge(runtimeStatus)
-            }
-            Text(
-                text = runtimeStatusDescription(runtimeStatus),
-                style = MCode.typography.footnote,
-                color = colors.textSecondary,
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_installed_components),
-                value = components,
-            )
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_remote_connections),
-                value = remoteConnections.toString(),
-            )
-            if (refreshing) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = colors.accent,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.v1_onboarding_env_rechecking),
-                        style = MCode.typography.footnote,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
         }
     }
 }
@@ -320,46 +192,63 @@ private data class AgentProgressLine(
 )
 
 @Composable
-internal fun V1RuntimeStep(
-    runtimeStatus: LocalRuntimeStatus,
-    metadata: LocalRuntimeMetadata?,
+internal fun V1AgentsStep(
+    selectedAgents: Set<LocalAgent>,
+    onToggleAgent: (LocalAgent) -> Unit,
     installedAgents: Set<LocalAgent>,
-    installInterrupted: Boolean,
+    runtimeStatus: LocalRuntimeStatus,
+    codexUi: CodexUiState,
+    antigravityUi: AntigravityControllerState,
+    progress: V1OnboardingProgress,
+    installStarting: Boolean,
+    abiSupported: Boolean,
     refreshing: Boolean,
 ) {
     val colors = MCode.colors
+    val runtimeInstalling =
+        runtimeStatus is LocalRuntimeStatus.Installing || runtimeStatus is LocalRuntimeStatus.Updating
+    val codexInstalling = codexUi.install is CodexInstallStatus.Installing
+    val antigravityInstalling = antigravityUi.install is AntigravityInstallStatus.Installing
+    val anyInstallRunning = runtimeInstalling || codexInstalling || antigravityInstalling
+    val locked = anyInstallRunning || installStarting
     val componentLabels =
         v1AgentDisplayOrder
             .filter { it in installedAgents }
             .map { agent -> stringResource(agent.displayNameRes) }
     val components =
         if (componentLabels.isEmpty()) {
-            stringResource(R.string.v1_onboarding_env_none)
+            stringResource(R.string.v1_onboarding_agents_components_none)
         } else {
             componentLabels.joinToString(" · ")
         }
+    val unsupported = !abiSupported || runtimeStatus is LocalRuntimeStatus.UnsupportedAbi
+
     Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg)) {
         V1OnboardingStepHeader(
-            title = stringResource(R.string.v1_onboarding_runtime_title),
-            body = stringResource(R.string.v1_onboarding_runtime_body),
+            title = stringResource(R.string.v1_onboarding_agents_title),
+            body = stringResource(R.string.v1_onboarding_agents_body),
         )
-        if (installInterrupted) {
+        if (unsupported) {
             MInlineBanner(
-                title = stringResource(R.string.v1_onboarding_runtime_interrupted_title),
-                text = stringResource(R.string.v1_onboarding_runtime_interrupted_body),
-                tone = MBannerTone.WARNING,
+                title = stringResource(R.string.v1_onboarding_abi_unsupported_title),
+                text = stringResource(R.string.v1_onboarding_abi_unsupported_body),
+                tone = MBannerTone.ERROR,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         V1OnboardingPanel {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 MIconTile(
                     icon = Icons.Rounded.Terminal,
                     tint = colors.categoryTerminal,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(R.string.v1_onboarding_runtime_status_title),
+                        text = stringResource(R.string.v1_onboarding_agents_runtime_title),
                         style = MCode.typography.title3,
                         color = colors.textPrimary,
                     )
@@ -371,6 +260,10 @@ internal fun V1RuntimeStep(
                 }
                 RuntimeStatusBadge(runtimeStatus)
             }
+            V1OnboardingDataRow(
+                label = stringResource(R.string.v1_onboarding_agents_installed_components),
+                value = components,
+            )
             when (val status = runtimeStatus) {
                 is LocalRuntimeStatus.Installing ->
                     V1InstallStepProgress(
@@ -385,42 +278,32 @@ internal fun V1RuntimeStep(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 is LocalRuntimeStatus.Ready ->
-                    V1OnboardingDataRow(
-                        label = stringResource(R.string.v1_onboarding_summary_environment),
-                        value = status.version,
-                    )
+                    if (status.version.isNotBlank()) {
+                        V1OnboardingDataRow(
+                            label = stringResource(R.string.v1_onboarding_agents_runtime_version),
+                            value = status.version,
+                        )
+                    }
                 is LocalRuntimeStatus.Broken ->
                     MInlineBanner(
                         title = stringResource(R.string.v1_onboarding_runtime_status_broken),
-                        text = status.reason,
+                        text = status.reason.ifBlank { stringResource(R.string.v1_onboarding_runtime_broken_body) },
                         tone = MBannerTone.ERROR,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                is LocalRuntimeStatus.UnsupportedAbi ->
-                    MInlineBanner(
-                        title = stringResource(R.string.v1_onboarding_env_unsupported_title),
-                        text =
-                            stringResource(
-                                R.string.v1_onboarding_env_unsupported_abi_status,
-                                status.abi,
-                            ) + "\n" + stringResource(R.string.v1_onboarding_env_unsupported_body),
-                        tone = MBannerTone.ERROR,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                is LocalRuntimeStatus.UnsupportedAbi -> Unit
                 LocalRuntimeStatus.NotInstalled -> Unit
             }
-            V1OnboardingDataRow(
-                label = stringResource(R.string.v1_onboarding_env_installed_components),
-                value = components,
-            )
             if (refreshing) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         color = colors.accent,
                         strokeWidth = 2.dp,
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.v1_onboarding_env_rechecking),
                         style = MCode.typography.footnote,
@@ -428,53 +311,6 @@ internal fun V1RuntimeStep(
                     )
                 }
             }
-        }
-        Text(
-            text = stringResource(R.string.v1_onboarding_runtime_notice),
-            style = MCode.typography.footnote,
-            color = colors.textTertiary,
-        )
-    }
-}
-
-@Composable
-internal fun V1AgentsStep(
-    selectedAgents: Set<LocalAgent>,
-    onToggleAgent: (LocalAgent) -> Unit,
-    installedAgents: Set<LocalAgent>,
-    runtimeStatus: LocalRuntimeStatus,
-    metadata: LocalRuntimeMetadata?,
-    codexUi: CodexUiState,
-    antigravityUi: AntigravityControllerState,
-    progress: V1OnboardingProgress,
-    installStarting: Boolean,
-    abiSupported: Boolean,
-) {
-    val colors = MCode.colors
-    val runtimeInstalling =
-        runtimeStatus is LocalRuntimeStatus.Installing || runtimeStatus is LocalRuntimeStatus.Updating
-    val codexInstalling = codexUi.install is CodexInstallStatus.Installing
-    val antigravityInstalling = antigravityUi.install is AntigravityInstallStatus.Installing
-    val anyInstallRunning = runtimeInstalling || codexInstalling || antigravityInstalling
-    val locked = anyInstallRunning || installStarting
-    val sharedProgress =
-        (runtimeStatus as? LocalRuntimeStatus.Installing)?.takeIf { status ->
-            val owner = status.agent
-            owner == null && LocalAgent.OPEN_CODE !in selectedAgents && selectedAgents.isNotEmpty() ||
-                (owner != null && owner !in selectedAgents)
-        }
-
-    Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.lg)) {
-        V1OnboardingStepHeader(
-            title = stringResource(R.string.v1_onboarding_agents_title),
-            body = stringResource(R.string.v1_onboarding_agents_body),
-        )
-        if (!abiSupported || runtimeStatus is LocalRuntimeStatus.UnsupportedAbi) {
-            MInlineBanner(
-                text = stringResource(R.string.v1_onboarding_agents_unsupported),
-                tone = MBannerTone.ERROR,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
         if (progress.installInterrupted) {
             MInlineBanner(
@@ -498,20 +334,6 @@ internal fun V1AgentsStep(
                 )
             }
         }
-        if (sharedProgress != null) {
-            V1OnboardingPanel {
-                Text(
-                    text = stringResource(R.string.v1_onboarding_runtime_shared_environment),
-                    style = MCode.typography.bodyStrong,
-                    color = colors.textPrimary,
-                )
-                V1InstallStepProgress(
-                    step = sharedProgress.step,
-                    overallProgress = sharedProgress.progress,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
         if (locked) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(
@@ -526,13 +348,6 @@ internal fun V1AgentsStep(
                     color = colors.textSecondary,
                 )
             }
-        }
-        if (selectedAgents.size >= 2) {
-            Text(
-                text = stringResource(R.string.v1_onboarding_agents_shared_note),
-                style = MCode.typography.footnote,
-                color = colors.textSecondary,
-            )
         }
         v1AgentDisplayOrder.forEach { agent ->
             val selected = agent in selectedAgents
@@ -728,7 +543,7 @@ private fun runtimeStatusDescription(status: LocalRuntimeStatus): String =
         is LocalRuntimeStatus.Updating -> stringResource(R.string.v1_onboarding_runtime_installing_body)
         is LocalRuntimeStatus.Ready -> stringResource(R.string.v1_onboarding_runtime_ready_body)
         is LocalRuntimeStatus.Broken -> stringResource(R.string.v1_onboarding_runtime_broken_body)
-        is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.v1_onboarding_env_unsupported_body)
+        is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.v1_onboarding_runtime_unsupported_body)
     }
 
 private fun progressForAgent(

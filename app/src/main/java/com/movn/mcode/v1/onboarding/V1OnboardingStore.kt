@@ -40,8 +40,9 @@ class V1OnboardingStore(
             started = preferences.getBoolean(KEY_STARTED, false),
             completed = preferences.getBoolean(KEY_COMPLETED, false),
             currentStepKey =
-                preferences.getString(KEY_CURRENT_STEP, V1OnboardingStep.WELCOME.key)
-                    ?: V1OnboardingStep.WELCOME.key,
+                V1OnboardingStep.canonicalKey(
+                    preferences.getString(KEY_CURRENT_STEP, V1OnboardingStep.WELCOME.key),
+                ),
             selectedAgentIds = selectedIds,
             authSkippedAgentIds =
                 decodeIds(preferences.getString(KEY_AUTH_SKIPPED_AGENTS, "").orEmpty()),
@@ -58,7 +59,12 @@ class V1OnboardingStore(
 
     @Synchronized
     fun write(progress: V1OnboardingProgress): V1OnboardingProgress {
-        val stamped = progress.copy(updatedAtMillis = System.currentTimeMillis())
+        // Persist the migrated key so legacy environment/runtime progress stays resumable.
+        val stamped =
+            progress.copy(
+                currentStepKey = V1OnboardingStep.canonicalKey(progress.currentStepKey),
+                updatedAtMillis = System.currentTimeMillis(),
+            )
         val editor =
             preferences
                 .edit()

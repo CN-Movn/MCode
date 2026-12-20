@@ -97,4 +97,34 @@ class V1OnboardingStoreTest {
         val store = V1OnboardingStore(prefs)
         assertEquals(setOf(LocalAgent.CODEX.id), store.read().selectedAgentIds)
     }
+
+    @Test
+    fun legacyStepKeysAreMigratedWithoutLosingProgress() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit()
+            .putBoolean("started", true)
+            .putString("current_step", "environment")
+            .putBoolean("install_interrupted", true)
+            .putString("install_pending_agents", LocalAgent.CODEX.id)
+            .putString("permission_outcome", "skipped")
+            .commit()
+        val store = V1OnboardingStore(prefs)
+        val migratedEnvironment = store.read()
+        assertEquals(V1OnboardingStep.PERMISSIONS.key, migratedEnvironment.currentStepKey)
+        assertTrue(migratedEnvironment.started)
+        assertTrue(migratedEnvironment.installInterrupted)
+        assertEquals(setOf(LocalAgent.CODEX.id), migratedEnvironment.installPendingAgentIds)
+        assertEquals("skipped", migratedEnvironment.permissionOutcome)
+
+        prefs.edit().putString("current_step", "runtime").commit()
+        assertEquals(V1OnboardingStep.AGENTS.key, store.read().currentStepKey)
+    }
+
+    @Test
+    fun writingALegacyStepKeyPersistsTheCanonicalStep() {
+        val store = V1OnboardingStore(InMemorySharedPreferences())
+        val written = store.write(V1OnboardingProgress(started = true, currentStepKey = "runtime"))
+        assertEquals(V1OnboardingStep.AGENTS.key, written.currentStepKey)
+        assertEquals(V1OnboardingStep.AGENTS.key, store.read().currentStepKey)
+    }
 }
