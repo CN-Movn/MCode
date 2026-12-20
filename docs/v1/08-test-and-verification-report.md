@@ -233,7 +233,7 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 ### 7.1 结构与构建验证
 
 - 正式 `MainActivity` 仅调用 `com.movn.mcode.v1.MCodeV1App`；旧 `AndCodeApp`、`V1PreviewRoute`、debug 直达 extra、设置页预览入口、旧导航/主题/抽屉/旧页面已删除。共删除 149 个旧 UI/测试文件（101 主源码 + 18 `androidTest` + 30 旧 UI 单测），保留并复用旧底层 Runtime/ViewModel/Repository 业务能力。
-- `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`：**BUILD SUCCESSFUL**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk` `38,907,966` 字节，SHA-256 `7255B4C1F5ED8A863E9C10B7F6B830BDB04BB27AC207B93EAF86F135423B64AC`。
+- `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`（含最终 OpenCode 提供商连接 UI）：**BUILD SUCCESSFUL**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk` `37,975,047` 字节，SHA-256 `5D09FFC047B207E224052F4C493E5AF54A8B2E5AC092C41D0119B93B0DB343AA`。
 - `verifyV1ModuleBoundaries`：**23 passed, 0 failed（PASS）**。
 - 模块单测：`core:common` 5、`core:designsystem` 3、`runtime:api` 12、`runtime:orca` 28 全部通过（48 项，0 失败）。
 - 新 app 单测过滤 `com.movn.mcode.v1.*`：**17 项通过，0 失败**（`BotRepositoryTest` 6、`V1ChatModelsTest` 9、`V1RecentSessionsTest` 1、`V1ModuleBoundaryTest` 1）。
@@ -247,9 +247,12 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 - Bot 定时任务后台执行：在 Bot 设置创建单次任务 `bot-task`（`Reply with BOT_TASK_OK`，2026-12-21 09:00，运行时 OpenCode）→ 点击“立即运行”→ 真实 `ScheduleExecutionService` 启动会话并完成（“上次运行：已完成 · 2026-12-20 09:58”）；会话记录新增 `ReviewBot · bot-task`，打开后显示 `Reply with BOT_TASK_OK` 与 `BOT_TASK_OK`；任务一次性执行后自动停用，`已安排` 页显示运行记录。
 - More 10 卡逐项打开实测（截图/UI 树）：项目（3 运行时、2 真实工作区）、文件与交付（真实 `/sdcard/Download` 文件与交付 Tab）、订阅与用量（三账号真实连接状态、额度未拉取时明确刷新提示）、Agent（3 运行时真实状态/能力）、终端（真实 PTY 提示符 `localhost:/sdcard/Download#`）、Git / Worktree（非 Git 仓库真实错误态）、已安排（`bot-task` 与运行记录）、MCP（5 个真实已配置服务器）、环境（Linux 已就绪 OpenCode 1.19.6）、设置（主题/语言/字号/触感/对话偏好真实持久化项）。
 - 测试环境说明：模拟器自带 Gboard 会拦截 `adb shell input text`，自动化期间临时禁用后完成输入；交付前已恢复默认输入法。
+- 最终安装状态（在 connected test 清理数据之后）：用最终 APK `adb install -r` 全新安装，新主页正常；通过「环境」页真实点击「安装并启动 OpenCode」成功安装 OpenCode 1.19.6（`files/runtime/metadata.json`：`runtimeVersion=2026.11.21.1`、`abi=x86_64`、`components=["opencode"]`）；Home 自动指向 OpenCode、模型为空态（无 provider 凭据）。「订阅 → 连接 OpenCode 提供商」显示真实目录 `OpenCode Go / opencode-go · 0 个模型 · 未连接`，点击「选择提供商」弹出 `OpenCode Go`，选择后显示「连接 OpenCode Go → API key」登录方式及 API Key 输入对话框，无崩溃/占位数据（证据 `final-*.png/.txt`）。因 connected test 卸载会清空设备数据，§7.2 的旧三运行时/Bot/会话数据不再存在于最终设备，其证据保留在证据目录。未输入真实 API Key/OAuth，故连接成功→模型刷新→对话未在本轮最终设备实测；当前真实对话前需先连接提供商。
+- 最终状态下模拟器仅 `emulator-5554` 在线，前台为 `com.movn.mcode` 新主页，模拟器窗口可见，旧 `.test` 包已卸载。
 
 ### 7.3 未关闭/未验证项
 
 - Orca 仍为独立客户端库（见 §6.4），未接入产品 Runtime/安装器/生命周期；R1 门槛（真实三 Agent E2E、ARM64 真机、生命周期/功耗、资源预算、Relay/AES-GCM/自动重连/二进制订阅等）未通过。
-- 新 UI 未覆盖旧版全部非核心设置/系统入口（OpenCode 提供商登录管理、TTS/语音/唤醒词细项、ADB、Android 控制/浏览器控制/悬浮待办开关、诊断报告、独立 Archive/Inbox/消息全文搜索）；侧边栏暂无重命名/删除/归档等完整会话管理动作；Chat 语音按钮隐藏。
+- OpenCode 提供商连接 UI 已接入（提供商选择、API Key/OAuth/授权码方式、断开、刷新目录），但未输入真实凭据完成连接成功→模型目录刷新→对话的端到端实测。
+- 新 UI 未覆盖旧版全部非核心设置/系统入口（TTS/语音/唤醒词细项、ADB、Android 控制/浏览器控制/悬浮待办开关、诊断报告、独立 Archive/Inbox/消息全文搜索）；侧边栏暂无重命名/删除/归档等完整会话管理动作；Chat 语音按钮隐藏。
 - 真实运行验证仅在 x86_64 API 37 模拟器完成，未在 ARM64 真机或 Android 8/10/12/14/16 矩阵上执行；旧版完整迁移矩阵仍待逐项重新签核。

@@ -98,6 +98,8 @@ import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
 import com.yugahashimoto.andcode.feature.settings.CodexSignInViewModel
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialogState
+import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
+import com.yugahashimoto.andcode.R as AppR
 import com.yugahashimoto.andcode.feature.usage.ChatUsageRow
 import com.yugahashimoto.andcode.feature.usage.DayUsage
 import com.yugahashimoto.andcode.feature.usage.UsageRange
@@ -197,6 +199,33 @@ private fun V1SubscriptionsScreen(
                 },
         )
     val usageState by usageViewModel.state.collectAsState()
+
+    val settingsViewModel: SettingsViewModel =
+        viewModel(
+            key = "v1-subscriptions-settings",
+            factory =
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                        SettingsViewModel(
+                            catalog = app.catalogRepository,
+                            preferences = app.preferences,
+                            credentials = app.providerCredentials,
+                            customProviders = app.customProviders,
+                            settings = app.settings,
+                            registry = app.runtimeRegistry,
+                            voskModels = app.voskModels,
+                            providerDisconnectRejectedMessage = app.getString(AppR.string.provider_disconnect_rejected),
+                            customProviderInvalidMessage = app.getString(AppR.string.provider_custom_invalid),
+                            customProviderFetchNeedsBaseUrlMessage = app.getString(AppR.string.provider_custom_fetch_needs_base_url),
+                            customProviderFetchEmptyMessage = app.getString(AppR.string.provider_custom_fetch_empty),
+                            customProviderFetchFailedMessage = app.getString(AppR.string.provider_custom_fetch_failed),
+                            providerApiKeyTimeoutMessage = app.getString(AppR.string.provider_api_key_save_timeout),
+                            providerApiKeyRuntimeUnavailableMessage = app.getString(AppR.string.provider_api_key_runtime_unavailable),
+                        ) as T
+                },
+        )
+    settingsViewModel.onProviderAuthCompleted = { app.catalogRepository.refreshProvidersOnly() }
 
     val codexSignInViewModel: CodexSignInViewModel =
         viewModel(
@@ -430,6 +459,12 @@ private fun V1SubscriptionsScreen(
                         refreshToken = refreshToken,
                     )
                 }
+            }
+            item(key = "open-code-provider-connect") {
+                V1OpenCodeProviderConnectCard(
+                    settingsViewModel = settingsViewModel,
+                    onRefreshRuntimeCatalog = { app.catalogRepository.refreshProvidersOnly() },
+                )
             }
             if (unusableProfiles.isNotEmpty()) {
                 item(key = "unusable-profiles") {
@@ -1471,7 +1506,7 @@ private fun ProviderAccountCard(
                 }
             }
             Text(
-                text = "OpenCode 提供商的登录与 API Key 管理尚未接入新版界面；此处显示运行时真实返回的目录与连接状态。",
+                text = "可在「连接 OpenCode 提供商」中使用 API Key 或浏览器登录连接提供商；此处显示运行时真实返回的目录与连接状态。",
                 style = MCode.typography.footnote,
                 color = colors.textTertiary,
             )

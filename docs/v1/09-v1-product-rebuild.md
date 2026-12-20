@@ -45,7 +45,7 @@
 - **更多 10 卡**：
   - Projects：真实运行时/工作区/默认工作区/文件夹选择器/移除/打开对话·文件·终端·Git。
   - Files：真实工作区文件浏览/读取/搜索与交付记录列表/预览。
-  - Subscriptions：真实各运行时 `rateLimits` 刷新与展示、Codex（ChatGPT/API Key）与 Antigravity 登录流程、OpenCode 提供商目录/连接状态、真实 `UsageRepository` Token/费用报表。
+  - Subscriptions：真实各运行时 `rateLimits` 刷新与展示、Codex（ChatGPT/API Key）与 Antigravity 登录流程、OpenCode 提供商目录/连接状态、真实 `UsageRepository` Token/费用报表；新增「连接 OpenCode 提供商」卡片与登录弹窗（`V1ProviderConnect.kt`，驱动 `SettingsViewModel` 的真实 `refreshProviderAuth`/`openProviderAuth`/`selectProviderAuthMethod`/`updateProviderAuthInput`/`updateProviderApiKey`/`submitProviderAuth`/`completeProviderOAuth`/`disconnectProvider`），支持选择运行时返回的提供商、API Key 或浏览器 OAuth/授权码方式、断开与刷新目录，使全新安装也可在应用内连接模型提供商。
   - Agents：真实运行时目标列表/状态/能力、默认运行时切换、本地环境组件与账号状态。
   - Terminal：真实 `TerminalViewModel` + PTY 会话，新终端 UI、按键、输入、复制、重连/关闭。
   - Git：真实 VCS 信息/状态/差异与本地 `git worktree list/add/remove` 管理（远程/不可用环境明确禁用并说明）。
@@ -63,7 +63,7 @@
 
 | 验证 | 结果 |
 | --- | --- |
-| `:app:assembleFdroidDebug -Pandcode.fdroidBuild=true` | **成功**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`38,907,966` 字节，SHA-256 `7255B4C1F5ED8A863E9C10B7F6B830BDB04BB27AC207B93EAF86F135423B64AC` |
+| `:app:assembleFdroidDebug -Pandcode.fdroidBuild=true`（含最终 OpenCode 提供商连接 UI） | **成功**；`app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`37,975,047` 字节，SHA-256 `5D09FFC047B207E224052F4C493E5AF54A8B2E5AC092C41D0119B93B0DB343AA` |
 | `verifyV1ModuleBoundaries` | **PASS**：`23 passed, 0 failed` |
 | `:core:model:test` / `:core:common:test` / `:core:designsystem:testDebugUnitTest` / `:runtime:api:test` / `:runtime:orca:testDebugUnitTest` | 通过：SecretRedactor 5、设计 Token 3、RuntimeGateway 6 + Lifecycle 6、Orca 28（合计 48 项，0 失败） |
 | `:app:testFdroidDebugUnitTest --tests "com.movn.mcode.v1.*"` | 通过：17 项（`BotRepositoryTest` 6、`V1ChatModelsTest` 9、`V1RecentSessionsTest` 1、`V1ModuleBoundaryTest` 1），0 失败 |
@@ -94,6 +94,14 @@
    - 证据：`15-more.png`、`screen-*.png`、`screen-*.txt`。
 9. **首页选择器与全局侧边栏**：首页 Agent chip 打开真实运行时列表（OpenCode 当前/已连接、Antigravity、Codex）；模型 chip 打开真实模型列表（OpenCode Go 全部模型及 provider/model 标识）；侧边栏展示真实跨运行时最近会话（含 `ReviewBot · bot-task`、正常会话与时间）。证据：`16-agent-picker.png`、`17-model-picker.png`、`sheet-*.txt`、`18-sidebar.png/.txt`。
 
+### 3.3 最终安装、全新设备状态与提供商连接 UI 验证
+
+- 交付前运行 `:app:connectedFdroidDebugAndroidTest` 会卸载并清空 `com.movn.mcode` 的设备数据（包括之前实测时安装的三个本地运行时、provider 凭据、Bot 与历史会话）；§3.2 第 2–9 项的截图/录像/UI 树均在该清理前采集并保留在证据目录，数据不因清理而伪造或重建。
+- 清理后已用最终 APK `adb install -r` 全新安装并启动到新主页。通过新 UI 的「更多 → 环境」真实点击「安装并启动 OpenCode」，运行时安装成功；`files/runtime/metadata.json` 为 `version=1.19.6`、`runtimeVersion=2026.11.21.1`、`abi=x86_64`、`components=["opencode"]`。More 页显示「Agent 1 个可用运行时」「环境 Linux 环境就绪 1.19.6」，Home 的 Agent chip 自动指向 OpenCode，模型为空态（无 provider 凭据）。
+- 在全新安装状态打开「更多 → 订阅 → 连接 OpenCode 提供商」：卡片显示真实目录 `OpenCode Go / opencode-go · 0 个模型 · 未连接` 与“当前没有已连接的提供商”；点击「选择提供商」弹出真实提供商列表（`OpenCode Go` / `opencode-go`）；点击后弹出「连接 OpenCode Go」→「选择登录方式」显示运行时返回的 `API key` 方式；选择后显示 API Key 输入与「取消/继续」。全程无崩溃、无占位数据。证据：`final-home.png/.txt`、`final-environment-fresh.png`、`final-agents-fresh.png`、`final-model-picker-fresh.png`、`final-subscriptions-provider.png`、`final-provider-picker.png`、`final-provider-auth-dialog.png`、`final-provider-auth-apikey.png`。
+- 限制：本轮未输入真实 API Key 或完成浏览器 OAuth，因此「真实凭据连接成功 → 模型目录刷新 → 发起对话」在最终设备上未实测；连接/断开逻辑沿用旧 SettingsViewModel 已有实现与单测/业务代码，UI 只验证到真实弹窗与输入步骤。
+- 最终状态下模拟器仅 `emulator-5554` 在线，前台为 `com.movn.mcode/...MainActivity` 新主页，模拟器窗口可见（`Android Emulator - Pixel_8_API37:5554`），默认输入法已恢复 Gboard，旧 `.test` 测试包已卸载。
+
 ## 4. 可复现构建与验证步骤
 
 ```powershell
@@ -111,12 +119,14 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
 ```
 
 - 说明：本轮实测时模拟器自带 Gboard 会拦截 `adb shell input text`，自动化验证中临时禁用了 Gboard 后输入；用户手动在模拟器窗口使用不受影响，交付前已恢复默认输入法。
+- 注意：`:app:connectedFdroidDebugAndroidTest` 会卸载并清空模拟器中的 `com.movn.mcode` 数据；最终交付只使用 `adb install -r` 保留数据，因此不要在本轮交付后再跑 connected test，除非接受重新安装运行时/重新连接提供商。
 - 证据目录：`D:\Workspace\Orca\MCode\v1-evidence-20261220\`（截图、UI 树文本、两段 mp4 录像与结果说明）。
 
 ## 5. 未完成与外部阻塞（诚实披露）
 
 - **Orca 集成**：仍为独立的 `:runtime:orca` Kotlin RPC 客户端库（28 JVM 单测 + 设备 libsodium + loopback live 测试）；R1 未通过（真实三 Agent E2E、ARM64 真机、生命周期/功耗、Relay/AES-256-GCM/自动重连/二进制订阅未完成，空闲 PSS 约 525 MB 超预算）。本轮**没有**把 Orca 包装成已完成的产品 Runtime；产品使用经过验证的原生 Runtime 适配层。Orca 端口/适配器与产品接入仍为后续门槛。
-- 旧版部分非核心设置/系统界面尚未在新 UI 提供对应入口：提供方 API Key/OAuth 管理（订阅页展示真实目录/状态，Codex 与 Antigravity 登录可用，但 OpenCode 提供商登录尚未嵌入）、TTS/语音/唤醒词细项、ADB 调试设置、Android 设备控制/浏览器代理/悬浮待办开关、诊断报告，以及独立 Archive/Inbox/消息全文搜索页。相关底层服务/偏好仍保留；新侧边栏支持查看/打开真实会话及新建/搜索/设置，但尚未提供重命名/删除/归档/多选等会话管理动作。
+- 订阅页已加入 OpenCode 提供商连接/断开 UI（API Key 或浏览器登录方式、刷新目录），但本轮最终设备未输入真实凭据完成一次真实连接成功 → 模型目录刷新 → 对话的端到端实测；该闭环需用户用自有 API Key 或浏览器 OAuth 验证。
+- 旧版部分非核心设置/系统界面尚未在新 UI 提供对应入口：TTS/语音/唤醒词细项、ADB 调试设置、Android 设备控制/浏览器代理/悬浮待办开关、诊断报告，以及独立 Archive/Inbox/消息全文搜索页。相关底层服务/偏好仍保留；新侧边栏支持查看/打开真实会话及新建/搜索/设置，但尚未提供重命名/删除/归档/多选等会话管理动作。
 - 新 UI 的语音输入按钮暂时隐藏（未提供伪按钮）；Chat 附件使用系统文档多选（无独立相机/相册快捷菜单）；MCP 页面暂不展示 Skills 列表（`McpViewModel` 无真实 Skills API）；Worktree 仅支持本地运行时真实 git 命令，远程运行时明确不支持；`git` 页在没有本地 Git 仓库时只显示真实错误状态。
-- 订阅页对 Codex/Antigravity/OpenCode 额度在未配置或未拉取成功时显示真实刷新提示，而非估算数据；实际额度刷新依赖各账号网络与凭据有效。
+- 订阅页对 Codex/Antigravity/OpenCode 额度在未配置或未拉取成功时显示真实刷新提示，而非估算数据；实际额度刷新依赖各账号网络与凭据有效。当前模拟器为 connected test 清理后的全新安装状态：仅通过新 UI 安装了 OpenCode 1.19.6 runtime，无 provider 凭据；真实对话前需先在「订阅 → 连接 OpenCode 提供商」连接模型提供商。
 - 旧版完整功能迁移矩阵尚未逐项重新签核；本轮自动化验证覆盖新根 UI、Bot 持久化/记忆/定时任务逻辑与模块测试，真实模拟器流程为人工驱动并留存截图/录像/UI 树；未在 ARM64 真机或 Android 8/10/12/14/16 矩阵上验证。
