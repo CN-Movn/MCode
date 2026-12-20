@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var chatDeepLink by mutableStateOf<ChatDeepLink?>(null)
     private var deepLinkToken = 0L
     private var assistantActive by mutableStateOf(false)
+    private var initialRouteOverride by mutableStateOf<String?>(null)
 
     private val app: AndCodeApplication
         get() = application as AndCodeApplication
@@ -59,6 +60,9 @@ class MainActivity : ComponentActivity() {
         // in the manifest, so DecorView resizes the window AND Compose's IME insets pad it again,
         // double-shrinking screens like ChatHomeScreen when the keyboard opens.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (BuildConfig.DEBUG && intent?.getStringExtra(EXTRA_START_ROUTE) == ARG_V1_SHELL) {
+            initialRouteOverride = ARG_V1_SHELL
+        }
         handleDeepLink(intent)
         assistantActive = AssistantStatus.isActive(this)
         app.githubStarCoordinator.refresh()
@@ -93,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         assistantActive = assistantActive,
                         chatDeepLink = chatDeepLink,
                         onChatDeepLinkConsumed = { chatDeepLink = null },
+                        initialRouteOverride = initialRouteOverride,
                     )
                 }
                 SnackbarHost(
@@ -161,5 +166,11 @@ class MainActivity : ComponentActivity() {
         if (!opened) {
             Toast.makeText(this, R.string.could_not_open_settings, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    companion object {
+        /** Debug-build only: lets local verification launch the v1.0 preview directly. */
+        const val EXTRA_START_ROUTE = "mcode_start_route"
+        const val ARG_V1_SHELL = "v1-shell"
     }
 }

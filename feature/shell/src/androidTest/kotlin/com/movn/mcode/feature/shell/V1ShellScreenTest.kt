@@ -1,0 +1,539 @@
+package com.movn.mcode.feature.shell
+
+import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.movn.mcode.core.designsystem.theme.MCodeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Instrumented Compose tests for the MCode UI 2.0 M1 shell preview ([V1ShellScreen]).
+ *
+ * All callbacks are recorded in memory via [RecordingActions] so the tests exercise only the
+ * stateless shell UI and never touch app storage, runtimes or network state. Labels are resolved
+ * from the module resources at runtime so the tests pass under any device locale.
+ */
+@RunWith(AndroidJUnit4::class)
+class V1ShellScreenTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun string(@StringRes resId: Int, vararg args: Any): String =
+        if (args.isEmpty()) {
+            composeRule.activity.getString(resId)
+        } else {
+            composeRule.activity.getString(resId, *args)
+        }
+
+    private fun setShellContent(
+        state: () -> V1ShellState,
+        actions: V1ShellActions,
+        darkTheme: Boolean = false,
+    ) {
+        composeRule.setContent {
+            MCodeTheme(darkTheme = darkTheme) {
+                V1ShellScreen(state = state(), actions = actions)
+            }
+        }
+    }
+
+    @Test
+    fun homeDisplaysInitialContent() {
+        val actions = RecordingActions()
+        setShellContent({ baseState() }, actions.shellActions)
+
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).assertExists()
+
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_home_composer_placeholder)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_home_send)).assertDoesNotExist()
+    }
+
+    @Test
+    fun homeEmptyAndBlankInputCannotSend() {
+        val actions = RecordingActions()
+        setShellContent({ baseState() }, actions.shellActions)
+
+        val sendLabel = string(R.string.v1_home_send)
+        composeRule.onNodeWithContentDescription(sendLabel).assertDoesNotExist()
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("   ")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(sendLabel).assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            assertTrue("No prompt should be sendable when the composer is empty or blank", actions.sentPrompts.isEmpty())
+        }
+    }
+
+    @Test
+    fun homeTypedPromptSendsTrimmedTextAndClearsInput() {
+        val actions = RecordingActions()
+        setShellContent({ baseState() }, actions.shellActions)
+
+        val placeholder = string(R.string.v1_home_composer_placeholder)
+        val sendLabel = string(R.string.v1_home_send)
+        composeRule.onNode(hasSetTextAction()).performTextInput("  fix login bug  ")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription(sendLabel).assertExists()
+        composeRule.onNodeWithContentDescription(sendLabel).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf("fix login bug"), actions.sentPrompts)
+        }
+        // Placeholder returns only when the composer state is empty again.
+        composeRule.onNodeWithText(placeholder).assertExists()
+        composeRule.onNodeWithContentDescription(sendLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerShowsNavigationAndChatsAndHandlesActions() {
+        val actions = RecordingActions()
+        setShellContent({ baseState(recentChats = testChats()) }, actions.shellActions)
+
+        val menuLabel = string(R.string.v1_menu)
+        val chatsHeader = string(R.string.v1_drawer_chats)
+        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_app_name)).assertExists()
+        composeRule.onNodeWithText(chatsHeader).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_drawer_recent)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_tab_home)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_tab_bots)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_tab_more)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_drawer_open_search)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_drawer_open_settings)).assertExists()
+        composeRule.onNodeWithText("Fix login crash").assertExists()
+        composeRule.onNodeWithText("Pinned release plan").assertExists()
+
+        composeRule.onNodeWithText("Fix login crash").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("chat-1"), actions.openedChats.map { it.id })
+        }
+        composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(chatsHeader).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_drawer_new)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actions.newChatCalls.size)
+        }
+        composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerDismissesViaScrimAndDestinationSwitchesTab() {
+        val actions = RecordingActions()
+        setShellContent({ baseState(recentChats = testChats()) }, actions.shellActions)
+
+        val menuLabel = string(R.string.v1_menu)
+        val chatsHeader = string(R.string.v1_drawer_chats)
+        val moreHint = string(R.string.v1_more_hint)
+
+        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(chatsHeader).assertExists()
+
+        // The sidebar is at most 86% of the root width, so the right edge always lands on the scrim.
+        composeRule.onRoot().performTouchInput {
+            click(Offset(width * 0.96f, height / 2f))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
+        composeRule.onNodeWithText(moreHint).assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(chatsHeader).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(chatsHeader).assertDoesNotExist()
+        composeRule.onNodeWithText(moreHint).assertExists()
+    }
+
+    @Test
+    fun botsTabShowsEmptyStateAndCreateBotAction() {
+        val actions = RecordingActions(withCreateBot = true)
+        setShellContent({ baseState() }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_empty_title)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_empty_body)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_bots_new)).assertExists()
+
+        composeRule.onNodeWithText(string(R.string.v1_bots_new)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(1, actions.createBotCalls)
+        }
+    }
+
+    @Test
+    fun botsTabShowsListAndHandlesBotClicks() {
+        val actions = RecordingActions()
+        val bots =
+            listOf(
+                V1BotSummary(
+                    id = "docs-bot",
+                    name = "Docs Reviewer",
+                    subtitle = "Reviews documentation",
+                    avatarIconKey = "book",
+                    avatarColorKey = "teal",
+                ),
+                V1BotSummary(
+                    id = "reviewer-bot",
+                    name = "Code Reviewer",
+                    subtitle = "Reviews pull requests",
+                    avatarIconKey = "shield",
+                    avatarColorKey = "purple",
+                    pinned = true,
+                ),
+            )
+        setShellContent({ baseState(bots = bots) }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_bots_title)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_bots_count, 2)).assertExists()
+        composeRule.onNodeWithText("Code Reviewer").assertExists()
+        composeRule.onNodeWithText("Docs Reviewer").assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_drawer_pinned)).assertExists()
+
+        val pinnedTop =
+            composeRule.onNodeWithText("Code Reviewer").fetchSemanticsNode().boundsInRoot.top
+        val unpinnedTop =
+            composeRule.onNodeWithText("Docs Reviewer").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Pinned bot should be listed before unpinned bots", pinnedTop < unpinnedTop)
+
+        composeRule.onNodeWithText("Docs Reviewer").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Code Reviewer").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("docs-bot", "reviewer-bot"), actions.openedBots)
+        }
+
+        composeRule.onAllNodesWithContentDescription(string(R.string.v1_settings)).onFirst().performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("reviewer-bot"), actions.openedBotSettings)
+        }
+    }
+
+    @Test
+    fun moreTabShowsAllTenCards() {
+        val actions = RecordingActions()
+        setShellContent({ baseState() }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
+        val grid = composeRule.onNode(hasScrollToIndexAction())
+        assertEquals(10, V1MoreDestination.entries.size)
+        V1MoreDestination.entries.forEachIndexed { index, destination ->
+            grid.performScrollToIndex(index)
+            composeRule.onNodeWithText(string(destination.titleRes)).assertExists()
+        }
+    }
+
+    @Test
+    fun moreTabCardClicksRespectEnabledState() {
+        val actions = RecordingActions()
+        val cards =
+            V1MoreDestination.entries.map { destination ->
+                V1MoreCardState(
+                    destination = destination,
+                    enabled = destination != V1MoreDestination.FILES,
+                )
+            }
+        setShellContent({ baseState(moreCards = cards) }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(V1MoreDestination.PROJECTS.titleRes)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf(V1MoreDestination.PROJECTS), actions.openedDestinations)
+        }
+
+        composeRule.onNodeWithText(string(V1MoreDestination.FILES.titleRes)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_more_coming_later)).assertExists()
+        composeRule.runOnIdle {
+            assertEquals(listOf(V1MoreDestination.PROJECTS), actions.openedDestinations)
+        }
+
+        composeRule.onNodeWithContentDescription(string(R.string.v1_settings)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(1, actions.openSettingsCalls)
+        }
+    }
+
+    @Test
+    fun moreTabLongPressTogglesPinAndPinnedCardMovesFirst() {
+        val actions = RecordingActions()
+        val shellState = mutableStateOf(baseState())
+        setShellContent({ shellState.value }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        val projectsTitle = string(V1MoreDestination.PROJECTS.titleRes)
+        composeRule.onNodeWithText(projectsTitle).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf(V1MoreDestination.PROJECTS), actions.toggledPins)
+        }
+
+        // Hosts normally update V1ShellState from a ViewModel; mirror that here with snapshot state.
+        composeRule.runOnIdle {
+            shellState.value =
+                shellState.value.copy(
+                    moreCards =
+                        shellState.value.moreCards.map { card ->
+                            if (card.destination == V1MoreDestination.SETTINGS) {
+                                card.copy(pinned = true)
+                            } else {
+                                card
+                            }
+                        },
+                )
+        }
+        composeRule.waitForIdle()
+
+        val pinnedLabel = string(R.string.v1_more_pinned)
+        composeRule.onNodeWithText(pinnedLabel).assertExists()
+        composeRule.onNodeWithContentDescription(pinnedLabel).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertDoesNotExist()
+
+        val settingsBounds =
+            composeRule.onNodeWithText(string(V1MoreDestination.SETTINGS.titleRes)).fetchSemanticsNode().boundsInRoot
+        val projectsBounds =
+            composeRule.onNodeWithText(projectsTitle).fetchSemanticsNode().boundsInRoot
+        val filesBounds =
+            composeRule.onNodeWithText(string(V1MoreDestination.FILES.titleRes)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Pinned card should be placed above unpinned cards", settingsBounds.top < filesBounds.top)
+        assertTrue("Pinned card should occupy the first column", settingsBounds.left < projectsBounds.left)
+    }
+
+    @Test
+    fun searchCapsuleOpensSearchAndResultsInvokeCallbacksAndClose() {
+        val actions = RecordingActions()
+        val state =
+            baseState(
+                recentChats = testChats(),
+                bots =
+                    listOf(
+                        V1BotSummary(
+                            id = "bot-review",
+                            name = "Docs Reviewer",
+                            subtitle = "Reviews documentation",
+                            avatarIconKey = "book",
+                            avatarColorKey = "teal",
+                        ),
+                    ),
+            )
+        setShellContent({ state }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        val searchCapsule = string(R.string.v1_more_search)
+        val searchHint = string(R.string.v1_search_hint)
+        val moreHint = string(R.string.v1_more_hint)
+
+        composeRule.onNodeWithText(searchCapsule).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(searchHint).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_search_empty_title)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_search_empty_body)).assertExists()
+
+        // Recent chat result.
+        composeRule.onNode(hasSetTextAction()).performTextInput("Fix login")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_section_chats)).assertExists()
+        composeRule.onNodeWithText("Fix login crash").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("chat-1"), actions.openedChats.map { it.id })
+        }
+        composeRule.onNodeWithText(searchHint).assertDoesNotExist()
+        composeRule.onNodeWithText(moreHint).assertExists()
+
+        // Tool result. Query is a prefix so the search field text does not collide with the result title.
+        composeRule.onNodeWithText(searchCapsule).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(searchHint).assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextInput("MCP")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_section_tools)).assertExists()
+        composeRule.onNodeWithText(string(V1MoreDestination.MCP.titleRes)).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf(V1MoreDestination.MCP), actions.openedDestinations)
+        }
+        composeRule.onNodeWithText(searchHint).assertDoesNotExist()
+
+        // Bot result.
+        composeRule.onNodeWithText(searchCapsule).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(searchHint).assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Docs")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_section_bots)).assertExists()
+        composeRule.onNodeWithText("Docs Reviewer").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("bot-review"), actions.openedBots)
+        }
+        composeRule.onNodeWithText(searchHint).assertDoesNotExist()
+        composeRule.onNodeWithText(moreHint).assertExists()
+    }
+
+    @Test
+    fun searchShowsNoResultsAndBackClosesOverlay() {
+        val actions = RecordingActions()
+        setShellContent({ baseState(recentChats = testChats()) }, actions.shellActions)
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_more_search)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("zzz-no-such-result")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_search_no_results)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_search_empty_title)).assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription(string(R.string.v1_search_back)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.v1_search_hint)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.v1_search_no_results)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
+    }
+
+    @Test
+    fun darkThemeRendersShell() {
+        val actions = RecordingActions()
+        setShellContent(
+            state = { baseState(recentChats = testChats()) },
+            actions = actions.shellActions,
+            darkTheme = true,
+        )
+
+        composeRule.onNodeWithText(string(R.string.v1_home_subtitle)).assertExists()
+        composeRule.onNodeWithText(string(R.string.v1_home_composer_placeholder)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_home)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_bots)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.v1_more_hint)).assertExists()
+        composeRule.onNodeWithText(string(V1MoreDestination.PROJECTS.titleRes)).assertExists()
+    }
+
+    private class RecordingActions(
+        withCreateBot: Boolean = false,
+    ) {
+        val newChatCalls = mutableListOf<Unit>()
+        val sentPrompts = mutableListOf<String>()
+        val openedChats = mutableListOf<V1RecentChat>()
+        val selectedProjects = mutableListOf<V1ProjectOption>()
+        val openedDestinations = mutableListOf<V1MoreDestination>()
+        val toggledPins = mutableListOf<V1MoreDestination>()
+        var openSettingsCalls = 0
+        val openedBots = mutableListOf<String>()
+        val openedBotSettings = mutableListOf<String>()
+        var createBotCalls = 0
+
+        val shellActions =
+            V1ShellActions(
+                onNewChat = { newChatCalls += Unit },
+                onSendPrompt = { sentPrompts += it },
+                onOpenRecentChat = { openedChats += it },
+                onSelectProject = { selectedProjects += it },
+                onOpenMoreDestination = { openedDestinations += it },
+                onToggleMoreCardPinned = { toggledPins += it },
+                onOpenSettings = { openSettingsCalls++ },
+                onOpenBot = { openedBots += it },
+                onOpenBotSettings = { openedBotSettings += it },
+                onCreateBot = if (withCreateBot) ({ createBotCalls++ }) else null,
+            )
+    }
+
+    private companion object {
+        fun testHome() =
+            V1HomeState(
+                greetingName = "Tester",
+                agentLabel = "Test Agent",
+                modelLabel = "Test Model",
+                projectLabel = "demo-app",
+            )
+
+        fun testChats() =
+            listOf(
+                V1RecentChat(
+                    id = "chat-1",
+                    title = "Fix login crash",
+                    subtitle = "workspace-a",
+                    timeLabel = "5m",
+                    runtimeId = "local",
+                    directory = "/tmp/a",
+                    pinned = false,
+                ),
+                V1RecentChat(
+                    id = "chat-2",
+                    title = "Pinned release plan",
+                    subtitle = "workspace-b",
+                    timeLabel = "1h",
+                    runtimeId = "local",
+                    directory = "/tmp/b",
+                    pinned = true,
+                ),
+            )
+
+        fun baseState(
+            recentChats: List<V1RecentChat> = emptyList(),
+            bots: List<V1BotSummary> = emptyList(),
+            moreCards: List<V1MoreCardState> = V1MoreDestination.entries.map { V1MoreCardState(it) },
+        ) =
+            V1ShellState(
+                home = testHome(),
+                recentChats = recentChats,
+                bots = bots,
+                moreCards = moreCards,
+            )
+    }
+}

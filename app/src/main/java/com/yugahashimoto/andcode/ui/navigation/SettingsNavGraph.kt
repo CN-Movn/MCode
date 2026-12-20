@@ -68,6 +68,7 @@ fun NavGraphBuilder.settingsNavGraph(
     antigravity: () -> com.yugahashimoto.andcode.runtime.local.AntigravityControllerState,
     antigravityActions: AntigravitySettingsActions,
     onRequestWakeWordPermission: () -> Unit,
+    onOpenV1Preview: () -> Unit = {},
 ) {
     composable(ROUTE_SETTINGS) {
         val settingsState by settingsViewModel.state.collectAsState()
@@ -172,6 +173,7 @@ fun NavGraphBuilder.settingsNavGraph(
             autoArchiveMaxSessions = preferences().autoArchiveMaxSessions,
             onAutoArchiveMaxSessionsChange = appPreferences::setAutoArchiveMaxSessions,
             wakeWordEnabled = settingsState.wakeWordEnabled,
+            onOpenV1Preview = onOpenV1Preview,
         )
 
         if (showOverlayRationale) {

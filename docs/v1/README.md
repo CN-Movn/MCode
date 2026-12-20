@@ -1,8 +1,7 @@
 # MCode v1.0 架构升级文档中心
 
-> 阶段状态：**阶段 0（源码审查、技术可行性研究、总体设计）已完成；2026-12-20 用户已确认关键技术路线与设计选项，待进入 M1 开发**。  
-> 产品代码：本轮未修改，仅新增本目录下的设计与验证文档。  
-> 基线：`CN-Movn/develop/v1.0` @ `fea57f8`（tag `v0.1.6`，2026-12-20）。
+> 阶段状态：**M0（源码审查、技术可行性研究、总体设计）已完成；M1（基础与 R1 门槛）迭代 1 进行中**。已落地 6 个新模块骨架与边界守护、Runtime 端口/网关/生命周期策略核心、DesignSystem 基础组件与三 Tab 预览壳层，并在 `Pixel_8_API37` 上通过 13 项 Shell Compose 仪器测试；Orca Kotlin 直连客户端已通过 28 项 JVM 单测、4 项真实 libsodium 仪器测试与真实 Orca Server loopback RPC 联调（手动重连/白名单/日志脱敏），但真实三 Agent E2E、ARM64 真机、生命周期与 R1 其余门槛仍未完成，**R1 未通过**。  
+> 基线：`CN-Movn/develop/v1.0` @ `fea57f8`（tag `v0.1.6`，2026-12-20）；最新进展见 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md) 与 [08-test-and-verification-report.md](08-test-and-verification-report.md) §6。
 
 ## 1. 基线说明
 
@@ -15,8 +14,9 @@
 | 前端技术栈 | 继续 Kotlin + Jetpack Compose 原生实现；不移植 Orca Mobile（Expo/React Native + 下载式 Web Bundle），仅参考其产品能力与交互逻辑 | **已确认** |
 | UI 2.0 | 以 ChatGPT Mobile 截图为参考，建立 MCode 自有设计系统；三 Tab（主页 / Bots / 更多）+ 全局侧边栏，完整浅色/深色；更多页采用 10 个卡片（2 列 5 行）；仅保留浅色/深色/跟随系统，不保留旧经典主题为可选 | **已确认** |
 | Runtime 路线 | **“门控的 Orca 优先混合路线”**：先完成 R1 真机/真实 Agent 门槛验证；通过后以 Orca Headless Server 作为主要 Agent 执行后端，保留现有原生 Runtime 作为显式回退；未通过则退回“原生 Runtime 为主 + 选择性移植 Orca 能力” | **已确认（2026-12-20 批准路线；Orca 作为默认主后端仍需 R1 通过）** |
-| 已完成的关键验证 | Orca Server `1.4.315` 已在 Android API 37 x86_64 模拟器上，以 MCode 同源 Termux PRoot + Debian Bookworm rootfs + 应用私有目录成功启动：`ws://127.0.0.1:6768` 就绪，终端守护进程 live，`pty-spawn` 自检健康 | 已实测（仅服务端启动级） |
-| 实测暴露的主要风险 | 冷启动约 20–21 秒；空闲时 4 个进程 RSS 合计约 562 MiB（未去重，PSS 未取得）；真实 Agent 对话、Kotlin RPC 客户端、ARM64 真机、后台保活/功耗尚未验证 | 已登记，进入 R1 门槛 |
+| M1 迭代 1 进展 | 6 个模块骨架与边界守护（23 项 PASS）；Runtime 端口/网关/生命周期协调器及测试（12 项）；DesignSystem Token/组件与三 Tab 预览壳层（主页、更多 10 卡长按置顶、侧边栏、搜索、项目弹层、Bots 空态、浅/深色）；`Pixel_8_API37` 13 项 Compose 仪器测试通过；Orca Kotlin 直连客户端 28 项 JVM 单测 + 4 项真实 libsodium 仪器测试 + 真实 Orca Server loopback 联调通过（仅 direct/pairing token/E2EE v2，未实现 Relay/AES-GCM/自动重连/二进制订阅）；空闲 PSS 采样约 525 MB（超 R1 预算，风险上升） | **进行中（真实 Agent E2E、ARM64 真机、生命周期/外联/许可证门槛与 R1-E 完整项待完成；R1 未通过）** |
+| 已完成的关键验证 | Orca Server `1.4.315` 已在 Android API 37 x86_64 模拟器上以 MCode 同源 Termux PRoot + Debian Bookworm rootfs + 应用私有目录成功启动：`ws://127.0.0.1:6768` 就绪，终端守护 live，`pty-spawn` 自检健康；Kotlin 客户端已在同一模拟器通过真实服务端 E2EE v2 握手、`status.get`/`accounts.list`/`worktree.list`、`accounts.subscribe`、白名单拒绝、手动重连 transcript 轮换与日志无 token 泄漏验证（见 08 §6.4） | 已实测（服务端启动级 + 客户端 loopback 子集；不含真实 Agent 会话） |
+| 实测暴露的主要风险 | 冷启动约 20–21 秒；空闲 PSS 约 525 MB（前三进程，终端 host 未计入），已超 R1 建议预算；真实 Agent 对话、ARM64 真机、生命周期恢复/后台保活/功耗、客户端 Relay/AES-GCM/自动重连/二进制订阅尚未验证 | 已登记，R1 未通过 |
 | 账号与订阅 | 作为一级功能（“更多 → 订阅”+ 账号管理）；按服务商真实能力建模，只展示真实返回值，不用模拟百分比/套餐名/重置时间 | 设计完成 |
 | Bots | 当前基线 **没有任何 Bot 功能**（源码无相关实现）；v1.0 需新建完整领域模型、存储、会话、记忆、定时任务、后台执行与通知 | 新增开发 |
 | 工程架构 | 从单 `:app` 巨型模块渐进拆分为设计系统、Runtime 端口/适配器、App Core 领域层与 feature 边界；保留现有稳定能力与数据 | 设计完成 |
@@ -54,4 +54,4 @@
 2. **“更多”页卡片集合**：采用 **10 个卡片**（项目、文件、订阅、Agent、终端、Git、已安排、MCP/技能、环境、设置），2 列 5 行；底部保留搜索胶囊。
 3. **经典主题去留**：v1.0 仅保留 **浅色 / 深色 / 跟随系统**；现有 Zinc/Midnight/Claude/Ghostty/Dynamic 主题偏好按文档 03 的映射迁移（`auto/dynamic → system`，`light → light`，其余深色系 → `dark`），不提供旧主题可选外观。
 4. **R1 预算口径**：路线图与风险文档中的 R1 建议预算作为初始工程目标；首轮实测后可由双方校准数值，但不得取消门槛本身。Orca 作为默认主后端仍以 R1 通过为前置条件。
-5. **当前进度**：尚未开始 M1 代码重构；下一步按 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md) 从 M1 开始。
+5. **当前进度**：M1 迭代 1 进行中，已落地新模块骨架/边界守护、Runtime 端口与生命周期策略核心、设计系统与三 Tab 预览壳层（13 项 Compose 仪器测试通过），以及 Orca Kotlin 直连客户端与真实服务端 loopback 联调（28 项 JVM 单测 + 4 项真机 libsodium 测试 + live RPC 通过）；R1 尚未通过，真实 Agent E2E、ARM64 真机、生命周期/外联/许可证门槛待完成。最新状态以 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md) 与 [08-test-and-verification-report.md](08-test-and-verification-report.md) §6 为准。

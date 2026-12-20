@@ -174,6 +174,7 @@ import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_AGENT_CODEX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_PROVIDERS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_USAGE
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_V1_SHELL
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_WORKSPACES
 import com.yugahashimoto.andcode.ui.navigation.SCHEDULE_DETAIL_ROUTE_PATTERN
 import com.yugahashimoto.andcode.ui.navigation.SCHEDULE_EDIT_ARG_ID
@@ -256,6 +257,7 @@ fun AndCodeApp(
     uiFontSize: Int = 16,
     chatDeepLink: ChatDeepLink? = null,
     onChatDeepLinkConsumed: () -> Unit = {},
+    initialRouteOverride: String? = null,
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1137,7 +1139,16 @@ fun AndCodeApp(
         },
     )
 
-    val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
+    val startDestination =
+        remember(initialRouteOverride) {
+            if (BuildConfig.DEBUG && initialRouteOverride == ROUTE_V1_SHELL) {
+                ROUTE_V1_SHELL
+            } else if (app.settings.onboardingCompleted) {
+                ROUTE_CHAT
+            } else {
+                ROUTE_ONBOARDING
+            }
+        }
     val completeOnboardingAndGoToChat: () -> Unit = {
         app.settings.onboardingCompleted = true
         navController.navigate(ROUTE_CHAT) {
@@ -1767,6 +1778,22 @@ fun AndCodeApp(
                             )
                         }
 
+                        composable(ROUTE_V1_SHELL) {
+                            V1PreviewRoute(
+                                navController = navController,
+                                chatViewModel = chatViewModel,
+                                chatState = chatState,
+                                selectedRuntime = selectedRuntime,
+                                recentSessions = recentSessions,
+                                workspaces = workspaceState.workspaces,
+                                fallbackModelId = fallbackModelId,
+                                preferences = preferences,
+                                onOpenRecentChat = { session ->
+                                    openSessionInChat(session.id, session.title, session.runtimeId)
+                                },
+                            )
+                        }
+
                         composable(ROUTE_CHAT) {
                             // Keyed on the runtime too: a deep link that also switches the runtime must run
                             // against the view model of the new runtime, not the previous one's. While no
@@ -2237,6 +2264,9 @@ fun AndCodeApp(
                             onRequestWakeWordPermission = {
                                 startWakeWordAfterPermission = true
                                 microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            onOpenV1Preview = {
+                                navController.navigate(ROUTE_V1_SHELL) { launchSingleTop = true }
                             },
                         )
 

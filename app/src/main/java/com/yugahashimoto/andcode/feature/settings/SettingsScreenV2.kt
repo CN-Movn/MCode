@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
@@ -167,6 +168,7 @@ fun SettingsScreenV2(
     autoArchiveMaxSessions: Int = 50,
     onAutoArchiveMaxSessionsChange: (Int) -> Unit = {},
     wakeWordEnabled: Boolean = false,
+    onOpenV1Preview: () -> Unit = {},
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -201,6 +203,15 @@ fun SettingsScreenV2(
         )
 
         val settingsListContent: @Composable () -> Unit = {
+            SettingsSection(title = stringResource(R.string.section_v1_preview)) {
+                SettingsRow(
+                    icon = Icons.Default.AutoAwesome,
+                    title = stringResource(R.string.settings_v1_preview_row),
+                    value = stringResource(R.string.settings_v1_preview_value),
+                    onClick = onOpenV1Preview,
+                )
+            }
+
             SettingsSection(title = stringResource(R.string.section_assistant_settings)) {
                 SettingsRow(
                     icon = Icons.Default.Home,

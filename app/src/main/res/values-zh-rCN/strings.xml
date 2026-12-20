@@ -1495,4 +1495,7 @@
     <string name="remove_chat_quote">移除引用</string>
     <string name="picker_continue_caption">切换模型或智能体后，当前对话会无缝继续，完整保留历史并自动同步最多 16,000 字符上下文。</string>
     <string name="chat_error_switch_agent">切换智能体</string>
+    <string name="section_v1_preview">MCode v1.0 预览</string>
+    <string name="settings_v1_preview_row">打开 v1.0 新界面开发预览</string>
+    <string name="settings_v1_preview_value">M1</string>
 </resources>

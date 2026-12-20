@@ -1,7 +1,7 @@
-# 08 · 测试与验证报告（阶段 0 / R0）
+# 08 · 测试与验证报告（阶段 0 / R0 / M1 迭代 1）
 
 > 日期：2026-12-20（本机时区）；基线：MCode `v0.1.6` @ `fea57f8`。  
-> 本报告只记录本轮实际执行的验证与客观结果。**R0 是服务端级可行性验证，不等于 MCode 已集成 Orca，也不等于真实 Agent 对话已验证。**
+> 本报告只记录本轮实际执行的验证与客观结果。**R0 是服务端级可行性验证，不等于 MCode 已集成 Orca，也不等于真实 Agent 对话已验证。M1 迭代 1 的增量记录见 §6；R1 门槛尚未通过。**
 
 ## 1. 本轮验证清单
 
@@ -168,3 +168,60 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 2. R0 验证了技术路线的“服务端可行性”，但 20–21 秒冷启动与约 562 MiB 空闲 RSS，以及真实 Agent、Kotlin 客户端、ARM64 真机/后台/功耗尚未验证，决定了**不能在本轮直接把 Orca 定为唯一默认 Runtime**；应按门控方案先完成 R1。
 3. 基线 APK 可成功构建；Windows 单测 78 个失败未净，必须在 M1 建立干净 Linux CI 基线，不能把不可信测试基线带入重构。
 4. 2026-12-20 用户已确认：批准门控 Orca 优先混合路线（ADR-0002）、更多页采用 10 个卡片、仅保留浅色/深色/跟随系统主题；R1 建议预算作为初始目标可校准。下一步按任务板从 M1 开始，并持续更新本目录的 ADR、风险、任务状态与测试报告。
+
+## 6. M1 迭代 1 验证记录（进行中）
+
+> 环境：`Pixel_8_API37`（`emulator-5554`，Android 17 / API 37，x86_64，1080×2400）；JDK 17；Python 3.12。仅复用该 AVD，未启动第二台模拟器。
+
+### 6.1 新模块与结构守护
+
+| 验证 | 结果 |
+| --- | --- |
+| 新模块注册与编译（`core:model`/`core:common`/`core:designsystem`/`runtime:api`/`runtime:orca`/`feature:shell`） | 通过；`:app:compileFdroidDebugKotlin` 与 `:app:assembleFdroidDebug` 成功 |
+| `core:common:test`（SecretRedactor） | 5 项测试通过（pairing URL / JSON token / Authorization / 普通日志不误伤 / 泄漏检测） |
+| `runtime:api:test`（RuntimeGateway / RuntimeLifecycleCoordinator） | 12 项测试通过：`RuntimeGatewayTest` 6 + `RuntimeLifecycleCoordinatorTest` 6（路由模式、原生/Orca 选择、会话绑定不漂移、旧实例不解析、租约/FGS/WakeLock/空闲宽限期/幂等释放） |
+| `core:designsystem:testDebugUnitTest`（设计 Token） | 3 项测试通过（旧主题映射到浅/深/系统、浅深色语义表面、字阶随偏好缩放且有上下界） |
+| `verifyV1ModuleBoundaries` / `V1ModuleBoundaryTest` | 通过：`SUMMARY: 23 passed, 0 failed`，`RESULT: PASS`；覆盖模块依赖白名单、纯 JVM 模块无 Android/AndroidX 依赖、无旧包泄漏、feature:shell 不依赖具体 Runtime 实现 |
+| `:runtime:orca:testDebugUnitTest` | 28 项 JVM 测试通过（0 失败/0 跳过）：`OrcaE2eeV2Test` 8、`OrcaMethodAllowlistTest` 3、`OrcaPairingCodeTest` 6、`OrcaRpcClientTest` 11；覆盖 E2EE v2 金样/transcript/HKDF/帧向量与篡改拒绝、配对解析与脱敏、白名单策略、FakeOrcaServer 请求/超时/订阅/重连/日志脱敏 |
+| 本轮收尾回归 | `verifyV1ModuleBoundaries` 23 项 PASS；`:core:common:test` 5、`:core:designsystem:testDebugUnitTest` 3、`:runtime:api:test` 12、`:runtime:orca:testDebugUnitTest` 28 全部通过；`:feature:shell:connectedDebugAndroidTest` 在 `Pixel_8_API37` 重跑 13 tests / 0 failures / 0 skipped；`:app:assembleFdroidDebug` 成功 |
+
+### 6.2 Shell UI 2.0 预览与 Compose 仪器测试
+
+- 入口：设置页“MCode v1.0 预览 / 打开 v1.0 新界面开发预览”；debug 构建可通过 `am start ... --es mcode_start_route v1-shell` 直接启动预览（release 忽略该 extra）。
+- 已在模拟器上手工验证并截图：主页空态（真实 Agent/模型/项目 chips、胶囊输入框、悬浮底部导航）、10 卡片更多页（2 列圆角卡片、长按置顶/已置顶排序与持久化、底部搜索胶囊）、半透明侧边栏（真实最近会话、底部新建/搜索/设置）、项目选择底部弹层（真实工作区列表与选中标记）、搜索覆盖层（空态）、Bots 空态、浅色与深色主题切换、应用重启后恢复。
+- `feature:shell:connectedDebugAndroidTest` 在 `Pixel_8_API37` 上运行：**13 tests，0 failures，0 errors，0 skipped**（23.276s）。覆盖主页发送/空输入、侧边栏操作与遮罩关闭、Bots 空态/列表、更多页 10 卡/禁用态/长按置顶重排/点击、搜索回调/无结果/返回、深色主题 smoke。
+- **测试环境修复**：首次运行 13 项全部因 `java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []` 失败（Espresso 3.6.1 的 `InputManagerEventInjectionStrategy` 在 API 37 上反射已移除的隐藏 API）。已将 v1 测试依赖升至稳定线 `androidx.test:runner:1.7.0`、`androidx.test.espresso:espresso-core:3.7.0`、`androidx.test.ext:junit:1.3.0`（并同步到 `:app` 与 `:core:designsystem` 的 androidTest 依赖）；重跑 13 项全部通过。这是 **API 37 测试栈兼容性问题**，不是 UI 业务缺陷。
+- 既有旧单测在 Windows 宿主的 78 个失败仍待 Linux CI 归因；本轮未把其当作通过基线。
+
+### 6.3 R1 资源补充采样（空闲、无 Agent 回合）
+
+| 进程（一次采样） | RSS | PSS |
+| --- | --- | --- |
+| `node .../orcad/out/cli/index.js serve ...` | 105,980 KB | 77,719 KB |
+| `node .../orcad/orcad-server.js ...` | 426,000 KB | 396,785 KB |
+| `node .../daemon-entry.js ...` | 79,732 KB | 50,685 KB |
+| `orca-terminal-host ...` | 584 KB | 未计入（远小于其余进程） |
+| **合计（约）** | 约 612 MB（RSS） | **约 525 MB（PSS，前三进程；终端 host 未计入）** |
+
+- 结论：空闲 PSS 已超过 R1 建议预算（≤350 MB），R1-C 结论目前偏负；需要在 R1 报告中评估预热/按需停止/仅高端设备默认/原生优先等策略。该数据来自 x86_64 模拟器，仍不能替代 ARM64 真机测量。
+- 冷启动仍为约 20–21 秒（见 3.3）；真实 Agent 回合、ARM64 真机与生命周期恢复验证仍待完成。Kotlin 客户端已完成 R1-E 的直连 loopback 子集验证（见 §6.4），但尚未集成进产品 Runtime 生命周期，也不代表 R1-E 已全部通过。
+
+### 6.4 Orca Kotlin 客户端与真实 RPC 联调（R1-E 部分进展，未关闭 R1-E）
+
+**实现范围（`runtime/orca`，7 个主源码文件）**：`OrcaPairingCode`（`orca://pair?code=...`/裸 code 严格解析、endpoint 校验、`toString` 脱敏）、`LazySodiumOrcaCrypto`（真实 libsodium X25519 + XSalsa20-Poly1305 与 CSPRNG）、`OrcaE2eeV2`（hello/ready 校验、transcript/HKDF 密钥调度、42 字节头与方向/计数器帧、认证帧与文本/二进制帧封装）、`OrcaMethodAllowlist`（默认只读/基础白名单）、`OrcaRpcErrors`（映射到 `:runtime:api` 错误与稳定分类）、`OrcaRpcClient`（OkHttp WebSocket，配对设备 token 认证，`request`/`subscribe`/`close`，手动再连接，日志经 `SecretRedactor` 脱敏）、`SubscriptionHandle`。
+
+**仪器测试（`Pixel_8_API37` / Android 17 API 37 x86_64，`emulator-5554`）**：
+
+| 验证 | 结果 |
+| --- | --- |
+| `LazySodiumOrcaCryptoTest`（设备真实 libsodium，4 项） | **4/4 通过**：secretbox 与 tweetnacl 向量一致；sharedKey 与完整 v2 会话 hello/transcript/auth/request/ack 向量一致；host key mismatch 被拒；生成密钥对与随机数可用 |
+| `OrcaR1LiveClientTest`（连接运行中的真实 Orca Headless Server，1 项） | **1/1 通过**（与上一项合并执行：5 tests，0 failures，0 skipped，0.677s）：E2EE v2 握手+设备 token 认证成功；`status.get` 返回对象含 `appVersion`/`protocolVersion` 等字段且重连后一致；`accounts.removeCodex` 被本地白名单以 `NotSupported` 拒绝；`accounts.list` 返回 `[claude, codex, devin, opencode, rateLimits]`；`worktree.list` 含 `worktrees` 数组；`accounts.subscribe` 收到 1 个初始事件且关闭句柄；手动重连后新 transcript hash 不同且认证/请求保持可用；客户端 9 条日志均不含 pairing URL 与 device token |
+| 测试 APK 说明 | 仪器测试位于独立测试包 `com.movn.mcode.runtime.orca.test`，本轮新增 `src/androidTest/AndroidManifest.xml` 仅声明测试包 `INTERNET` 权限（不进入产品 APK）；配对 URL 仅通过运行时的 instrumentation 参数传入，不写入仓库、文档或测试源码；联调后 Orca POC 服务已停止并清理残留进程 |
+
+**已知限制与待关闭项（因此 R1-E 仍未通过）**：
+
+- 仅实现 E2EE v2（X25519 + XSalsa20-Poly1305）与 `direct` 传输 + pairing `deviceToken` 认证；未实现 legacy 帧/自动降级、AES-256-GCM、Relay 握手/relayHostId 票据交换、Ed25519 设备密钥认证。
+- 未实现自动重连/退避、订阅重放/恢复；本轮只验证了显式再次 `connect()` 的新会话。
+- `subscribe` 仅处理文本 RPC 事件流，未实现二进制订阅/压缩帧；认证后收到意外的 WebSocket 二进制帧会按协议错误关闭连接（帧层原语已支持 binary payload）。
+- 严格错误策略：认证后首个无法解密或非法帧即关闭连接并报协议错误，未实现上游的少量坏帧容忍；未知但合法的 response id 被忽略；`agentSession.subscribeStatus` 无服务端 unsubscribe 映射（关闭句柄不发送取消请求，依赖 socket 关闭清理）。
+- 客户端仍是 `:runtime:orca` 库与独立测试，尚未接入产品 Runtime 生命周期、安装器、UI 或真实 Agent 会话；真实服务端联调仅在模拟器 loopback 上完成，未覆盖 ARM64 真机、真实网络/Tailscale、长时断线或真实三 Agent 回合；R1 其余门槛 G1–G5 仍未关闭。

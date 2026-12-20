@@ -3,6 +3,7 @@ plugins {
     id("com.android.library") version "8.5.2" apply false
     id("com.android.test") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
     id("org.jetbrains.kotlin.multiplatform") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
@@ -41,4 +42,19 @@ spotless {
         targetExclude("**/build/**")
         ktlint("1.2.1")
     }
+}
+
+tasks.register<Exec>("verifyV1ModuleBoundaries") {
+    group = "verification"
+    description = "Verifies MCode v1.0 module dependency and source boundaries."
+    val boundaryScript = rootProject.file("scripts/verify_v1_module_boundaries.py")
+    val settingsFile = rootProject.file("settings.gradle.kts")
+    inputs.file(boundaryScript)
+    inputs.file(settingsFile)
+    commandLine(
+        "python3",
+        boundaryScript.absolutePath,
+        "--file",
+        settingsFile.absolutePath,
+    )
 }
