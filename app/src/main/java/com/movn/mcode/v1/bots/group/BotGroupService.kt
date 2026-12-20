@@ -135,7 +135,9 @@ class BotGroupService(
                 RuntimeBotGroupTurnExecutor(
                     runtimeRegistry = app.runtimeRegistry,
                     activityRepository = app.activityRepository,
-                    shouldAutoAccept = { app.preferences.state.value.autoAcceptPermissions },
+                    // Bots run with full access by default: group turns are background work and must
+                    // not stall waiting for a manual tool-permission tap.
+                    shouldAutoAccept = { true },
                 ),
         ): BotGroupService {
             val orchestrator =

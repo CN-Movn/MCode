@@ -89,11 +89,17 @@ internal fun V1ProjectsScreen(
 
     val selectedRuntimeId = selectedTarget?.id
     val localRuntimeActive = selectedTarget?.type != RuntimeType.REMOTE
+    val otherWorkspaces =
+        if (localRuntimeActive) {
+            state.workspaces.filterNot { it.path == state.defaultWorkspacePath }
+        } else {
+            state.workspaces
+        }
     val addProjectAction: (@Composable () -> Unit)? =
         if (localRuntimeActive) {
             {
                 MPillButton(
-                    text = "添加项目",
+                    text = "添加工作区",
                     leadingIcon = Icons.Rounded.Add,
                     onClick = onAddProject,
                 )
@@ -121,12 +127,12 @@ internal fun V1ProjectsScreen(
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
-                    text = "项目",
+                    text = "工作区",
                     style = MCode.typography.title2,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "管理工作区与运行时",
+                    text = "管理默认工作区、其他文件夹与运行时",
                     style = MCode.typography.footnote,
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -238,43 +244,22 @@ internal fun V1ProjectsScreen(
 
             item(key = "projects-header") {
                 V1SectionHeader(
-                    title = "项目",
-                    trailingText = "共 ${state.workspaces.size} 个",
+                    title = "其他工作区",
+                    trailingText = if (otherWorkspaces.isEmpty()) null else "共 ${otherWorkspaces.size} 个",
                     action = addProjectAction,
                 )
             }
             if (!localRuntimeActive) {
                 item(key = "remote-projects-note") {
                     MInlineBanner(
-                        text = "当前为远程运行时，项目来自远程连接报告的工作区；如需添加本机文件夹，请先切换到本机运行时。",
+                        text = "当前为远程运行时，工作区来自远程连接报告的文件夹；如需添加手机文件夹，请先切换到本机运行时。",
                         tone = MBannerTone.INFO,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            if (state.workspaces.isEmpty()) {
-                item(key = "projects-empty") {
-                    MCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(8.dp),
-                    ) {
-                        MEmptyState(
-                            icon = Icons.Rounded.FolderOpen,
-                            title = "还没有项目",
-                            body =
-                                if (localRuntimeActive) {
-                                    "添加一个文件夹作为项目，或切换到一个已有历史会话的项目。"
-                                } else {
-                                    "当前远程运行时没有报告任何工作区。"
-                                },
-                            actionLabel = if (localRuntimeActive) "添加项目" else null,
-                            onAction = if (localRuntimeActive) onAddProject else null,
-                            actionIcon = Icons.Rounded.Add,
-                        )
-                    }
-                }
-            } else {
-                items(state.workspaces, key = { "workspace-${it.path}" }) { workspace ->
+            if (otherWorkspaces.isNotEmpty()) {
+                items(otherWorkspaces, key = { "workspace-${it.path}" }) { workspace ->
                     ProjectCard(
                         workspace = workspace,
                         isDefault = workspace.path == state.defaultWorkspacePath,

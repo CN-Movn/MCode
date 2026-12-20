@@ -88,7 +88,7 @@ fun V1ProjectsRoute(
                                 if (picker.setAsDefault) {
                                     "已将「$name」设为默认工作区"
                                 } else {
-                                    "已添加项目「$name」"
+                                    "已添加工作区「$name」"
                                 },
                         )
                     } else {
@@ -148,13 +148,13 @@ fun V1ProjectsRoute(
 
         removeTarget?.let { workspace ->
             V1ConfirmDialog(
-                title = "移除项目",
-                body = "从项目列表移除「${workspace.name}」？不会删除设备上的任何文件。",
+                title = "移除工作区",
+                body = "从工作区列表移除「${workspace.name}」？不会删除设备上的任何文件。",
                 confirmLabel = "移除",
                 onConfirm = {
                     removeTarget = null
                     workspaceViewModel.removeProject(workspace.path)
-                    feedback = ProjectFeedback(MBannerTone.SUCCESS, "已从项目列表移除「${workspace.name}」")
+                    feedback = ProjectFeedback(MBannerTone.SUCCESS, "已从工作区列表移除「${workspace.name}」")
                 },
                 onDismiss = { removeTarget = null },
             )
@@ -164,12 +164,12 @@ fun V1ProjectsRoute(
             val isDeleting = workspace.path in workspaceState.folders.deleting
             val deleteFailed = workspace.path in workspaceState.folders.failed
             V1ConfirmDialog(
-                title = if (deleteFailed) "删除失败" else "删除项目文件",
+                title = if (deleteFailed) "删除失败" else "删除工作区文件",
                 body =
                     if (deleteFailed) {
-                        "无法删除文件夹「${workspace.name}」（${workspace.path}）。请检查存储空间或权限后重试。"
+                        "无法删除工作区文件夹「${workspace.name}」（${workspace.path}）。请检查存储空间或权限后重试。"
                     } else {
-                        "将永久删除设备上的文件夹及其全部内容：\n${workspace.path}\n此操作无法撤销。"
+                        "将永久删除设备上的工作区文件夹及其全部内容：\n${workspace.path}\n此操作无法撤销。"
                     },
                 confirmLabel = if (deleteFailed) "重试" else "永久删除",
                 onConfirm = { workspaceViewModel.deleteProjectFiles(workspace.path) },

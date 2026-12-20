@@ -106,11 +106,11 @@ fun MInlineBanner(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MCode.radii.md))
                 .background(container)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             if (!title.isNullOrBlank()) {
                 Text(title, style = MCode.typography.subhead, color = foreground)
@@ -200,12 +200,12 @@ fun MEmptyState(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            modifier = Modifier.size(72.dp).clip(CircleShape).background(colors.surfaceMuted),
+            modifier = Modifier.size(60.dp).clip(CircleShape).background(colors.surfaceMuted),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(32.dp))
+            Icon(icon, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(28.dp))
         }
-        Spacer(Modifier.height(MCode.spacing.md))
+        Spacer(Modifier.height(MCode.spacing.sm))
         Text(
             text = title,
             style = MCode.typography.title2,

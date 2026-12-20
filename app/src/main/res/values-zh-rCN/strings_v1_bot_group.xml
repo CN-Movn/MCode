@@ -30,7 +30,7 @@
     <string name="v1_bot_group_remove_member">移出群聊</string>
     <string name="v1_bot_group_add_member">加入群聊</string>
     <string name="v1_bot_group_mention_hint_title">@ 提及说明</string>
-    <string name="v1_bot_group_mention_hint_body">在消息中用 @Bot名称 指定回复的 Bot；不 @ 时默认广播给全部成员，@all 也可广播。</string>
+    <string name="v1_bot_group_mention_hint_body">在群聊输入框中输入 @ 会自动弹出成员列表，点击即可插入提及；不 @ 时消息会发送给全部成员。</string>
     <string name="v1_bot_group_orchestration_title">协作设置</string>
     <string name="v1_bot_group_orchestration_subtitle">设置顺序或并行回复，并限制 Bot 互相 @ 触发的自动跟进轮次。</string>
     <string name="v1_bot_group_mode_label">回复模式</string>
@@ -73,26 +73,18 @@
     <string name="v1_bot_group_chat_members_count">%1$d 个 Bot</string>
     <string name="v1_bot_group_chat_empty_title">开始群聊</string>
     <string name="v1_bot_group_chat_empty_body">发送消息给全部成员，或用 @Bot名称 指定回复对象；Bot 之间也可以在轮次限制内互相 @ 协作。</string>
-    <string name="v1_bot_group_chat_input_placeholder">输入群聊消息，@Bot 指定回复…</string>
+    <string name="v1_bot_group_chat_input_placeholder">输入消息…</string>
     <string name="v1_bot_group_chat_send">发送</string>
     <string name="v1_bot_group_chat_send_cd">发送消息</string>
     <string name="v1_bot_group_chat_stop">停止</string>
     <string name="v1_bot_group_chat_stop_cd">停止当前群聊运行</string>
-    <string name="v1_bot_group_chat_recipients_label">接收者</string>
-    <string name="v1_bot_group_chat_recipients_broadcast">全部成员（广播）</string>
-    <string name="v1_bot_group_chat_recipients_default">全部成员（默认广播）</string>
-    <string name="v1_bot_group_chat_broadcast_toggle">广播全部</string>
-    <string name="v1_bot_group_chat_mention_chips_label">提及 Bot</string>
-    <string name="v1_bot_group_chat_mention_chip_cd">提及 %1$s</string>
     <string name="v1_bot_group_chat_running_banner">第 %1$d 轮 · 运行中：%2$s</string>
     <string name="v1_bot_group_chat_queued_banner">%1$d 个排队中</string>
     <string name="v1_bot_group_chat_retry">重试</string>
     <string name="v1_bot_group_chat_retry_cd">重试 %1$s</string>
     <string name="v1_bot_group_chat_retry_unavailable">无法重试该成员（Bot 已删除或群聊已变化）。</string>
     <string name="v1_bot_group_chat_send_rejected">无法发送：%1$s</string>
-    <string name="v1_bot_group_chat_user_sender">你</string>
     <string name="v1_bot_group_chat_system_sender">群聊</string>
-    <string name="v1_bot_group_chat_broadcast_badge">广播</string>
     <string name="v1_bot_group_chat_followup_badge">跟进 · 第 %1$d 轮</string>
     <string name="v1_bot_group_chat_round_badge">第 %1$d 轮</string>
     <string name="v1_bot_group_chat_tools_title">工具</string>
@@ -115,5 +107,4 @@
     <string name="v1_bot_group_chat_delete_confirm_text">将永久删除群聊「%1$s」及其本地记录，不影响 Bot 的独立记忆与个人会话。</string>
     <string name="v1_bot_group_chat_deleted">群聊已删除</string>
     <string name="v1_bot_group_chat_edit_group">编辑群聊</string>
-    <string name="v1_bot_group_chat_composer_hint">每个 Bot 在各自运行时上回复；群聊记录仅作为共享上下文。</string>
 </resources>

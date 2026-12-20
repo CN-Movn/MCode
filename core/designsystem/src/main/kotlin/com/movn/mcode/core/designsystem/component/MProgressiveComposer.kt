@@ -221,7 +221,7 @@ fun MProgressiveComposer(
     }
     val shapeRadius by
         animateDpAsState(
-            targetValue = if (expanded) 24.dp else 28.dp,
+            targetValue = if (expanded) MCode.radii.lg else 26.dp,
             animationSpec = tween(MCode.motion.standardMillis),
             label = "composerRadius",
         )
@@ -254,10 +254,10 @@ fun MProgressiveComposer(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = MCode.sizes.composerMinHeight)
                         .padding(
-                            start = if (expanded) 14.dp else 6.dp,
-                            end = if (expanded) 12.dp else 6.dp,
-                            top = if (expanded) 12.dp else 6.dp,
-                            bottom = if (expanded) 2.dp else 6.dp,
+                            start = if (expanded) 12.dp else 4.dp,
+                            end = if (expanded) 10.dp else 4.dp,
+                            top = if (expanded) 10.dp else 4.dp,
+                            bottom = if (expanded) 2.dp else 4.dp,
                         ),
                 verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
             ) {
@@ -267,8 +267,8 @@ fun MProgressiveComposer(
                         contentDescription = attachmentContentDescription ?: "Add attachment",
                         onClick = { onAttach?.invoke() },
                         enabled = uiState.attachEnabled,
-                        size = 40.dp,
-                        iconSize = 22.dp,
+                        size = 36.dp,
+                        iconSize = 20.dp,
                         containerColor = Color.Transparent,
                         contentColor = colors.textSecondary,
                     )
@@ -299,7 +299,7 @@ fun MProgressiveComposer(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = if (expanded) 148.dp else 28.dp),
+                                .heightIn(max = if (expanded) 124.dp else 26.dp),
                         enabled = enabled,
                         textStyle = MCode.typography.body.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.textPrimary),
@@ -324,7 +324,7 @@ fun MProgressiveComposer(
                         sendContentDescription = sendContentDescription ?: "Send",
                         stopContentDescription = stopContentDescription ?: "Stop",
                         micContentDescription = micContentDescription ?: "Voice input",
-                        size = 40.dp,
+                        size = 36.dp,
                     )
                 }
             }
@@ -342,7 +342,7 @@ fun MProgressiveComposer(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                            .padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (uiState.showAttach) {
@@ -351,8 +351,8 @@ fun MProgressiveComposer(
                             contentDescription = attachmentContentDescription ?: "Add attachment",
                             onClick = { onAttach?.invoke() },
                             enabled = uiState.attachEnabled,
-                            size = 40.dp,
-                            iconSize = 20.dp,
+                            size = 36.dp,
+                            iconSize = 18.dp,
                             containerColor = colors.surfaceMuted,
                             contentColor = colors.textSecondary,
                         )
@@ -377,13 +377,13 @@ fun MProgressiveComposer(
                         sendContentDescription = sendContentDescription ?: "Send",
                         stopContentDescription = stopContentDescription ?: "Stop",
                         micContentDescription = micContentDescription ?: "Voice input",
-                        size = 40.dp,
+                        size = 36.dp,
                     )
                 }
             }
 
             if (footer != null) {
-                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) { footer() }
+                Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) { footer() }
             }
         }
     }
@@ -521,7 +521,7 @@ fun MComposerModelChip(
         border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.height(34.dp).padding(start = 10.dp, end = 8.dp),
+            modifier = Modifier.height(30.dp).padding(start = 8.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

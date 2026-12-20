@@ -373,7 +373,11 @@ class ScheduleExecutionService : Service() {
         botMemory: BotMemory?,
         notificationTitle: String,
     ) {
-        val autoAccept = schedule.autoAcceptPermissions ?: app.settings.autoAcceptPermissions
+        // Bot schedules default to full access, matching interactive Bot chats and group runs;
+        // an explicit per-schedule choice still overrides that default.
+        val autoAccept =
+            schedule.autoAcceptPermissions
+                ?: if (bot != null) true else app.settings.autoAcceptPermissions
         state.markProgress()
         // Subscribe before sending: fast runtimes can emit idle during sendMessage itself.
         val watcher: Deferred<ScheduleCompletion> =

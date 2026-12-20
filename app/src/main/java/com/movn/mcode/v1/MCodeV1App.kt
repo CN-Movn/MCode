@@ -357,7 +357,7 @@ fun MCodeV1App(
     val botsRuntime: RuntimeTarget? =
         botsChatRuntimeId?.let { id -> runtimeTargets.firstOrNull { it.id == id } } ?: selectedRuntime
 
-    fun chatViewModelFactory(runtime: RuntimeTarget?): ViewModelProvider.Factory {
+    fun chatViewModelFactory(runtime: RuntimeTarget?, botMode: Boolean = false): ViewModelProvider.Factory {
         val runtimeId = runtime?.id
         return ViewModelFactory {
             ChatViewModel(
@@ -368,7 +368,8 @@ fun MCodeV1App(
                 archivedSessionIds = archivedSessionIds,
                 turnArtifactsRepository = app.turnArtifactsRepository,
                 eventFlow = app.activityRepository.events.forRuntime(runtimeId),
-                shouldAutoAccept = { app.preferences.state.value.autoAcceptPermissions },
+                // Bot conversations default to full access; Home chats follow the user's preference.
+                shouldAutoAccept = { botMode || app.preferences.state.value.autoAcceptPermissions },
                 pendingPermissions = { id -> app.activityRepository.state.value.permissionsFor(runtimeId, id) },
                 effortStore = effortStore,
                 onPermissionResolved = app.activityRepository::resolvePermission,
@@ -441,7 +442,7 @@ fun MCodeV1App(
         if (activeBotBotId != null) {
             viewModel(
                 key = "v1-chat-bots-${botsRuntime?.id ?: "none"}",
-                factory = chatViewModelFactory(botsRuntime),
+                factory = chatViewModelFactory(botsRuntime, botMode = true),
             )
         } else {
             null

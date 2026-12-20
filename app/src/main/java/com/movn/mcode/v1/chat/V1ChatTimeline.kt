@@ -124,8 +124,8 @@ internal fun V1ChatTimeline(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(visibleTimeline, key = { it.id }) { entry ->
             when (entry) {
@@ -185,23 +185,23 @@ private fun V1UserMessage(message: ChatMessage) {
     val colors = MCode.colors
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Column(
-            modifier = Modifier.fillMaxWidth(0.86f),
+            modifier = Modifier.fillMaxWidth(0.84f),
             horizontalAlignment = Alignment.End,
         ) {
             Surface(
                 shape =
                     RoundedCornerShape(
-                        topStart = 22.dp,
-                        topEnd = 22.dp,
-                        bottomStart = 22.dp,
-                        bottomEnd = 8.dp,
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 6.dp,
                     ),
                 color = colors.userBubble,
                 contentColor = colors.userBubbleText,
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (message.imagePreviews.isNotEmpty()) {
                         ImagePreviewStrip(message.imagePreviews)
@@ -244,7 +244,7 @@ private fun V1UserMessage(message: ChatMessage) {
                 }
             }
             Row(
-                modifier = Modifier.padding(top = 4.dp, start = 6.dp, end = 4.dp),
+                modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (message.steered) {
@@ -535,16 +535,16 @@ private fun V1ActivityGroup(
             border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.75f)),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MIconTile(
                     icon = icon,
                     tint = iconTint,
-                    size = 32.dp,
-                    iconSize = 18.dp,
+                    size = 28.dp,
+                    iconSize = 16.dp,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -579,10 +579,10 @@ private fun V1ActivityGroup(
             }
         }
         if (expanded) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Column(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 3.dp, end = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 parts.forEachIndexed { index, part ->
                     val stateKey = "$groupId:$index:${part.id}"
@@ -655,8 +655,8 @@ private fun V1ReasoningRow(part: ChatPart.Reasoning) {
         border = BorderStroke(1.dp, colors.divider),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -731,14 +731,14 @@ private fun V1ToolRow(
                                 Modifier
                             },
                         )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = toolIcon,
                     contentDescription = null,
                     tint = statusTint,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
@@ -804,8 +804,8 @@ private fun V1ToolRow(
             }
             if (expanded && hasDetails) {
                 Column(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     part.subagent?.let { meta ->
                         if (meta.canOpen) {
@@ -978,17 +978,17 @@ private fun V1SubagentCard(
         border = BorderStroke(1.dp, colors.cardBorder),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MIconTile(
                     icon = Icons.Rounded.SmartToy,
                     tint = colors.accent,
-                    size = 36.dp,
-                    iconSize = 20.dp,
+                    size = 32.dp,
+                    iconSize = 18.dp,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,

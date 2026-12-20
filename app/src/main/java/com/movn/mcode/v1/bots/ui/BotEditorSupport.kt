@@ -33,6 +33,47 @@ internal val BotAvatarIconIds: List<String> = listOf("code", "shield", "book", "
 /** Color ids understood by V1BotsScreen's preset avatar renderer. */
 internal val BotAvatarColorIds: List<String> = listOf("blue", "green", "amber", "purple", "teal", "orange")
 
+/** One of the nine tappable preset avatars in the Bot editor (icon + color combination). */
+internal data class BotAvatarPreset(
+    val id: String,
+    val iconId: String,
+    val colorId: String,
+    val label: String,
+)
+
+/** The nine default avatar presets shown in the 5-column, 2-row picker. */
+internal val BotAvatarPresets: List<BotAvatarPreset> =
+    listOf(
+        BotAvatarPreset("code-blue", "code", "blue", "代码"),
+        BotAvatarPreset("shield-green", "shield", "green", "审查"),
+        BotAvatarPreset("book-purple", "book", "purple", "研究"),
+        BotAvatarPreset("layers-amber", "layers", "amber", "架构"),
+        BotAvatarPreset("terminal-teal", "terminal", "teal", "终端"),
+        BotAvatarPreset("search-orange", "search", "orange", "检索"),
+        BotAvatarPreset("edit-green", "edit", "green", "编辑"),
+        BotAvatarPreset("code-purple", "code", "purple", "开发"),
+        BotAvatarPreset("shield-blue", "shield", "blue", "安全"),
+    )
+
+/**
+ * Picks a random icon/color pair for the tenth "random" avatar button. The current pair is
+ * skipped when possible so tapping random always produces a visible change.
+ */
+internal fun randomBotAvatar(
+    currentIconId: String,
+    currentColorId: String,
+    random: kotlin.random.Random = kotlin.random.Random.Default,
+): Pair<String, String> {
+    val currentIcon = canonicalAvatarIconId(currentIconId)
+    val currentColor = canonicalAvatarColorId(currentColorId)
+    val all =
+        BotAvatarIconIds.flatMap { icon ->
+            BotAvatarColorIds.map { color -> icon to color }
+        }
+    val alternatives = all.filterNot { (icon, color) -> icon == currentIcon && color == currentColor }
+    return alternatives.ifEmpty { all }.random(random)
+}
+
 /** Maps stored/legacy avatar icon ids onto the canonical ids supported by the preset picker. */
 internal fun canonicalAvatarIconId(key: String): String =
     when (key.lowercase()) {
@@ -65,27 +106,6 @@ internal fun botAvatarIconFor(key: String): ImageVector =
         "search" -> Icons.Rounded.Search
         "edit" -> Icons.Rounded.Edit
         else -> Icons.Rounded.Code
-    }
-
-internal fun botAvatarIconLabel(key: String): String =
-    when (key.lowercase()) {
-        "shield", "review" -> "盾牌"
-        "book", "research" -> "书本"
-        "layers", "ops" -> "层级"
-        "terminal" -> "终端"
-        "search" -> "搜索"
-        "edit" -> "编辑"
-        else -> "代码"
-    }
-
-internal fun botAvatarColorLabel(key: String): String =
-    when (key.lowercase()) {
-        "green" -> "绿色"
-        "amber" -> "琥珀色"
-        "purple" -> "紫色"
-        "teal" -> "青色"
-        "orange" -> "橙色"
-        else -> "蓝色"
     }
 
 @Composable

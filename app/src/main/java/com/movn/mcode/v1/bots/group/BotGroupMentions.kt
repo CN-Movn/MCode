@@ -97,6 +97,45 @@ object BotGroupMentions {
         members: List<BotGroupMemberRef>,
     ): List<String> = scan(text, members).mentionedBotIds
 
+    /**
+     * Returns the unfinished `@query` at the end of [text] when the composer should show its
+     * member picker, or null otherwise. A bare `@` at a word boundary yields an empty query.
+     */
+    fun mentionQueryAtEnd(text: String): String? {
+        val at = text.lastIndexOf('@')
+        if (at < 0) return null
+        if (at > 0 && isAsciiWordChar(text[at - 1])) return null
+        val suffix = text.substring(at + 1)
+        if (suffix.any { it.isWhitespace() }) return null
+        return suffix
+    }
+
+    /** Members matching the unfinished mention query, preserving speaking order. */
+    fun filterMentionMembers(
+        members: List<BotGroupMemberRef>,
+        query: String,
+    ): List<BotGroupMemberRef> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return members
+        return members.filter { member -> member.name.contains(trimmed, ignoreCase = true) }
+    }
+
+    /** Replaces the unfinished `@query` at the end of [text] with a complete `@name ` mention. */
+    fun insertMention(
+        text: String,
+        memberName: String,
+    ): String {
+        val name = memberName.trim()
+        if (name.isEmpty()) return text
+        val at = text.lastIndexOf('@')
+        val suffix = if (at >= 0) text.substring(at + 1) else null
+        if (at < 0 || suffix == null || suffix.any { it.isWhitespace() }) {
+            val separator = if (text.isEmpty() || text.endsWith(" ") || text.endsWith("\n")) "" else " "
+            return "$text$separator@$name "
+        }
+        return text.substring(0, at) + "@$name "
+    }
+
     fun resolveRecipients(
         text: String,
         members: List<BotGroupMemberRef>,

@@ -62,7 +62,9 @@ import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
 import com.yugahashimoto.andcode.data.schedule.CronExpression
 import com.yugahashimoto.andcode.data.schedule.Schedule
 import com.yugahashimoto.andcode.feature.schedule.ScheduleViewModel
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import java.time.Instant
 import java.time.LocalDate
@@ -187,13 +189,14 @@ internal fun V1ScheduleEditorScreen(
     val agentOptions = if (catalogMatchesRuntime) catalog.agents else remoteAgents
     val runtimeWorkspaces = if (catalogMatchesRuntime) catalog.workspaces else remoteWorkspaces
 
+    val selectedTarget = targets.firstOrNull { it.id == runtimeId }
+    val localTargetSelected = selectedTarget?.type != RuntimeType.REMOTE
     val fallbackWorkspacePaths =
         remember(app) {
             buildList {
-                runCatching { app.settings.defaultWorkspacePath }
-                    .getOrNull()
-                    ?.takeIf(String::isNotBlank)
-                    ?.let(::add)
+                WorkspaceFolders.sanitizedDefaultWorkspacePath(
+                    runCatching { app.settings.defaultWorkspacePath }.getOrNull(),
+                ).let(::add)
                 runCatching { app.settings.projectPaths }
                     .getOrDefault(emptyList())
                     .filter(String::isNotBlank)
@@ -201,25 +204,38 @@ internal fun V1ScheduleEditorScreen(
             }
         }
     val workspaceOptions =
-        remember(runtimeWorkspaces, catalog.workspaces, fallbackWorkspacePaths) {
+        remember(runtimeWorkspaces, catalog.workspaces, fallbackWorkspacePaths, localTargetSelected) {
             val base =
                 if (runtimeWorkspaces.isNotEmpty()) {
                     runtimeWorkspaces
                 } else {
                     catalog.workspaces
                 }
-            val fallbackRefs =
-                fallbackWorkspacePaths.map { path ->
-                    WorkspaceRef(
-                        id = path,
-                        name = path.trimEnd('/').substringAfterLast('/').ifBlank { path },
-                        path = path,
-                    )
+            val filteredBase =
+                if (localTargetSelected) {
+                    base.filter { WorkspaceFolders.isPhoneStoragePath(it.path) }
+                } else {
+                    base
                 }
-            (base + fallbackRefs).distinctBy { it.path }
+            val fallbackRefs =
+                fallbackWorkspacePaths
+                    .filter { path -> !localTargetSelected || WorkspaceFolders.isPhoneStoragePath(path) }
+                    .map { path ->
+                        WorkspaceFolders.defaultWorkspaceRef(path)
+                    }
+            val defaultRefs =
+                if (localTargetSelected) {
+                    listOf(
+                        WorkspaceFolders.defaultWorkspaceRef(
+                            WorkspaceFolders.sanitizedDefaultWorkspacePath(fallbackWorkspacePaths.firstOrNull()),
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+            (defaultRefs + filteredBase + fallbackRefs).distinctBy { it.path }
         }
 
-    val selectedTarget = targets.firstOrNull { it.id == runtimeId }
     val selectedTargetState = runtimeStateOf(selectedTarget)
     val provider = providerOptions.firstOrNull { it.id == providerId }
     val linkedBotId = existing?.botId?.takeIf { it.isNotBlank() }
@@ -651,7 +667,7 @@ internal fun V1ScheduleEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MPillButton(
-                        text = "跟随应用设置",
+                        text = if (linkedBotId != null) "跟随 Bot 默认" else "跟随应用设置",
                         onClick = { autoAcceptKey = "default" },
                         selected = autoAcceptKey == "default",
                     )
@@ -667,7 +683,12 @@ internal fun V1ScheduleEditorScreen(
                     )
                 }
                 Text(
-                    text = "仅对本计划生效；选择“跟随应用设置”时使用“设置 → 自动允许工具权限”的当前值。",
+                    text =
+                        if (linkedBotId != null) {
+                            "仅对本计划生效；Bot 默认权限为“完全访问”（自动允许工具权限），也可在此显式改为始终拒绝。"
+                        } else {
+                            "仅对本计划生效；选择“跟随应用设置”时使用“设置 → 自动允许工具权限”的当前值。"
+                        },
                     style = MCode.typography.footnote,
                     color = colors.textSecondary,
                 )

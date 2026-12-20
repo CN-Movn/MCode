@@ -58,26 +58,26 @@ fun mcodeTypography(uiFontSize: Int = 16, codeFontSize: Int = 13): MCodeTypograp
 
 @Immutable
 data class MCodeSpacing(
-    val xxs: Dp = 4.dp,
-    val xs: Dp = 8.dp,
-    val sm: Dp = 12.dp,
-    val md: Dp = 16.dp,
-    val lg: Dp = 20.dp,
-    val xl: Dp = 24.dp,
-    val xxl: Dp = 32.dp,
-    val xxxl: Dp = 40.dp,
-    val screenHorizontal: Dp = 20.dp,
-    val cardPadding: Dp = 16.dp,
-    val cardGap: Dp = 12.dp,
+    val xxs: Dp = 3.dp,
+    val xs: Dp = 6.dp,
+    val sm: Dp = 10.dp,
+    val md: Dp = 14.dp,
+    val lg: Dp = 16.dp,
+    val xl: Dp = 20.dp,
+    val xxl: Dp = 28.dp,
+    val xxxl: Dp = 34.dp,
+    val screenHorizontal: Dp = 16.dp,
+    val cardPadding: Dp = 14.dp,
+    val cardGap: Dp = 10.dp,
 )
 
 @Immutable
 data class MCodeRadii(
     val xs: Dp = 8.dp,
-    val sm: Dp = 12.dp,
-    val md: Dp = 18.dp,
-    val lg: Dp = 24.dp,
-    val xl: Dp = 28.dp,
+    val sm: Dp = 10.dp,
+    val md: Dp = 16.dp,
+    val lg: Dp = 20.dp,
+    val xl: Dp = 24.dp,
     val full: Dp = 999.dp,
 )
 
@@ -90,19 +90,19 @@ data class MCodeMotion(
 
 @Immutable
 data class MCodeSizes(
-    val floatingButton: Dp = 44.dp,
+    val floatingButton: Dp = 38.dp,
     val touchTarget: Dp = 48.dp,
-    val chipHeight: Dp = 40.dp,
-    val composerMinHeight: Dp = 56.dp,
-    val composerMaxHeight: Dp = 160.dp,
-    val bottomNavHeight: Dp = 64.dp,
-    val moreCardMinHeight: Dp = 112.dp,
-    val botRowMinHeight: Dp = 76.dp,
-    val botAvatar: Dp = 52.dp,
-    val botAvatarLarge: Dp = 56.dp,
-    val sidebarMaxWidth: Dp = 360.dp,
+    val chipHeight: Dp = 34.dp,
+    val composerMinHeight: Dp = 48.dp,
+    val composerMaxHeight: Dp = 136.dp,
+    val bottomNavHeight: Dp = 56.dp,
+    val moreCardMinHeight: Dp = 96.dp,
+    val botRowMinHeight: Dp = 64.dp,
+    val botAvatar: Dp = 44.dp,
+    val botAvatarLarge: Dp = 48.dp,
+    val sidebarMaxWidth: Dp = 344.dp,
     val sidebarMaxFraction: Float = 0.86f,
-    val progressHeight: Dp = 4.dp,
+    val progressHeight: Dp = 3.dp,
 )
 
 internal val MCodeDefaultSpacing = MCodeSpacing()

@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.theme.MCode
 
-/** 44dp circular floating action with a 48dp touch target. */
+/** Compact circular floating action with a full-size touch target. */
 @Composable
 fun MFloatingIconButton(
     icon: ImageVector,
@@ -87,7 +87,7 @@ fun MFloatingIconButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(size * 0.5f),
                 )
             }
         }
@@ -102,7 +102,7 @@ fun MPrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     leadingIcon: ImageVector? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
@@ -135,7 +135,7 @@ fun MPrimaryButton(
                     strokeWidth = 2.dp,
                 )
             } else if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
             }
             if (loading || leadingIcon != null) {
                 Box(Modifier.size(width = 8.dp, height = 1.dp))
@@ -188,13 +188,13 @@ fun MPillButton(
         border = if (selected) null else BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Box(Modifier.size(width = 6.dp, height = 1.dp))
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Box(Modifier.size(width = 5.dp, height = 1.dp))
             }
             Text(
                 text = text,
@@ -204,7 +204,7 @@ fun MPillButton(
             )
             if (trailingIcon != null) {
                 Box(Modifier.size(width = 4.dp, height = 1.dp))
-                Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -286,8 +286,8 @@ fun MListRow(
         modifier =
             modifier
                 .then(rowModifier)
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = MCode.spacing.md, vertical = 10.dp),
+                .defaultMinSize(minHeight = 50.dp)
+                .padding(horizontal = MCode.spacing.md, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {

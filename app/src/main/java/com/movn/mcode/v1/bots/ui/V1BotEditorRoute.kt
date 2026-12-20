@@ -35,7 +35,9 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -51,6 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
@@ -77,6 +82,7 @@ import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import java.io.File
 import kotlinx.coroutines.launch
@@ -219,7 +225,9 @@ private fun BotEditorScreen(
     val projectPaths = remember { runCatching { app.settings.projectPaths }.getOrDefault(emptyList()) }
     val defaultWorkspacePath =
         remember {
-            runCatching { app.settings.defaultWorkspacePath }.getOrDefault(WorkspaceFolders.DEFAULT_WORKSPACE_PATH)
+            WorkspaceFolders.sanitizedDefaultWorkspacePath(
+                runCatching { app.settings.defaultWorkspacePath }.getOrNull(),
+            )
         }
     val hiddenWorkspacePaths =
         remember { runCatching { app.settings.hiddenWorkspacePaths }.getOrDefault(emptyList()).toSet() }
@@ -244,7 +252,14 @@ private fun BotEditorScreen(
             val runtimeWorkspaces = activeWorkspaces.ifEmpty { fallbackCatalogWorkspaces }
             val registered =
                 (listOf(defaultWorkspacePath) + projectPaths).map { WorkspaceFolders.defaultWorkspaceRef(it) }
-            val visible = WorkspaceFolders.visibleWorkspaces(runtimeWorkspaces, registered, hiddenWorkspacePaths)
+            val phoneStorageOnly = selectedTarget?.type != RuntimeType.REMOTE
+            val visible =
+                WorkspaceFolders.visibleWorkspaces(
+                    runtimeWorkspaces = runtimeWorkspaces,
+                    registered = registered,
+                    hidden = hiddenWorkspacePaths,
+                    phoneStorageOnly = phoneStorageOnly,
+                )
             val current =
                 form.workingDirectory.trim().takeIf { it.isNotEmpty() }?.let { WorkspaceFolders.defaultWorkspaceRef(it) }
             val combined =
@@ -430,11 +445,11 @@ private fun BotEditorScreen(
                             value = form.workingDirectory,
                             onValueChange = { form.workingDirectory = it },
                             label = "工作目录路径",
-                            placeholder = "/workspace/项目 或 /sdcard/Download",
+                            placeholder = "/sdcard/Download",
                             isError = directoryError != null,
                             supportingText =
                                 directoryError
-                                    ?: "运行时沙箱内的路径，例如 /workspace/项目 或 /sdcard/Download",
+                                    ?: "手机存储中的工作区文件夹，例如 /sdcard/Download",
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MPillButton(
@@ -794,43 +809,150 @@ private fun BotIdentitySection(
             supportingText = "${form.tagline.length} / ${BotRepository.MAX_TAGLINE_CHARS}",
         )
         Text(
-            text = "图标",
+            text = "选择头像",
             style = MCode.typography.subhead,
             color = colors.textSecondary,
         )
-        FlowRow(
+        val cells: List<BotAvatarPreset?> = remember { BotAvatarPresets + listOf<BotAvatarPreset?>(null) }
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            BotAvatarIconIds.forEach { iconId ->
-                MPillButton(
-                    text = botAvatarIconLabel(iconId),
-                    onClick = { form.avatarIconId = iconId },
-                    selected = form.avatarIconId == iconId,
-                    leadingIcon = botAvatarIconFor(iconId),
-                )
+            cells.chunked(5).forEach { rowCells ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rowCells.forEach { preset ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (preset == null) {
+                                BotRandomAvatarButton(
+                                    onClick = {
+                                        val (iconId, colorId) =
+                                            randomBotAvatar(form.avatarIconId, form.avatarColorId)
+                                        form.avatarIconId = iconId
+                                        form.avatarColorId = colorId
+                                        form.avatarCustomImagePath = null
+                                    },
+                                )
+                            } else {
+                                val selected =
+                                    form.avatarCustomImagePath == null &&
+                                        canonicalAvatarIconId(form.avatarIconId) == preset.iconId &&
+                                        canonicalAvatarColorId(form.avatarColorId) == preset.colorId
+                                BotAvatarPresetButton(
+                                    preset = preset,
+                                    selected = selected,
+                                    onClick = {
+                                        form.avatarIconId = preset.iconId
+                                        form.avatarColorId = preset.colorId
+                                        form.avatarCustomImagePath = null
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         Text(
-            text = "颜色",
-            style = MCode.typography.subhead,
-            color = colors.textSecondary,
+            text = "点击预设头像，或使用最后一个按钮随机生成",
+            style = MCode.typography.caption,
+            color = colors.textTertiary,
         )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    }
+}
+
+@Composable
+private fun BotAvatarPresetButton(
+    preset: BotAvatarPreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MCode.colors
+    val shape = RoundedCornerShape(MCode.radii.md)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .semantics {
+                    contentDescription = "头像：${preset.label}"
+                    this.selected = selected
+                }
+                .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(46.dp)
+                    .then(
+                        if (selected) {
+                            Modifier.border(2.dp, colors.accent, CircleShape).padding(2.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            contentAlignment = Alignment.Center,
         ) {
-            BotAvatarColorIds.forEach { colorId ->
-                BotColorOptionChip(
-                    label = botAvatarColorLabel(colorId),
-                    color = botAvatarTintFor(colorId),
-                    selected = form.avatarColorId == colorId,
-                    onClick = { form.avatarColorId = colorId },
-                )
-            }
+            BotAvatarPreview(
+                iconId = preset.iconId,
+                colorId = preset.colorId,
+                imageFile = null,
+                size = 40.dp,
+                contentDescription = null,
+            )
         }
+        Text(
+            text = preset.label,
+            style = MCode.typography.caption,
+            color = if (selected) colors.accent else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BotRandomAvatarButton(onClick: () -> Unit) {
+    val colors = MCode.colors
+    val shape = RoundedCornerShape(MCode.radii.md)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "随机生成头像" }
+                .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceStrong)
+                    .border(1.dp, colors.cardBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Text(
+            text = "随机",
+            style = MCode.typography.caption,
+            color = colors.textSecondary,
+            maxLines = 1,
+        )
     }
 }
 
@@ -892,6 +1014,31 @@ private fun BotRuntimeModelSection(
                 title = "当前运行时不可用",
                 text = "$reason。可先保存配置，或选择其他可用运行时。",
                 tone = MBannerTone.WARNING,
+            )
+        }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MCode.radii.md))
+                    .background(colors.surfaceMuted)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "默认权限",
+                style = MCode.typography.caption,
+                color = colors.textSecondary,
+            )
+            Text(
+                text = "完全访问",
+                style = MCode.typography.bodyStrong,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = "Bot 对话、群聊与定时任务默认自动允许工具权限，无需逐次确认。",
+                style = MCode.typography.caption,
+                color = colors.textSecondary,
             )
         }
 

@@ -538,8 +538,8 @@ internal fun V1FolderPickerScreen(
     val colors = MCode.colors
     val requestDeviceStorage = rememberDeviceStorageRequester(onDeviceStorageAccessChanged)
     var showStorageWarning by remember { mutableStateOf(false) }
-    val atRoot = picker.path == WorkspaceFolders.GUEST_ROOT
-    val title = if (picker.setAsDefault) "选择默认工作区" else "添加项目"
+    val atRoot = picker.path == WorkspaceFolders.DEVICE_STORAGE_PATH
+    val title = if (picker.setAsDefault) "选择默认工作区" else "添加工作区"
 
     BackHandler(onBack = onDismiss)
 
@@ -580,8 +580,8 @@ internal fun V1FolderPickerScreen(
         if (picker.unavailable) {
             MEmptyState(
                 icon = Icons.Rounded.FolderOff,
-                title = "无法浏览本机文件夹",
-                body = "本机运行环境尚未安装或不可用，安装本地环境后才能在这里选择已有文件夹。",
+                title = "无法浏览手机文件夹",
+                body = "请先开启手机存储访问，然后在这里选择已有文件夹。",
                 modifier = Modifier.weight(1f),
                 actionLabel = "返回",
                 onAction = onDismiss,
@@ -712,26 +712,15 @@ internal fun V1FolderPickerScreen(
                     }
                 }
                 items(picker.directories, key = { name -> "dir-$name" }) { name ->
-                    val label =
-                        when {
-                            atRoot && name == "sdcard" -> "手机存储"
-                            atRoot && name == "workspace" -> "应用工作区"
-                            atRoot && name == "storage" -> "存储卷"
-                            else -> name
-                        }
-                    val icon =
-                        if (atRoot && name == "sdcard") {
-                            Icons.Rounded.PhoneAndroid
-                        } else {
-                            Icons.Rounded.Folder
-                        }
                     FolderPickerRow(
-                        icon = icon,
-                        label = label,
+                        icon = Icons.Rounded.Folder,
+                        label = name,
                         onClick = { onOpenChild(name) },
                     )
                 }
-                if (picker.directories.isEmpty() && !picker.isLoading) {
+                if (picker.directories.isEmpty() && !picker.isLoading &&
+                    (picker.deviceStorageAvailable || !atRoot)
+                ) {
                     item(key = "folder-picker-empty") {
                         Text(
                             text = "这个文件夹中没有子文件夹，可以直接选择当前文件夹。",

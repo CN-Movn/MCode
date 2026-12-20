@@ -276,6 +276,7 @@ fun buildV1PreviewRuntimeCatalogs(
     autoAcceptPermissions: Boolean = false,
     fastModeEnabledFor: (String) -> Boolean = { false },
     hiddenModelKeys: Set<String> = emptySet(),
+    permissionsEnabled: Boolean = true,
 ): Map<String, V1ModelPickerRuntimeCatalog> {
     if (previewCatalogs.isEmpty()) return emptyMap()
     val targetsById = runtimeTargets.associateBy { it.id }
@@ -324,7 +325,7 @@ fun buildV1PreviewRuntimeCatalogs(
                 preview.providers.all.any { provider ->
                     provider.models.values.any { model -> !model.codexFastServiceTier.isNullOrBlank() }
                 }
-            val permissionsSupported = target?.capabilities?.permissions != false
+            val permissionsSupported = permissionsEnabled && target?.capabilities?.permissions != false
             put(
                 runtimeId,
                 V1ModelPickerRuntimeCatalog(

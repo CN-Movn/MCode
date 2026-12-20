@@ -30,7 +30,7 @@
     <string name="v1_bot_group_remove_member">Remove from group</string>
     <string name="v1_bot_group_add_member">Add to group</string>
     <string name="v1_bot_group_mention_hint_title">@ mention guide</string>
-    <string name="v1_bot_group_mention_hint_body">Use @BotName in a message to target specific Bots; with no @ the message is broadcast to all members. @all also broadcasts.</string>
+    <string name="v1_bot_group_mention_hint_body">Type @ in the group message box to open the member list and insert a mention. Without a mention, the message goes to all members.</string>
     <string name="v1_bot_group_orchestration_title">Collaboration</string>
     <string name="v1_bot_group_orchestration_subtitle">Choose sequential or parallel replies and bound automatic follow-up rounds.</string>
     <string name="v1_bot_group_mode_label">Reply mode</string>
@@ -73,26 +73,18 @@
     <string name="v1_bot_group_chat_members_count">%1$d Bots</string>
     <string name="v1_bot_group_chat_empty_title">Start the group chat</string>
     <string name="v1_bot_group_chat_empty_body">Send a message to all members, or @mention specific Bots. Bots can mention each other to hand off work within the round limits.</string>
-    <string name="v1_bot_group_chat_input_placeholder">Message the group, @Bot to target…</string>
+    <string name="v1_bot_group_chat_input_placeholder">Message…</string>
     <string name="v1_bot_group_chat_send">Send</string>
     <string name="v1_bot_group_chat_send_cd">Send message</string>
     <string name="v1_bot_group_chat_stop">Stop</string>
     <string name="v1_bot_group_chat_stop_cd">Stop current group run</string>
-    <string name="v1_bot_group_chat_recipients_label">Recipients</string>
-    <string name="v1_bot_group_chat_recipients_broadcast">All members (broadcast)</string>
-    <string name="v1_bot_group_chat_recipients_default">All members (default broadcast)</string>
-    <string name="v1_bot_group_chat_broadcast_toggle">Broadcast all</string>
-    <string name="v1_bot_group_chat_mention_chips_label">Mention a Bot</string>
-    <string name="v1_bot_group_chat_mention_chip_cd">Mention %1$s</string>
     <string name="v1_bot_group_chat_running_banner">Round %1$d · Running: %2$s</string>
     <string name="v1_bot_group_chat_queued_banner">%1$d queued</string>
     <string name="v1_bot_group_chat_retry">Retry</string>
     <string name="v1_bot_group_chat_retry_cd">Retry %1$s</string>
     <string name="v1_bot_group_chat_retry_unavailable">This member can no longer be retried (Bot deleted or group changed).</string>
     <string name="v1_bot_group_chat_send_rejected">Cannot send: %1$s</string>
-    <string name="v1_bot_group_chat_user_sender">You</string>
     <string name="v1_bot_group_chat_system_sender">Group</string>
-    <string name="v1_bot_group_chat_broadcast_badge">Broadcast</string>
     <string name="v1_bot_group_chat_followup_badge">Follow-up · round %1$d</string>
     <string name="v1_bot_group_chat_round_badge">Round %1$d</string>
     <string name="v1_bot_group_chat_tools_title">Tools</string>
@@ -115,5 +107,4 @@
     <string name="v1_bot_group_chat_delete_confirm_text">Group "%1$s" and its local transcript will be permanently removed. Bot private memory and individual chats are not changed.</string>
     <string name="v1_bot_group_chat_deleted">Group deleted</string>
     <string name="v1_bot_group_chat_edit_group">Edit group</string>
-    <string name="v1_bot_group_chat_composer_hint">Each Bot replies on its own runtime. Group transcript is shared context only.</string>
 </resources>

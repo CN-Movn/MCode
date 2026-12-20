@@ -46,4 +46,17 @@ class WorkspaceDefaultsTest {
         org.junit.Assert.assertTrue(WorkspaceFolders.isValidWorkspacePath("/sdcard/Documents/project"))
         org.junit.Assert.assertFalse(WorkspaceFolders.isValidWorkspacePath("/"))
     }
+
+    @Test
+    fun `only phone folders are accepted as local workspaces and the default falls back to Download`() {
+        org.junit.Assert.assertTrue(WorkspaceFolders.isPhoneStoragePath("/sdcard/Documents/project"))
+        org.junit.Assert.assertTrue(WorkspaceFolders.isPhoneStoragePath("/storage/emulated/0/Download"))
+        org.junit.Assert.assertFalse(WorkspaceFolders.isPhoneStoragePath("/workspace"))
+        org.junit.Assert.assertFalse(WorkspaceFolders.isPhoneStoragePath("/workspace/app"))
+        org.junit.Assert.assertFalse(WorkspaceFolders.isPhoneStoragePath("/root/project"))
+
+        assertEquals("/sdcard/Download", WorkspaceFolders.sanitizedDefaultWorkspacePath(null))
+        assertEquals("/sdcard/Download", WorkspaceFolders.sanitizedDefaultWorkspacePath("/workspace"))
+        assertEquals("/sdcard/Documents", WorkspaceFolders.sanitizedDefaultWorkspacePath("/storage/emulated/0/Documents"))
+    }
 }

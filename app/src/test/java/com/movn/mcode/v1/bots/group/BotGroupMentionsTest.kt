@@ -85,4 +85,36 @@ class BotGroupMentionsTest {
         val none = BotGroupMentions.resolveRecipients("hello", members, explicitTargetBotIds = listOf("ghost"))
         assertTrue(none.recipientBotIds.isEmpty())
     }
+
+    @Test
+    fun `typing at opens a mention query and selecting a member inserts the mention`() {
+        org.junit.Assert.assertNull(BotGroupMentions.mentionQueryAtEnd("plain message"))
+        org.junit.Assert.assertNull(BotGroupMentions.mentionQueryAtEnd("mail me at name@Alice.com"))
+        org.junit.Assert.assertNull(BotGroupMentions.mentionQueryAtEnd("hello @Alice "))
+
+        assertEquals("", BotGroupMentions.mentionQueryAtEnd("hello @"))
+        assertEquals("al", BotGroupMentions.mentionQueryAtEnd("hello @al"))
+        assertEquals("ali", BotGroupMentions.mentionQueryAtEnd("@ali"))
+
+        assertEquals(members, BotGroupMentions.filterMentionMembers(members, ""))
+        assertEquals(
+            listOf("alice", "data"),
+            BotGroupMentions.filterMentionMembers(members, "AL").map { it.botId },
+        )
+        assertEquals(
+            listOf("alice"),
+            BotGroupMentions.filterMentionMembers(members, "ali").map { it.botId },
+        )
+
+        assertEquals("请 @Alice ", BotGroupMentions.insertMention("请 @ali", "Alice"))
+        assertEquals("@Bob ", BotGroupMentions.insertMention("@", "Bob"))
+        assertEquals("hello @Bob ", BotGroupMentions.insertMention("hello", "Bob"))
+        assertEquals(
+            listOf("bob"),
+            BotGroupMentions.parseMentionedBotIds(
+                BotGroupMentions.insertMention("@al", "Bob"),
+                members,
+            ),
+        )
+    }
 }

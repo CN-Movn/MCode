@@ -284,7 +284,8 @@ fun V1ChatRoute(
 
     val runtimeLabel =
         selectedRuntime?.let(::v1RuntimeLabel) ?: stringResource(R.string.v1_runtime_no_selection)
-    val supportsPermissions = selectedRuntime?.capabilities?.permissions != false
+    // Bots run with full access by default; ordinary Home chats keep the user's permission preference.
+    val supportsPermissions = botId == null && selectedRuntime?.capabilities?.permissions != false
 
     val currentRuntime = runtimeState
     val connectionBlockReason: String? =
@@ -468,6 +469,7 @@ fun V1ChatRoute(
             preferences.autoAcceptPermissions,
             preferences.codexFastMode,
             preferences.hiddenModelKeys,
+            supportsPermissions,
             context,
         ) {
             buildV1PreviewRuntimeCatalogs(
@@ -479,6 +481,7 @@ fun V1ChatRoute(
                 autoAcceptPermissions = preferences.autoAcceptPermissions,
                 fastModeEnabledFor = { preferences.codexFastMode == true },
                 hiddenModelKeys = preferences.hiddenModelKeys,
+                permissionsEnabled = supportsPermissions,
             )
         }
     val transactionalPickerState =
@@ -494,7 +497,10 @@ fun V1ChatRoute(
         modelPreviewRuntimeId = null
         sessionController.syncCommitted(
             selectedRuntime?.id,
-            V1ChatModelConfig.fromState(chatState, preferences.autoAcceptPermissions),
+            V1ChatModelConfig.fromState(
+                chatState,
+                if (botId != null) null else preferences.autoAcceptPermissions,
+            ),
         )
         sessionController.beginPicker()
         app.catalogRepository.refreshProvidersOnly()
@@ -641,7 +647,10 @@ fun V1ChatRoute(
                                 )
                             when (result) {
                                 is V1ChatConfirmationResult.Applied -> {
-                                    applyV1ModelConfigToPreferences(app, result.config)
+                                    applyV1ModelConfigToPreferences(
+                                        app,
+                                        if (botId != null) result.config.copy(autoAcceptPermissions = null) else result.config,
+                                    )
                                     modelApplyInFlight = false
                                     modelApplyError = null
                                     sheet = V1ChatSheet.NONE
@@ -649,7 +658,9 @@ fun V1ChatRoute(
                                 is V1ChatConfirmationResult.Switched -> {
                                     applyV1ModelConfigToPreferences(
                                         app,
-                                        result.pendingContinuation.config ?: config,
+                                        (result.pendingContinuation.config ?: config).let {
+                                            if (botId != null) it.copy(autoAcceptPermissions = null) else it
+                                        },
                                     )
                                     modelApplyInFlight = false
                                     modelApplyError = null
@@ -722,14 +733,6 @@ fun V1ChatRoute(
             sessionIdBefore?.let(chatViewModel::clearDraft)
         }
     }
-    val startNewChat: () -> Unit = {
-        focusManager.clearFocus()
-        input = ""
-        sheet = V1ChatSheet.NONE
-        moreMenuOpen = false
-        chatViewModel.newSession()
-    }
-
     BackHandler(
         enabled = sheet == V1ChatSheet.NONE && chatState.patchDiff == null,
     ) {
@@ -758,7 +761,6 @@ fun V1ChatRoute(
                     onMoreMenuOpenChange = { moreMenuOpen = it },
                     onBack = onBack,
                     onOpenDrawer = onOpenDrawer,
-                    onNewChat = startNewChat,
                     onOpenWorkspace = openWorkspaceSheet,
                     onOpenBotSettings = { botId?.let(onOpenBotSettings) },
                     onOpenSettings = onOpenSettings,
@@ -795,9 +797,6 @@ fun V1ChatRoute(
                         showEmptyState ->
                             V1ChatEmptyState(
                                 bot = bot,
-                                runtimeLabel = runtimeLabel,
-                                runtimeAgent = selectedRuntime?.agent,
-                                selection = selection,
                                 connectionBlockReason = connectionBlockReason,
                                 onOpenModelSheet = openModelSheet,
                             )
@@ -910,16 +909,15 @@ private fun V1ChatTopBar(
     onMoreMenuOpenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
-    onNewChat: () -> Unit,
     onOpenWorkspace: () -> Unit,
     onOpenBotSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProjects: () -> Unit,
 ) {
     val colors = MCode.colors
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (botMode) {
@@ -940,11 +938,11 @@ private fun V1ChatTopBar(
                 MBotAvatar(
                     icon = v1BotAvatarIcon(bot.avatar.iconId),
                     contentDescription = "Bot 头像",
-                    size = 34.dp,
+                    size = 30.dp,
                     containerColor = v1BotAvatarColor(bot.avatar.colorId),
                     contentColor = v1BotAvatarTint(bot.avatar.colorId),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -978,12 +976,6 @@ private fun V1ChatTopBar(
                 icon = Icons.Rounded.Folder,
                 contentDescription = stringResource(R.string.v1_chat_workspace_action),
                 onClick = onOpenWorkspace,
-            )
-            Spacer(Modifier.width(2.dp))
-            MFloatingIconButton(
-                icon = Icons.Rounded.Edit,
-                contentDescription = "新对话",
-                onClick = onNewChat,
             )
             if (showBotSettings) {
                 Spacer(Modifier.width(2.dp))
@@ -1215,9 +1207,6 @@ private fun V1ChatLoadingView() {
 @Composable
 private fun V1ChatEmptyState(
     bot: Bot?,
-    runtimeLabel: String,
-    runtimeAgent: LocalAgent?,
-    selection: V1Selection,
     connectionBlockReason: String?,
     onOpenModelSheet: () -> Unit,
 ) {
@@ -1227,40 +1216,40 @@ private fun V1ChatEmptyState(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp),
+                .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(24.dp))
         if (bot != null) {
             MBotAvatar(
                 icon = v1BotAvatarIcon(bot.avatar.iconId),
                 contentDescription = "Bot 头像",
-                size = 72.dp,
+                size = 60.dp,
                 containerColor = v1BotAvatarColor(bot.avatar.colorId),
                 contentColor = v1BotAvatarTint(bot.avatar.colorId),
             )
         } else {
             Box(
-                modifier = Modifier.size(72.dp).clip(CircleShape).background(colors.accentSoft),
+                modifier = Modifier.size(60.dp).clip(CircleShape).background(colors.accentSoft),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SmartToy,
                     contentDescription = null,
                     tint = colors.accent,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             text = if (bot != null) "和 ${bot.name} 开始对话" else "开始新的对话",
             style = MCode.typography.title2,
             color = colors.textPrimary,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text =
                 if (bot != null) {
@@ -1274,88 +1263,18 @@ private fun V1ChatEmptyState(
             color = colors.textSecondary,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(20.dp))
-        Surface(
-            modifier = Modifier.widthIn(max = 348.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(MCode.radii.lg),
-            color = colors.surfaceMuted,
-            border = BorderStroke(1.dp, colors.cardBorder),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                V1EmptyInfoRow(
-                    Icons.Rounded.Terminal,
-                    "运行环境",
-                    runtimeLabel,
-                    brandAgent = runtimeAgent,
-                )
-                V1EmptyInfoRow(
-                    Icons.Rounded.SmartToy,
-                    "智能体",
-                    selection.agentId ?: "未选择（由运行环境决定）",
-                )
-                V1EmptyInfoRow(
-                    Icons.Rounded.Tune,
-                    "模型",
-                    selection.model?.let(::v1ModelDisplayName) ?: "未选择模型",
-                )
-            }
-        }
         if (connectionBlockReason != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             MInlineBanner(
                 title = "无法发送消息",
                 text = connectionBlockReason,
                 tone = MBannerTone.WARNING,
                 actionLabel = "查看设置",
                 onAction = onOpenModelSheet,
-                modifier = Modifier.widthIn(max = 348.dp).fillMaxWidth(),
+                modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
             )
         }
-        Spacer(Modifier.height(36.dp))
-    }
-}
-
-@Composable
-private fun V1EmptyInfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    brandAgent: LocalAgent? = null,
-) {
-    val colors = MCode.colors
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        if (brandAgent != null) {
-            AgentBrandIcon(
-                agent = brandAgent,
-                contentDescription = null,
-                size = 18.dp,
-            )
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = label,
-            style = MCode.typography.footnote,
-            color = colors.textSecondary,
-            modifier = Modifier.width(60.dp),
-        )
-        Text(
-            text = value,
-            style = MCode.typography.footnote,
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -1383,9 +1302,9 @@ private fun V1ChatComposerArea(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(top = 4.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 10.dp)
+                .padding(top = 2.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (state.isOfflineQueued && state.offlineQueue.isNotEmpty()) {
             MInlineBanner(

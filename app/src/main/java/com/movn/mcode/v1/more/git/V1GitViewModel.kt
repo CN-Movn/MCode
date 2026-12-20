@@ -447,9 +447,8 @@ class V1GitViewModel(
         val options: List<WorkspaceRef> =
             if (localSelected) {
                 val defaultPath =
-                    WorkspaceFolders.canonicalGuestPath(
-                        runCatching { settings.defaultWorkspacePath }
-                            .getOrDefault(WorkspaceFolders.DEFAULT_WORKSPACE_PATH),
+                    WorkspaceFolders.sanitizedDefaultWorkspacePath(
+                        runCatching { settings.defaultWorkspacePath }.getOrNull(),
                     )
                 val registered =
                     runCatching { settings.projectPaths }.getOrDefault(emptyList()).map { path ->
@@ -460,7 +459,13 @@ class V1GitViewModel(
                             path = canonical,
                         )
                     }
-                val visible = WorkspaceFolders.visibleWorkspaces(runtimeWorkspaces, registered, hidden)
+                val visible =
+                    WorkspaceFolders.visibleWorkspaces(
+                        runtimeWorkspaces = runtimeWorkspaces,
+                        registered = registered,
+                        hidden = hidden,
+                        phoneStorageOnly = true,
+                    )
                 listOf(WorkspaceFolders.defaultWorkspaceRef(defaultPath)) +
                     visible.filterNot { it.path == defaultPath }
             } else {

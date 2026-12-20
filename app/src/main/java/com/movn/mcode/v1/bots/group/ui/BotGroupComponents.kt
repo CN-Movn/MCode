@@ -44,7 +44,7 @@ internal fun BotGroupTopBar(
 ) {
     val colors = MCode.colors
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MCode.spacing.screenHorizontal, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MFloatingIconButton(
@@ -52,11 +52,11 @@ internal fun BotGroupTopBar(
             contentDescription = stringResource(R.string.v1_bot_group_back),
             onClick = onBack,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MCode.typography.title2,
+                style = MCode.typography.title3,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -64,11 +64,11 @@ internal fun BotGroupTopBar(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MCode.typography.footnote,
+                    style = MCode.typography.caption,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }

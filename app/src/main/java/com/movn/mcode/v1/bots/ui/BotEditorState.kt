@@ -212,25 +212,10 @@ internal class BotEditorFormState(
             app: AndCodeApplication,
             defaultTarget: RuntimeTarget?,
         ): String {
-            val catalogRuntime = app.catalogRepository.state.value.runtime
-            val catalogWorkspace =
-                if (catalogRuntime != null && (catalogRuntime.agent != null || catalogRuntime.id == defaultTarget?.id)) {
-                    app.catalogRepository.state.value.workspaces
-                        .firstOrNull { it.path.isNotBlank() && WorkspaceFolders.isValidWorkspacePath(it.path) }
-                        ?.path
-                } else {
-                    null
-                }
+            // New Bots always start in the phone's workspace (Download by default), never in the
+            // Linux sandbox's internal /workspace mount.
             val settingsDefault = runCatching { app.settings.defaultWorkspacePath }.getOrNull()
-            val candidates =
-                listOfNotNull(catalogWorkspace, settingsDefault, WorkspaceFolders.DEFAULT_WORKSPACE_PATH)
-            for (candidate in candidates) {
-                val normalized = WorkspaceFolders.canonicalGuestPath(candidate)
-                if (normalized.isNotBlank() && WorkspaceFolders.isValidWorkspacePath(normalized)) {
-                    return normalized
-                }
-            }
-            return WorkspaceFolders.DEFAULT_WORKSPACE_PATH
+            return WorkspaceFolders.sanitizedDefaultWorkspacePath(settingsDefault)
         }
     }
 }
