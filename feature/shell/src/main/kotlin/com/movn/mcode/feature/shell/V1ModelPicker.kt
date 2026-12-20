@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -40,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +78,8 @@ data class V1ModelPickerModel(
     val modelId: String,
     val label: String,
     val subtitle: String? = null,
+    /** Per-model reasoning variants when the catalog exposes them; empty falls back to state variants. */
+    val variants: List<String> = emptyList(),
 )
 
 data class V1ModelPickerProvider(
@@ -114,6 +121,12 @@ data class V1ModelPickerState(
     val fastModeDescription: String? = null,
     val permissionsSupported: Boolean = false,
     val autoAcceptPermissions: Boolean = false,
+    /** Preview catalogs keyed by runtime id for transactional runtime switching. */
+    val runtimeCatalogs: Map<String, V1ModelPickerRuntimeCatalog> = emptyMap(),
+    /** Parent reports an in-flight atomic apply; all picker interactions are disabled. */
+    val applying: Boolean = false,
+    /** Parent reports why the last atomic apply failed; the sheet stays open with the draft. */
+    val applyError: String? = null,
 )
 
 /** Callbacks are nullable so the picker never presents a capability that is not wired. */
@@ -129,6 +142,16 @@ data class V1ModelPickerActions(
     val onManageAgents: (() -> Unit)? = null,
     val onOpenSettings: (() -> Unit)? = null,
     val onManageProviders: (() -> Unit)? = null,
+    /**
+     * Transactional flow only: asks the parent to load (without switching) the target runtime's
+     * real model/preset catalog into [V1ModelPickerState.runtimeCatalogs].
+     */
+    val onPreviewRuntime: ((String) -> Unit)? = null,
+    /**
+     * Transactional flow only: when non-null the sheet edits a local [V1ModelPickerDraft] and emits
+     * exactly one resolved draft here on confirm instead of invoking the legacy immediate callbacks.
+     */
+    val onConfirm: ((V1ModelPickerDraft) -> Unit)? = null,
 )
 
 data class V1ModelPickerSections(
@@ -287,14 +310,31 @@ fun v1ModelPickerChipMeta(
 /**
  * The single unified model/agent picker sheet used by Home, Chat and Bot chats.
  *
- * It groups Agent/runtime availability, connected provider/model selection, agent presets,
- * reasoning effort, Fast mode and runtime permission support. Every option is gated by real
- * availability and by whether the caller supplied its callback; unsupported capabilities stay
- * hidden and unavailable agents are shown disabled with their real status.
+ * When [V1ModelPickerActions.onConfirm] is wired the sheet runs in transactional mode: edits update
+ * only a local [V1ModelPickerDraft], runtime changes request preview catalogs via
+ * [V1ModelPickerActions.onPreviewRuntime], and one resolved draft is emitted on Confirm. Without a
+ * confirm callback the legacy immediate-effect flow is preserved for existing callers.
+ */
+@Composable
+fun V1ModelPickerSheet(
+    state: V1ModelPickerState,
+    actions: V1ModelPickerActions,
+    onDismiss: () -> Unit,
+) {
+    if (actions.onConfirm != null) {
+        V1TransactionalModelPickerSheet(state = state, actions = actions, onDismiss = onDismiss)
+    } else {
+        V1LegacyModelPickerSheet(state = state, actions = actions, onDismiss = onDismiss)
+    }
+}
+
+/**
+ * Legacy immediate-effect sheet kept unchanged for callers that have not wired transactional
+ * [V1ModelPickerActions.onConfirm] yet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun V1ModelPickerSheet(
+private fun V1LegacyModelPickerSheet(
     state: V1ModelPickerState,
     actions: V1ModelPickerActions,
     onDismiss: () -> Unit,
@@ -691,6 +731,672 @@ fun V1ModelPickerSheet(
     }
 }
 
+/**
+ * Transactional picker sheet: the list scrolls independently while a neutral capsule Confirm
+ * action floats bottom-right above navigation/IME insets. All edits stay in a local draft until
+ * the parent accepts one validated [V1ModelPickerDraft].
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun V1TransactionalModelPickerSheet(
+    state: V1ModelPickerState,
+    actions: V1ModelPickerActions,
+    onDismiss: () -> Unit,
+) {
+    val colors = MCode.colors
+    val applyingState by rememberUpdatedState(state.applying)
+    val sheetState =
+        rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { target -> target != SheetValue.Hidden || !applyingState },
+        )
+    var draft by remember(state.runtimeId) { mutableStateOf(v1InitialModelPickerDraft(state)) }
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(draft, state.applying, state.applyError) {
+        if (!state.applying) {
+            submitted = false
+        }
+    }
+
+    val evaluation = v1EvaluateModelPickerDraft(state, draft, actions)
+    val sections = v1ModelPickerDraftSections(state, actions, draft)
+    val catalog = v1EffectiveRuntimeCatalog(state, draft.runtimeId)
+    val selectableProviders = v1SelectablePickerProviders(catalog?.providers.orEmpty())
+    val interactive = !state.applying && !submitted
+    val previewingOtherRuntime = draft.runtimeId != null && draft.runtimeId != state.runtimeId
+    val displayProviderId = v1DraftDisplayProviderId(draft, evaluation)
+    val displayVariant = v1DraftDisplayVariant(draft, evaluation)
+    val headerRuntime = state.runtimes.firstOrNull { it.runtimeId == draft.runtimeId }
+    val headerLabel =
+        if (draft.runtimeId == state.runtimeId) {
+            catalog?.runtimeLabel ?: headerRuntime?.label ?: state.runtimeLabel
+        } else {
+            catalog?.runtimeLabel ?: headerRuntime?.label
+        }
+    val headerStatus =
+        if (draft.runtimeId == state.runtimeId) {
+            catalog?.runtimeStatusLabel ?: headerRuntime?.statusLabel ?: state.runtimeStatusLabel
+        } else {
+            catalog?.runtimeStatusLabel ?: headerRuntime?.statusLabel
+        }
+    val issueHint =
+        if (state.applying) {
+            null
+        } else {
+            when (evaluation.issue) {
+                V1ModelPickerDraftIssue.RUNTIME_REQUIRED ->
+                    stringResource(R.string.v1_model_picker_runtime_required)
+                V1ModelPickerDraftIssue.RUNTIME_DISABLED ->
+                    stringResource(R.string.v1_model_picker_runtime_disabled)
+                V1ModelPickerDraftIssue.INVALID_MODEL ->
+                    stringResource(R.string.v1_model_picker_invalid_model)
+                V1ModelPickerDraftIssue.INVALID_PRESET ->
+                    stringResource(R.string.v1_model_picker_invalid_preset)
+                V1ModelPickerDraftIssue.UNSUPPORTED_VARIANT ->
+                    stringResource(R.string.v1_model_picker_unsupported_variant)
+                V1ModelPickerDraftIssue.FAST_UNSUPPORTED ->
+                    stringResource(R.string.v1_model_picker_fast_unsupported)
+                V1ModelPickerDraftIssue.PERMISSIONS_UNSUPPORTED ->
+                    stringResource(R.string.v1_model_picker_permissions_unsupported)
+                else -> null
+            }
+        }
+    val applyErrorVisible = !state.applyError.isNullOrBlank() && !state.applying
+    val bottomReserve =
+        112.dp +
+            (if (applyErrorVisible) 76.dp else 0.dp) +
+            (if (issueHint != null) 44.dp else 0.dp)
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!state.applying) onDismiss() },
+        sheetState = sheetState,
+        containerColor = colors.surfaceRaised,
+        contentColor = colors.textPrimary,
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = bottomReserve),
+            ) {
+                Text(
+                    text = stringResource(R.string.v1_model_picker_title),
+                    style = MCode.typography.title2,
+                    color = colors.textPrimary,
+                )
+                val summary =
+                    buildList {
+                        headerLabel?.takeIf { it.isNotBlank() }?.let(::add)
+                        headerStatus?.takeIf { it.isNotBlank() }?.let(::add)
+                    }.joinToString(" · ")
+                if (summary.isNotBlank()) {
+                    Text(
+                        text = summary,
+                        style = MCode.typography.footnote,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                if (sections.showRuntimes) {
+                    V1PickerSectionLabel(stringResource(R.string.v1_model_picker_section_agent))
+                    if (state.runtimes.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.v1_model_picker_runtimes_empty),
+                            style = MCode.typography.footnote,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    } else {
+                        state.runtimes.forEach { runtime ->
+                            val selected = v1DraftIsRuntimeSelected(draft, runtime.runtimeId)
+                            val selectable =
+                                runtime.enabled &&
+                                    interactive &&
+                                    (actions.onPreviewRuntime != null ||
+                                        runtime.runtimeId == state.runtimeId ||
+                                        state.runtimeCatalogs.containsKey(runtime.runtimeId))
+                            MListRow(
+                                title = runtime.label,
+                                subtitle = runtime.statusLabel?.takeIf { it.isNotBlank() },
+                                onClick =
+                                    if (selectable) {
+                                        {
+                                            if (runtime.runtimeId != draft.runtimeId) {
+                                                val target = runtime.runtimeId
+                                                draft = v1DraftSelectRuntime(state, draft, target)
+                                                actions.onPreviewRuntime?.invoke(target)
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) colors.surfaceMuted else Color.Transparent,
+                                        )
+                                        .alpha(if (runtime.enabled) 1f else 0.55f),
+                                leading = {
+                                    MIconTile(
+                                        icon = Icons.Rounded.SmartToy,
+                                        tint = if (selected) colors.textPrimary else colors.textSecondary,
+                                        size = 36.dp,
+                                        iconSize = 20.dp,
+                                    )
+                                },
+                                trailing =
+                                    if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = stringResource(R.string.v1_model_picker_selected),
+                                                tint = colors.textPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                    }
+                    val manageAgents = actions.onManageAgents ?: actions.onOpenSettings
+                    if (manageAgents != null) {
+                        V1PickerTextAction(
+                            text =
+                                if (actions.onManageAgents != null) {
+                                    stringResource(R.string.v1_model_picker_manage_agents)
+                                } else {
+                                    stringResource(R.string.v1_model_picker_open_settings)
+                                },
+                            enabled = interactive,
+                            onClick = manageAgents,
+                        )
+                    }
+                    V1PickerDivider()
+                }
+
+                if (sections.showProviders) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        V1PickerSectionLabel(
+                            text = stringResource(R.string.v1_model_picker_section_model),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (actions.onRefreshProviders != null) {
+                            V1PickerRefreshAction(
+                                text = stringResource(R.string.v1_model_picker_refresh_models),
+                                loading = catalog?.providersLoading == true,
+                                enabled = interactive,
+                                onClick = { actions.onRefreshProviders?.invoke() },
+                            )
+                        }
+                    }
+                    if (catalog == null) {
+                        V1PickerLoadingRow(
+                            text =
+                                if (previewingOtherRuntime) {
+                                    stringResource(R.string.v1_model_picker_preview_loading)
+                                } else {
+                                    stringResource(R.string.v1_model_picker_loading_models)
+                                },
+                        )
+                    } else {
+                        val providersError = catalog.providersError?.takeIf { it.isNotBlank() }
+                        if (providersError != null) {
+                            Text(
+                                text =
+                                    if (previewingOtherRuntime) {
+                                        stringResource(R.string.v1_model_picker_preview_error, providersError)
+                                    } else {
+                                        providersError
+                                    },
+                                style = MCode.typography.footnote,
+                                color = colors.error,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                        if (catalog.providersLoading) {
+                            V1PickerLoadingRow(
+                                text =
+                                    if (previewingOtherRuntime) {
+                                        stringResource(R.string.v1_model_picker_preview_loading)
+                                    } else {
+                                        stringResource(R.string.v1_model_picker_loading_models)
+                                    },
+                            )
+                        }
+                        if (selectableProviders.isEmpty()) {
+                            if (!catalog.providersLoading) {
+                                if (providersError == null) {
+                                    Text(
+                                        text = stringResource(R.string.v1_model_picker_providers_empty),
+                                        style = MCode.typography.callout,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (actions.onRefreshProviders != null) {
+                                        V1PickerPrimaryButton(
+                                            text = stringResource(R.string.v1_model_picker_refresh),
+                                            enabled = interactive,
+                                            onClick = { actions.onRefreshProviders?.invoke() },
+                                        )
+                                    }
+                                    if (actions.onManageProviders != null) {
+                                        V1PickerTextAction(
+                                            text = stringResource(R.string.v1_model_picker_manage_providers),
+                                            enabled = interactive,
+                                            onClick = { actions.onManageProviders?.invoke() },
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                selectableProviders.forEach { provider ->
+                                    V1PickerChip(
+                                        text = provider.label,
+                                        selected =
+                                            v1DraftIsProviderSelected(
+                                                draft,
+                                                evaluation,
+                                                provider.providerId,
+                                            ),
+                                        enabled = interactive,
+                                        contentDescription =
+                                            stringResource(
+                                                R.string.v1_model_picker_provider_models_desc,
+                                                provider.label,
+                                            ),
+                                        onClick = {
+                                            if (interactive) {
+                                                draft =
+                                                    v1DraftSelectProvider(
+                                                        state,
+                                                        draft,
+                                                        provider.providerId,
+                                                    )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            val models =
+                                v1PickerModelsForProvider(catalog.providers, displayProviderId)
+                            if (models.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.v1_model_picker_provider_empty),
+                                    style = MCode.typography.footnote,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            } else {
+                                models.forEach { model ->
+                                    val isSelected =
+                                        v1DraftIsModelSelected(
+                                            draft,
+                                            evaluation,
+                                            model.providerId,
+                                            model.modelId,
+                                        )
+                                    val selectable = interactive
+                                    MListRow(
+                                        title = model.label,
+                                        subtitle = model.subtitle?.takeIf { it.isNotBlank() },
+                                        onClick =
+                                            if (selectable) {
+                                                {
+                                                    draft =
+                                                        v1DraftSelectModel(
+                                                            state,
+                                                            draft,
+                                                            model.providerId,
+                                                            model.modelId,
+                                                        )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (isSelected) {
+                                                        colors.surfaceMuted
+                                                    } else {
+                                                        Color.Transparent
+                                                    },
+                                                )
+                                                .alpha(if (selectable) 1f else 0.55f),
+                                        trailing =
+                                            if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription =
+                                                            stringResource(R.string.v1_model_picker_selected),
+                                                        tint = colors.textPrimary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    V1PickerDivider()
+                }
+
+                if (sections.showPresets && catalog != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        V1PickerSectionLabel(
+                            text = stringResource(R.string.v1_model_picker_section_preset),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (actions.onRefreshAgents != null) {
+                            V1PickerRefreshAction(
+                                text = stringResource(R.string.v1_model_picker_refresh),
+                                loading = catalog.presetsLoading,
+                                enabled = interactive,
+                                onClick = { actions.onRefreshAgents?.invoke() },
+                            )
+                        }
+                    }
+                    val presetsError = catalog.presetsError?.takeIf { it.isNotBlank() }
+                    if (catalog.presets.isEmpty()) {
+                        if (catalog.presetsLoading) {
+                            V1PickerLoadingRow(stringResource(R.string.v1_model_picker_loading_agents))
+                        } else {
+                            Text(
+                                text = presetsError ?: stringResource(R.string.v1_model_picker_presets_empty),
+                                style = MCode.typography.footnote,
+                                color = if (presetsError != null) colors.error else colors.textSecondary,
+                                modifier = Modifier.padding(vertical = 6.dp),
+                            )
+                        }
+                    } else {
+                        catalog.presets.forEach { preset ->
+                            val isSelected =
+                                v1DraftIsPresetSelected(draft, preset.id, evaluation)
+                            val selectable = interactive
+                            MListRow(
+                                title = preset.label,
+                                subtitle = preset.subtitle?.takeIf { it.isNotBlank() },
+                                onClick =
+                                    if (selectable) {
+                                        {
+                                            draft =
+                                                v1DraftSelectPreset(state, draft, preset.id)
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (isSelected) colors.surfaceMuted else Color.Transparent,
+                                        )
+                                        .alpha(if (selectable) 1f else 0.55f),
+                                trailing =
+                                    if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription =
+                                                    stringResource(R.string.v1_model_picker_selected),
+                                                tint = colors.textPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                        if (presetsError != null) {
+                            Text(
+                                text = presetsError,
+                                style = MCode.typography.footnote,
+                                color = colors.error,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                    V1PickerDivider()
+                }
+
+                if (sections.showVariants) {
+                    V1PickerSectionLabel(stringResource(R.string.v1_model_picker_section_reasoning))
+                    val modelId = v1DraftDisplayModelId(draft, evaluation)
+                    val canPick = interactive && displayProviderId != null && modelId != null
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        V1PickerChip(
+                            text = stringResource(R.string.v1_model_picker_model_default),
+                            selected = displayVariant == null,
+                            enabled = canPick,
+                            onClick = {
+                                if (canPick) {
+                                    draft = v1DraftSelectVariant(state, draft, null)
+                                }
+                            },
+                        )
+                        evaluation.availableVariants.forEach { variant ->
+                            V1PickerChip(
+                                text = v1ReasoningEffortLabel(variant),
+                                selected = v1DraftIsVariantSelected(draft, evaluation, variant),
+                                enabled = canPick,
+                                onClick = {
+                                    if (canPick) {
+                                        draft = v1DraftSelectVariant(state, draft, variant)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    V1PickerDivider()
+                }
+
+                if (sections.showFastMode && catalog != null) {
+                    V1PickerToggleRow(
+                        title = stringResource(R.string.v1_model_picker_fast_title),
+                        description =
+                            catalog.fastModeDescription?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.v1_model_picker_fast_description),
+                        checked = v1DraftDisplayFastMode(draft, evaluation),
+                        enabled = interactive,
+                        onCheckedChange = { enabled ->
+                            if (interactive) {
+                                draft = v1DraftToggleFastMode(state, draft, enabled)
+                            }
+                        },
+                    )
+                    V1PickerDivider()
+                }
+
+                if (sections.showPermissions && catalog != null) {
+                    V1PickerToggleRow(
+                        title = stringResource(R.string.v1_model_picker_permissions_title),
+                        description = stringResource(R.string.v1_model_picker_permissions_description),
+                        checked = v1DraftDisplayAutoAccept(draft, evaluation),
+                        enabled = interactive,
+                        onCheckedChange = { enabled ->
+                            if (interactive) {
+                                draft = v1DraftToggleAutoAccept(state, draft, enabled)
+                            }
+                        },
+                    )
+                    V1PickerDivider()
+                }
+
+                if (actions.onManageProviders != null && selectableProviders.isNotEmpty()) {
+                    V1PickerTextAction(
+                        text = stringResource(R.string.v1_model_picker_manage_providers),
+                        enabled = interactive,
+                        onClick = { actions.onManageProviders?.invoke() },
+                    )
+                }
+            }
+
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (applyErrorVisible) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(MCode.radii.md),
+                        color = colors.errorSoft,
+                        contentColor = colors.error,
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(
+                                text = stringResource(R.string.v1_model_picker_apply_error_title),
+                                style = MCode.typography.bodyStrong,
+                                color = colors.error,
+                            )
+                            Text(
+                                text = state.applyError.orEmpty(),
+                                style = MCode.typography.footnote,
+                                color = colors.error,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (issueHint != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(MCode.radii.md),
+                        color = colors.surfaceRaised,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                    ) {
+                        Text(
+                            text = issueHint,
+                            style = MCode.typography.footnote,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                V1PickerConfirmButton(
+                    label = stringResource(R.string.v1_model_picker_confirm),
+                    applyingLabel = stringResource(R.string.v1_model_picker_applying),
+                    applying = state.applying,
+                    enabled = evaluation.canConfirm && !state.applying && !submitted,
+                    onClick = {
+                        if (!state.applying && !submitted) {
+                            val emitted = v1ConfirmModelPickerDraft(state, draft, actions)
+                            if (emitted != null) {
+                                submitted = true
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun V1PickerConfirmButton(
+    label: String,
+    applyingLabel: String,
+    applying: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MCode.colors
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(MCode.radii.full)
+    val active = enabled && !applying
+    val visualAlpha =
+        when {
+            applying -> 1f
+            enabled -> 1f
+            else -> 0.45f
+        }
+    Surface(
+        modifier =
+            Modifier
+                .testTag("V1ModelPickerConfirmButton")
+                .clip(shape)
+                .alpha(visualAlpha)
+                .semantics { role = Role.Button }
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(bounded = false),
+                    enabled = active,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+        shape = shape,
+        color = colors.textPrimary,
+        contentColor = colors.canvas,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, colors.cardBorder),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (applying) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = colors.canvas,
+                    strokeWidth = 2.dp,
+                )
+            }
+            Text(
+                text = if (applying) applyingLabel else label,
+                style = MCode.typography.subhead,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun V1PickerSectionLabel(
     text: String,
@@ -836,6 +1542,7 @@ private fun V1PickerPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
@@ -845,9 +1552,11 @@ private fun V1PickerPrimaryButton(
             modifier
                 .defaultMinSize(minHeight = 44.dp)
                 .clip(shape)
+                .alpha(if (enabled) 1f else 0.45f)
                 .clickable(
                     interactionSource = interaction,
                     indication = ripple(bounded = false),
+                    enabled = enabled,
                     role = Role.Button,
                     onClick = onClick,
                 ),
@@ -874,15 +1583,18 @@ private fun V1PickerTextAction(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier =
             modifier
                 .clip(RoundedCornerShape(8.dp))
+                .alpha(if (enabled) 1f else 0.45f)
                 .clickable(
                     interactionSource = interaction,
                     indication = ripple(bounded = false),
+                    enabled = enabled,
                     role = Role.Button,
                     onClick = onClick,
                 )
@@ -904,10 +1616,11 @@ private fun V1PickerToggleRow(
     description: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MCode.colors
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).alpha(if (enabled) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -929,6 +1642,7 @@ private fun V1PickerToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors =
                 SwitchDefaults.colors(
                     checkedThumbColor = colors.canvas,
