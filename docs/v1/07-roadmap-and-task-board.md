@@ -174,3 +174,13 @@ R1 仅在 **ADR-0002 门控 Orca 优先路线** 被批准后执行；目标是�
 - 任何改变关键路线、数据归属、协议/版本、安全默认值的决定，新增/更新 ADR；任何新实测数字进测试报告，不散落在聊天记录。
 - 提交粒度：每个任务可独立构建/测试；提交信息说明任务 ID（如 `feat(runtime): ... (T-1002)`）；不提交构建产物、密钥、临时 PoC 日志中的敏感 token。
 - 禁止“只做展示”的假实现；未完成功能通过能力声明隐藏或显示明确未实现原因，不以演示数据过验收。
+
+## 7. M1 迭代 3 · v3 用户反馈 13 项整改（2026-12-20，详见 13 与 `v1-evidence-20261220-v3`）
+
+- [x] T-1016 Onboarding 6 步收敛与旧进度迁移：删除设备/Linux 独立页，`environment`/`runtime` 键迁移至 Permissions/Agents；测试 AVD 真实 6 步 + 真实 OpenCode 1.19.6 安装 + 真实旧键注入恢复验证（13 §1）。
+- [x] T-1017 官方品牌图标全局统一与认证卡统一：单色 Design System/Material 槽位/品牌组件；Onboarding/ModelPicker/Agents/订阅/ProviderConnect/Bot 编辑/MCP/环境/项目/Chat 空态/群聊回退接入；OpenCode 认证卡仅两按钮并直连真实 OpenCode Go，测试 AVD 真实弹窗验证；真实设备三 Agent 品牌/连接目录可见，真实 OAuth 登录待凭据（13 §2–3、11）。
+- [x] T-1018 附件专用加号 + Composer 状态机 + 事务模型选择器：删除混合扩展面板；纯状态机/未聚焦不强制展开；右下角固定确认/本地 draft/预览不切换/取消无变化/失败保留草稿；Home/Chat 根 `onConfirm` 已接线（13 §4–6）。
+- [x] T-1019 会话连续性与持久 Application Shell：`V1ChatSessionController` 跨 Runtime 交接/`consumeAndApply`/superseded 清理 hook；双聊天 ViewModel 上下文、slot/SaveableStateHolder、底栏持久；测试 AVD 验证 Chat/群聊草稿跨 Tab 保留与底栏常驻，修复真实模拟器发现的 `selectShellTab` 陈旧捕获 bug（13 §7–8）。
+- [~] T-1020 多 Bot 群聊完整闭环：Bots 单 `+` 菜单、群聊持久化/编排/真实执行器/编辑器/Shell 内群聊 UI、@/广播/顺序并行/轮次/超时/取消/重试/重启恢复；59 项 Bots/群聊单测 + 测试 AVD 真实创建 Alpha/Beta 与 Team 群聊/底栏/草稿/返回列表验证；真实凭据多 Bot 运行与交互审批待用户环境（13 §9）。
+- [x] T-1021 More 一屏重做与可信回归验收：一屏 10 卡/视觉层级；定向 415 项单测、23 边界、17 Shell 仪器、1 App 冒烟、Legal 16 全绿；真实设备保留数据 `adb install -r` 验证旧数据完好/Onboarding 不重弹/真实模型目录可读；未在 5554 运行 connected test（13 §10–14）。
+- [ ] T-1022 外部凭据与真机矩阵继续项：真实三 Agent OAuth/API Key 跨 Runtime 发送与工具交付闭环、真实多 Bot 群聊回合、Orca R1（启动/PSS/三 Agent E2E/ARM64/Relay 等）、旧非核心设置能力逐项设备签核与 ARM64/多 Android 版本矩阵；`ORCA_PRIMARY` 保持关闭。

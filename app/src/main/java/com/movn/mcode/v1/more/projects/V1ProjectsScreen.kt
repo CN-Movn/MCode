@@ -332,10 +332,10 @@ private fun SelectedRuntimeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                MIconTile(
-                    icon = runtimeTargetIcon(target.agent, target.type),
+                RuntimeTargetGlyph(
+                    target = target,
                     tint = colors.categoryProject,
-                    contentDescription = "当前运行时",
+                    size = 40.dp,
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -434,11 +434,10 @@ private fun RuntimePickerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                MIconTile(
-                    icon = runtimeTargetIcon(target.agent, target.type),
+                RuntimeTargetGlyph(
+                    target = target,
                     tint = if (presentation.selectable) colors.categoryProject else colors.textTertiary,
                     size = 36.dp,
-                    iconSize = 20.dp,
                 )
                 Column(Modifier.weight(1f)) {
                     Text(

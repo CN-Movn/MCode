@@ -61,6 +61,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.movn.mcode.core.designsystem.component.AgentBrand
+import com.movn.mcode.core.designsystem.component.AgentBrandBadge
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MListRow
 import com.movn.mcode.core.designsystem.theme.MCode
@@ -71,6 +73,7 @@ data class V1ModelPickerRuntime(
     val statusLabel: String? = null,
     val selected: Boolean = false,
     val enabled: Boolean = true,
+    val agentBrand: AgentBrand? = null,
 )
 
 data class V1ModelPickerModel(
@@ -428,12 +431,21 @@ private fun V1LegacyModelPickerSheet(
                                     )
                                     .alpha(if (runtime.enabled) 1f else 0.55f),
                             leading = {
-                                MIconTile(
-                                    icon = Icons.Rounded.SmartToy,
-                                    tint = if (runtime.selected) colors.textPrimary else colors.textSecondary,
-                                    size = 36.dp,
-                                    iconSize = 20.dp,
-                                )
+                                val brand = runtime.agentBrand
+                                if (brand != null) {
+                                    AgentBrandBadge(
+                                        brand = brand,
+                                        contentDescription = null,
+                                        size = 36.dp,
+                                    )
+                                } else {
+                                    MIconTile(
+                                        icon = Icons.Rounded.SmartToy,
+                                        tint = if (runtime.selected) colors.textPrimary else colors.textSecondary,
+                                        size = 36.dp,
+                                        iconSize = 20.dp,
+                                    )
+                                }
                             },
                             trailing =
                                 if (runtime.selected) {
@@ -886,12 +898,21 @@ private fun V1TransactionalModelPickerSheet(
                                         )
                                         .alpha(if (runtime.enabled) 1f else 0.55f),
                                 leading = {
-                                    MIconTile(
-                                        icon = Icons.Rounded.SmartToy,
-                                        tint = if (selected) colors.textPrimary else colors.textSecondary,
-                                        size = 36.dp,
-                                        iconSize = 20.dp,
-                                    )
+                                    val brand = runtime.agentBrand
+                                    if (brand != null) {
+                                        AgentBrandBadge(
+                                            brand = brand,
+                                            contentDescription = null,
+                                            size = 36.dp,
+                                        )
+                                    } else {
+                                        MIconTile(
+                                            icon = Icons.Rounded.SmartToy,
+                                            tint = if (selected) colors.textPrimary else colors.textSecondary,
+                                            size = 36.dp,
+                                            iconSize = 20.dp,
+                                        )
+                                    }
                                 },
                                 trailing =
                                     if (selected) {
@@ -931,12 +952,20 @@ private fun V1TransactionalModelPickerSheet(
                             text = stringResource(R.string.v1_model_picker_section_model),
                             modifier = Modifier.weight(1f),
                         )
-                        if (actions.onRefreshProviders != null) {
+                        if (actions.onRefreshProviders != null || actions.onPreviewRuntime != null) {
                             V1PickerRefreshAction(
                                 text = stringResource(R.string.v1_model_picker_refresh_models),
                                 loading = catalog?.providersLoading == true,
                                 enabled = interactive,
-                                onClick = { actions.onRefreshProviders?.invoke() },
+                                onClick = {
+                                    if (previewingOtherRuntime) {
+                                        draft.runtimeId
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { target -> actions.onPreviewRuntime?.invoke(target) }
+                                    } else {
+                                        actions.onRefreshProviders?.invoke()
+                                    }
+                                },
                             )
                         }
                     }
@@ -988,11 +1017,19 @@ private fun V1TransactionalModelPickerSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (actions.onRefreshProviders != null) {
+                                    if (actions.onRefreshProviders != null || actions.onPreviewRuntime != null) {
                                         V1PickerPrimaryButton(
                                             text = stringResource(R.string.v1_model_picker_refresh),
                                             enabled = interactive,
-                                            onClick = { actions.onRefreshProviders?.invoke() },
+                                            onClick = {
+                                                if (previewingOtherRuntime) {
+                                                    draft.runtimeId
+                                                        ?.takeIf { it.isNotBlank() }
+                                                        ?.let { target -> actions.onPreviewRuntime?.invoke(target) }
+                                                } else {
+                                                    actions.onRefreshProviders?.invoke()
+                                                }
+                                            },
                                         )
                                     }
                                     if (actions.onManageProviders != null) {
@@ -1118,12 +1155,20 @@ private fun V1TransactionalModelPickerSheet(
                             text = stringResource(R.string.v1_model_picker_section_preset),
                             modifier = Modifier.weight(1f),
                         )
-                        if (actions.onRefreshAgents != null) {
+                        if (actions.onRefreshAgents != null || actions.onPreviewRuntime != null) {
                             V1PickerRefreshAction(
                                 text = stringResource(R.string.v1_model_picker_refresh),
                                 loading = catalog.presetsLoading,
                                 enabled = interactive,
-                                onClick = { actions.onRefreshAgents?.invoke() },
+                                onClick = {
+                                    if (previewingOtherRuntime) {
+                                        draft.runtimeId
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { target -> actions.onPreviewRuntime?.invoke(target) }
+                                    } else {
+                                        actions.onRefreshAgents?.invoke()
+                                    }
+                                },
                             )
                         }
                     }

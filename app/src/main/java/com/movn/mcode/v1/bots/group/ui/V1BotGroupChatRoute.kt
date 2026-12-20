@@ -93,8 +93,10 @@ import com.movn.mcode.v1.bots.group.BotGroupService
 import com.movn.mcode.v1.bots.ui.BotActionText
 import com.movn.mcode.v1.bots.ui.BotTextField
 import com.movn.mcode.v1.bots.ui.MCodeConfirmDialog
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -125,7 +127,7 @@ fun V1BotGroupChatRoute(
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
-        BotGroupChatScreen(
+        V1BotGroupChatContent(
             app = app,
             service = service,
             groupId = groupId,
@@ -133,6 +135,29 @@ fun V1BotGroupChatRoute(
             onEditGroup = onEditGroup,
         )
     }
+}
+
+/**
+ * Theme-less group chat content used when the chat is hosted inside the persistent Bots tab shell
+ * slot. The shell already owns the MCodeTheme, bottom navigation clearance and IME insets; the
+ * screen keeps its own status-bar padding and back handler so it behaves like a first-class Bots
+ * conversation while switching tabs preserves its service-backed run and composer state.
+ */
+@Composable
+fun V1BotGroupChatContent(
+    app: AndCodeApplication,
+    service: BotGroupService,
+    groupId: String,
+    onBack: () -> Unit,
+    onEditGroup: (groupId: String) -> Unit = {},
+) {
+    BotGroupChatScreen(
+        app = app,
+        service = service,
+        groupId = groupId,
+        onBack = onBack,
+        onEditGroup = onEditGroup,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -686,6 +711,15 @@ private fun GroupBotMessageCard(
     onRetry: () -> Unit,
 ) {
     val colors = MCode.colors
+    val senderAgentBrand: LocalAgent? =
+        remember(message.senderAgent) {
+            when (message.senderAgent?.trim()?.lowercase()) {
+                "opencode" -> LocalAgent.OPEN_CODE
+                "codex" -> LocalAgent.CODEX
+                "antigravity" -> LocalAgent.ANTIGRAVITY
+                else -> null
+            }
+        }
     val retryable =
         message.status == BotGroupMessageStatus.FAILED ||
             message.status == BotGroupMessageStatus.CANCELLED ||
@@ -697,6 +731,12 @@ private fun GroupBotMessageCard(
         ) {
             if (senderBot != null) {
                 BotGroupAvatar(app, senderBot, size = 34.dp)
+            } else if (senderAgentBrand != null) {
+                AgentBrandBadge(
+                    agent = senderAgentBrand,
+                    contentDescription = null,
+                    size = 34.dp,
+                )
             } else {
                 MBotAvatar(
                     icon = Icons.Rounded.SmartToy,

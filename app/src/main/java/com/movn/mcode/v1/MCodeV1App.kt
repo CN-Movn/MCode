@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.feature.shell.V1AgentOption
+import com.movn.mcode.feature.shell.V1BotGroupSummary
 import com.movn.mcode.feature.shell.V1BotSummary
 import com.movn.mcode.feature.shell.V1HomeState
 import com.movn.mcode.feature.shell.V1MessageSearchHit
@@ -56,10 +58,21 @@ import com.movn.mcode.feature.shell.V1ShellState
 import com.movn.mcode.feature.shell.V1ShellTab
 import com.movn.mcode.feature.shell.V1SidebarSortMode
 import com.movn.mcode.v1.bots.BotPromptBuilder
+import com.movn.mcode.v1.bots.group.BotGroupRunStatus
+import com.movn.mcode.v1.bots.group.ui.V1BotGroupChatContent
+import com.movn.mcode.v1.bots.group.ui.V1BotGroupEditorRoute
+import com.movn.mcode.v1.bots.group.ui.rememberBotGroupService
 import com.movn.mcode.v1.bots.ui.V1BotEditorRoute
+import com.movn.mcode.v1.chat.V1ChatConfirmationResult
 import com.movn.mcode.v1.chat.V1ChatRoute
+import com.movn.mcode.v1.chat.V1ChatSessionController
+import com.movn.mcode.v1.chat.applyV1ModelConfigToPreferences
 import com.movn.mcode.v1.chat.buildV1HomeModelPickerState
+import com.movn.mcode.v1.chat.buildV1PreviewRuntimeCatalogs
+import com.movn.mcode.v1.chat.findV1ModelForDraft
 import com.movn.mcode.v1.chat.importV1Attachments
+import com.movn.mcode.v1.chat.v1ModelPickerDraftToChatConfig
+import com.movn.mcode.v1.chat.v1RuntimeLabel
 import com.movn.mcode.v1.more.accounts.V1SubscriptionsRoute
 import com.movn.mcode.v1.more.agents.V1AgentsRoute
 import com.movn.mcode.v1.more.archive.V1ArchiveRoute
@@ -79,10 +92,12 @@ import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.data.settings.DrawerSortMode
+import com.yugahashimoto.andcode.data.settings.SessionChainTracker
 import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.chat.ChatUiState
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
+import com.yugahashimoto.andcode.feature.chat.V1ChatModelConfig
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunNotice
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReason
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
@@ -110,6 +125,7 @@ import kotlinx.coroutines.launch
 private const val ROUTE_HOME = "v1/home"
 private const val ROUTE_SETUP_GUIDE = "v1/setup-guide"
 private const val ROUTE_BOT_EDIT = "v1/bots/edit?botId={botId}"
+private const val ROUTE_BOT_GROUP_EDIT = "v1/bots/group/edit?groupId={groupId}"
 private const val ROUTE_PROJECTS = "v1/more/projects"
 private const val ROUTE_FILES = "v1/more/files?workspace={workspace}"
 private const val ROUTE_GIT = "v1/more/git?workspace={workspace}"
@@ -138,6 +154,9 @@ private fun decodeArg(value: String?): String? =
 
 private fun botEditorRoute(botId: String? = null): String =
     if (botId.isNullOrBlank()) "v1/bots/edit" else "v1/bots/edit?botId=${encodeArg(botId)}"
+
+private fun botGroupEditorRoute(groupId: String? = null): String =
+    if (groupId.isNullOrBlank()) "v1/bots/group/edit" else "v1/bots/group/edit?groupId=${encodeArg(groupId)}"
 
 private fun filesRoute(workspace: String? = null): String =
     if (workspace.isNullOrBlank()) "v1/more/files" else "v1/more/files?workspace=${encodeArg(workspace)}"
@@ -208,11 +227,13 @@ fun MCodeV1App(
     val runtimeTargets by app.runtimeRegistry.targets.collectAsState()
     val selectedRuntime by app.runtimeRegistry.selected.collectAsState()
     val runtimeCatalogState by app.catalogRepository.state.collectAsState()
+    val repositoryPreviewCatalogs by app.catalogRepository.previewCatalogs.collectAsState()
     val activityState by app.activityRepository.state.collectAsState()
     val localRuntimeStatus by app.localRuntimeManager.state.collectAsState()
     val bots by app.bots.bots.collectAsState()
     val schedules by app.scheduleRepository.schedules.collectAsState()
     val interruptedNotice by app.interruptedRuns.notice.collectAsState()
+    val botGroupService = rememberBotGroupService(app)
 
     val effortStore = remember { SessionEffortRepository(context.applicationContext) }
     val continuityStore = remember { SessionContinuityRepository(context.applicationContext) }
@@ -222,6 +243,36 @@ fun MCodeV1App(
     val visibleChatSessionId = remember { MutableStateFlow<String?>(null) }
     var messageSearchState by remember { mutableStateOf(V1MessageSearchState()) }
     var messageSearchJob by remember { mutableStateOf<Job?>(null) }
+
+    // Physical cleanup for sessions replaced by a cross-agent handoff: remove the backend
+    // session, its per-session effort/continuity/draft records and message-search cache, then let
+    // the catalog drop it. The tracker keeps a tombstone until this hook has run.
+    DisposableEffect(app) {
+        val hook: suspend (String?, String) -> Unit = { oldRuntimeId, oldSessionId ->
+            val targets = app.runtimeRegistry.targets.value
+            val candidates =
+                if (!oldRuntimeId.isNullOrBlank()) {
+                    targets.filter { it.id == oldRuntimeId }
+                } else {
+                    targets
+                }
+            runCatching { candidates.any { target -> target.deleteSession(oldSessionId) } }
+            if (!oldRuntimeId.isNullOrBlank()) {
+                runCatching { effortStore.clear(oldRuntimeId, oldSessionId) }
+                runCatching { continuityStore.clear(oldRuntimeId, oldSessionId) }
+            }
+            runCatching { draftRepository.clear(oldSessionId) }
+            runCatching { app.messageSearch.forget(oldSessionId) }
+            app.catalogRepository.refreshSessionsOnly()
+        }
+        val previous = SessionChainTracker.onDeleteSuperseded
+        SessionChainTracker.onDeleteSuperseded = hook
+        onDispose {
+            if (SessionChainTracker.onDeleteSuperseded === hook) {
+                SessionChainTracker.onDeleteSuperseded = previous
+            }
+        }
+    }
 
     val workspaceViewModel: WorkspaceViewModel =
         viewModel(
@@ -290,8 +341,16 @@ fun MCodeV1App(
     var homeChatActive by rememberSaveable { mutableStateOf(false) }
     var homeChatViewKey by rememberSaveable { mutableIntStateOf(0) }
     var activeBotBotId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeBotGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var botsChatRuntimeId by rememberSaveable { mutableStateOf<String?>(null) }
     var botsChatViewKey by rememberSaveable { mutableIntStateOf(0) }
+    var homeOverviewPreviewRuntimeId by remember { mutableStateOf<String?>(null) }
+    var homeOverviewApplyInFlight by remember { mutableStateOf(false) }
+    var homeOverviewApplyError by remember { mutableStateOf<String?>(null) }
+    var homeOverviewCommitToken by remember { mutableIntStateOf(0) }
+    var pendingHomeOverviewConfig by remember { mutableStateOf<V1ChatModelConfig?>(null) }
+    var pendingHomeOverviewRuntimeId by remember { mutableStateOf<String?>(null) }
+    var homeOverviewReturnRuntimeId by remember { mutableStateOf<String?>(null) }
 
     val homeRuntime: RuntimeTarget? =
         homeChatRuntimeId?.let { id -> runtimeTargets.firstOrNull { it.id == id } } ?: selectedRuntime
@@ -316,6 +375,7 @@ fun MCodeV1App(
                 onQuestionResolved = app.notifications::cancelQuestion,
                 onSessionCreated = app.catalogRepository::refreshSessionsOnly,
                 onCodexFastModeChanged = app.preferences::setCodexFastMode,
+                onAutoAcceptPermissionsChanged = app.preferences::setAutoAcceptPermissions,
                 initialCodexFastMode = app.settings.codexFastMode,
                 initialSendBehavior = preferences.sendBehavior,
                 runtimeCatalogue = {
@@ -394,6 +454,32 @@ fun MCodeV1App(
             null
         }
 
+    // Stable transaction coordinators for the two independent chat contexts. They survive runtime
+    // switches so a pending handoff queued for the target runtime is still delivered when the root
+    // instantiates that runtime's new ChatViewModel.
+    val homeSessionController =
+        remember(app) {
+            V1ChatSessionController(
+                previewRepository = app.catalogRepository,
+                draftStore = draftRepository,
+                runtimeLabel = { runtimeId ->
+                    app.runtimeRegistry.targets.value.firstOrNull { it.id == runtimeId }?.let(::v1RuntimeLabel)
+                        ?: runtimeId
+                },
+            )
+        }
+    val botsSessionController =
+        remember(app) {
+            V1ChatSessionController(
+                previewRepository = app.catalogRepository,
+                draftStore = draftRepository,
+                runtimeLabel = { runtimeId ->
+                    app.runtimeRegistry.targets.value.firstOrNull { it.id == runtimeId }?.let(::v1RuntimeLabel)
+                        ?: runtimeId
+                },
+            )
+        }
+
     // Home context never carries a Bot context provider, whatever the Bots context is doing.
     LaunchedEffect(homeChatViewModel) { homeChatViewModel.setBotContextProvider(null) }
 
@@ -411,10 +497,10 @@ fun MCodeV1App(
     LaunchedEffect(selectedRuntime?.id) {
         val runtimeId = selectedRuntime?.id ?: return@LaunchedEffect
         if (selectedTab == V1ShellTab.BOTS) {
-            if (activeBotBotId != null) {
-                botsChatRuntimeId = runtimeId
-            } else {
-                homeChatRuntimeId = runtimeId
+            when {
+                activeBotBotId != null -> botsChatRuntimeId = runtimeId
+                activeBotGroupId != null -> Unit
+                else -> homeChatRuntimeId = runtimeId
             }
         } else {
             homeChatRuntimeId = runtimeId
@@ -606,6 +692,68 @@ fun MCodeV1App(
         }
     }
 
+    // Deliver a cross-runtime Home chat handoff (with its staged model config) as soon as the new
+    // runtime's ViewModel is active. Applying here also marks the context configured so the
+    // preference replay effect never overwrites the carried conversation's selection.
+    LaunchedEffect(homeChatViewModel, homeRuntime?.id, homeSessionController) {
+        val runtimeId = homeRuntime?.id ?: return@LaunchedEffect
+        val result = homeSessionController.consumeAndApply(runtimeId, homeChatViewModel)
+        if (result is V1ChatConfirmationResult.Applied) {
+            applyV1ModelConfigToPreferences(app, result.config)
+            homeContextConfigured = true
+            homeContextSyncPending = false
+        }
+    }
+
+    // Home overview picker confirmation: same-runtime applies immediately to the Home ViewModel;
+    // cross-runtime switches first and applies once the target runtime's ViewModel exists. Nothing
+    // is committed and no continuation is manufactured from any hidden conversation.
+    LaunchedEffect(homeChatViewModel, homeRuntime?.id, pendingHomeOverviewConfig) {
+        val pending = pendingHomeOverviewConfig ?: return@LaunchedEffect
+        val targetRuntimeId = pendingHomeOverviewRuntimeId
+        if (targetRuntimeId != null && homeRuntime?.id != targetRuntimeId) return@LaunchedEffect
+        if (targetRuntimeId != null && homeSessionController.pendingContinuation(targetRuntimeId) != null) {
+            return@LaunchedEffect
+        }
+        if (homeChatViewModel.uiState.value.isRunning) {
+            pendingHomeOverviewConfig = null
+            pendingHomeOverviewRuntimeId = null
+            homeOverviewApplyInFlight = false
+            homeOverviewApplyError = "当前回复生成中，请完成后切换模型"
+            val returnRuntimeId = homeOverviewReturnRuntimeId
+            homeOverviewReturnRuntimeId = null
+            if (returnRuntimeId != null && returnRuntimeId != homeRuntime?.id) {
+                app.selectRuntime(returnRuntimeId)
+            }
+            return@LaunchedEffect
+        }
+        val result = homeChatViewModel.applyModelConfiguration(pending)
+        if (result.isSuccess) {
+            applyV1ModelConfigToPreferences(app, pending)
+            homeContextConfigured = true
+            homeContextSyncPending = false
+            pendingHomeOverviewConfig = null
+            pendingHomeOverviewRuntimeId = null
+            homeOverviewReturnRuntimeId = null
+            homeOverviewPreviewRuntimeId = null
+            homeOverviewApplyInFlight = false
+            homeOverviewApplyError = null
+            homeOverviewCommitToken += 1
+        } else {
+            val message =
+                result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: "切换模型失败"
+            pendingHomeOverviewConfig = null
+            pendingHomeOverviewRuntimeId = null
+            homeOverviewApplyInFlight = false
+            homeOverviewApplyError = message
+            val returnRuntimeId = homeOverviewReturnRuntimeId
+            homeOverviewReturnRuntimeId = null
+            if (returnRuntimeId != null && returnRuntimeId != homeRuntime?.id) {
+                app.selectRuntime(returnRuntimeId)
+            }
+        }
+    }
+
     // Bots chat ViewModel effects: same plumbing, but never the preference-driven Home
     // reconfiguration (a Bot keeps the model/agent chosen for its own conversation).
     LaunchedEffect(botsChatViewModel, botsRuntime?.id, preferences.sendBehavior) {
@@ -624,6 +772,16 @@ fun MCodeV1App(
         val vm = botsChatViewModel ?: return@LaunchedEffect
         if (runtimeCatalogState.runtime?.id != botsRuntime?.id) return@LaunchedEffect
         vm.revalidateModelSelection()
+    }
+
+    // Deliver a cross-runtime Bot chat handoff into the target runtime's active ViewModel.
+    LaunchedEffect(botsChatViewModel, botsRuntime?.id, botsSessionController) {
+        val vm = botsChatViewModel ?: return@LaunchedEffect
+        val runtimeId = botsRuntime?.id ?: return@LaunchedEffect
+        val result = botsSessionController.consumeAndApply(runtimeId, vm)
+        if (result is V1ChatConfirmationResult.Applied) {
+            applyV1ModelConfigToPreferences(app, result.config)
+        }
     }
 
     // Runtime target states are observed so unavailable agents are never offered as working options.
@@ -938,29 +1096,58 @@ fun MCodeV1App(
         pendingBotAction = null
     }
 
+    fun exitBotGroupChat() {
+        activeBotGroupId = null
+    }
+
+    // Opens a group chat inside the Bots tab's persistent shell slot (not as a full-screen detail
+    // route) so the bottom navigation stays visible and cross-tab switches preserve the run and
+    // composer state. The active Bot conversation and group conversation are mutually exclusive.
+    fun openBotGroupChat(groupId: String) {
+        if (botGroupService.group(groupId) == null) {
+            notify("群聊不存在或已删除")
+            return
+        }
+        botsChatViewModel?.setBotContextProvider(null)
+        activeBotBotId = null
+        pendingBotAction = null
+        activeBotGroupId = groupId
+        selectedTabKey = V1ShellTab.BOTS.key
+        returnToShell()
+    }
+
     // Shell tab selection: switching tabs restores that tab's own runtime (so the active catalog
     // matches the visible chat) without touching the other tab's ViewModel/session. Re-selecting
     // the active tab returns to its root (Home overview / Bots list), the standard tab-bar gesture.
     fun selectShellTab(tab: V1ShellTab) {
-        if (tab == selectedTab) {
+        // Read the live state object rather than a captured composition value: the callback is
+        // handed to the shell's bottom navigation and must evaluate the current tab on every tap
+        // (a stale captured HOME turned every Home tap into the re-select/exit gesture).
+        val currentTab = V1ShellTab.fromKey(selectedTabKey)
+        if (tab == currentTab) {
             when (tab) {
                 V1ShellTab.HOME -> if (homeChatActive) exitHomeChat()
-                V1ShellTab.BOTS -> if (activeBotBotId != null) exitBotChat()
+                V1ShellTab.BOTS ->
+                    when {
+                        activeBotBotId != null -> exitBotChat()
+                        activeBotGroupId != null -> exitBotGroupChat()
+                    }
                 V1ShellTab.MORE -> Unit
             }
             return
         }
         selectedTabKey = tab.key
+        val currentRuntimeId = app.runtimeRegistry.selected.value?.id
         when (tab) {
             V1ShellTab.HOME -> {
                 val targetRuntimeId = homeChatRuntimeId
-                if (targetRuntimeId != null && selectedRuntime?.id != targetRuntimeId) {
+                if (targetRuntimeId != null && currentRuntimeId != targetRuntimeId) {
                     app.selectRuntime(targetRuntimeId)
                 }
             }
             V1ShellTab.BOTS -> {
                 val targetRuntimeId = botsChatRuntimeId
-                if (activeBotBotId != null && targetRuntimeId != null && selectedRuntime?.id != targetRuntimeId) {
+                if (activeBotBotId != null && targetRuntimeId != null && currentRuntimeId != targetRuntimeId) {
                     app.selectRuntime(targetRuntimeId)
                 }
             }
@@ -1125,6 +1312,7 @@ fun MCodeV1App(
         // Bot chats live in the Bots tab with their own ViewModel context; the Home conversation
         // (its ViewModel, runtime and tab slot) is left untouched in the background.
         botsChatRuntimeId = resolvedTarget.id
+        activeBotGroupId = null
         activeBotBotId = bot.id
         botsChatViewKey += 1
         pendingBotAction =
@@ -1160,6 +1348,7 @@ fun MCodeV1App(
         }
         if (selectedRuntime?.id != target.id) app.selectRuntime(target.id)
         botsChatRuntimeId = target.id
+        activeBotGroupId = null
         activeBotBotId = botId
         botsChatViewKey += 1
         pendingBotAction =
@@ -1321,6 +1510,28 @@ fun MCodeV1App(
             }
         }
 
+    val botGroups by botGroupService.groups.collectAsState()
+    val botGroupRunStates by botGroupService.runStates.collectAsState()
+    val botGroupSummaries =
+        remember(botGroups, botGroupRunStates, bots) {
+            botGroups.map { group ->
+                val memberNames =
+                    group.memberBotIds.mapNotNull { id -> bots.firstOrNull { it.id == id }?.name }
+                V1BotGroupSummary(
+                    id = group.id,
+                    name = group.name,
+                    subtitle = memberNames.joinToString(" · "),
+                    memberCount = group.memberBotIds.size,
+                    statusLabel =
+                        if (botGroupRunStates[group.id]?.status == BotGroupRunStatus.RUNNING) {
+                            "运行中"
+                        } else {
+                            null
+                        },
+                )
+            }
+        }
+
     val morePrefs = remember(context) { context.getSharedPreferences("mcode_v1_shell", android.content.Context.MODE_PRIVATE) }
     var pinnedDestinations by remember {
         mutableStateOf<Set<V1MoreDestination>>(
@@ -1358,6 +1569,28 @@ fun MCodeV1App(
             )
         }
 
+    val homePreviewRuntimeCatalogs =
+        remember(
+            homeRuntime?.id,
+            runtimeTargets,
+            targetStates,
+            repositoryPreviewCatalogs,
+            preferences.autoAcceptPermissions,
+            preferences.codexFastMode,
+            preferences.hiddenModelKeys,
+            context,
+        ) {
+            buildV1PreviewRuntimeCatalogs(
+                context = context,
+                runtimeTargets = runtimeTargets,
+                runtimeTargetStates = targetStates,
+                previewCatalogs = repositoryPreviewCatalogs,
+                committedRuntimeId = homeRuntime?.id,
+                autoAcceptPermissions = preferences.autoAcceptPermissions,
+                fastModeEnabledFor = { preferences.codexFastMode == true },
+                hiddenModelKeys = preferences.hiddenModelKeys,
+            )
+        }
     val homeModelPicker =
         buildV1HomeModelPickerState(
             context = context,
@@ -1380,6 +1613,10 @@ fun MCodeV1App(
             supportsPermissions = homeRuntime?.capabilities?.permissions != false,
             autoAcceptPermissions = preferences.autoAcceptPermissions,
             hiddenModelKeys = preferences.hiddenModelKeys,
+        ).copy(
+            runtimeCatalogs = homePreviewRuntimeCatalogs,
+            applying = homeOverviewApplyInFlight,
+            applyError = homeOverviewApplyError,
         )
 
     val shellState =
@@ -1396,9 +1633,11 @@ fun MCodeV1App(
                     agentOptions = agentOptions,
                     modelOptions = modelOptions,
                     modelPicker = homeModelPicker,
+                    modelPickerCommitToken = homeOverviewCommitToken,
                 ),
             recentChats = recentChats,
             bots = botSummaries,
+            botGroups = botGroupSummaries,
             moreCards = moreCards,
             sidebarSortMode = V1SidebarSortMode.fromKey(preferences.drawerSortMode.key),
             sidebarManualOrder = preferences.drawerManualOrder,
@@ -1409,12 +1648,12 @@ fun MCodeV1App(
         V1ShellActions(
             onNewChat = { startFreshChat(null, null) },
             onSendPrompt = { prompt -> startFreshChat(null, prompt) },
-            onOpenRecentChat = ::openRecentChat,
+            onOpenRecentChat = { chat -> openRecentChat(chat) },
             onSelectProject = { option -> homeChatViewModel.selectWorkspace(option.path.ifBlank { null }) },
             onSetSessionPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
-            onRenameSession = ::renameSession,
-            onDeleteSessions = ::deleteSessions,
-            onArchiveSessions = ::archiveSessions,
+            onRenameSession = { id, runtimeId, title -> renameSession(id, runtimeId, title) },
+            onDeleteSessions = { ids -> deleteSessions(ids) },
+            onArchiveSessions = { ids -> archiveSessions(ids) },
             onSelectSidebarSortMode = { mode ->
                 app.preferences.setDrawerSortMode(
                     if (mode == V1SidebarSortMode.MANUAL) DrawerSortMode.MANUAL else DrawerSortMode.RECENT,
@@ -1422,7 +1661,7 @@ fun MCodeV1App(
             },
             onChangeSidebarManualOrder = { order -> app.preferences.setDrawerManualOrder(order) },
             onNewChatInProject = { option -> startFreshChat(option.path, null) },
-            onSearchMessages = ::searchMessages,
+            onSearchMessages = { query -> searchMessages(query) },
             onOpenMessageSearchHit = { hit ->
                 val recent = recentChats.firstOrNull { it.id == hit.sessionId }
                 if (recent != null) {
@@ -1467,8 +1706,71 @@ fun MCodeV1App(
             },
             onToggleFastMode = { enabled -> homeChatViewModel.setFastMode(enabled) },
             onToggleAutoAccept = { enabled -> app.preferences.setAutoAcceptPermissions(enabled) },
-            onRefreshProviders = { app.catalogRepository.refreshProvidersOnly() },
-            onRefreshAgents = { app.catalogRepository.refreshAgents() },
+            onRefreshProviders = {
+                val previewId = homeOverviewPreviewRuntimeId
+                if (previewId != null && previewId != homeRuntime?.id) {
+                    scope.launch { app.catalogRepository.previewCatalog(previewId) }
+                } else {
+                    app.catalogRepository.refreshProvidersOnly()
+                }
+            },
+            onRefreshAgents = {
+                val previewId = homeOverviewPreviewRuntimeId
+                if (previewId != null && previewId != homeRuntime?.id) {
+                    scope.launch { app.catalogRepository.previewCatalog(previewId) }
+                } else {
+                    app.catalogRepository.refreshAgents()
+                }
+            },
+            onPreviewModelRuntime = { runtimeId ->
+                if (!homeOverviewApplyInFlight) {
+                    homeOverviewPreviewRuntimeId = runtimeId
+                    homeOverviewApplyError = null
+                    scope.launch {
+                        if (runtimeId == homeRuntime?.id) {
+                            app.catalogRepository.refreshProvidersOnly()
+                            if (settingsState.agents.isEmpty() && !runtimeCatalogState.agentsLoading) {
+                                app.catalogRepository.refreshAgents()
+                            }
+                        } else {
+                            app.catalogRepository.previewCatalog(runtimeId)
+                        }
+                    }
+                }
+            },
+            onConfirmModelPicker = { draft ->
+                if (!homeOverviewApplyInFlight) {
+                    val targetRuntimeId = draft.runtimeId
+                    if (targetRuntimeId.isNullOrBlank()) {
+                        homeOverviewApplyError = "未选择运行环境"
+                    } else {
+                        homeOverviewApplyError = null
+                        homeOverviewApplyInFlight = true
+                        homeOverviewPreviewRuntimeId = targetRuntimeId
+                        val model =
+                            findV1ModelForDraft(
+                                draft = draft,
+                                previewCatalogs = repositoryPreviewCatalogs,
+                                currentProviders = settingsState.providers,
+                                committedRuntimeId = homeRuntime?.id,
+                            )
+                        val config = v1ModelPickerDraftToChatConfig(draft, model)
+                        val currentRuntimeId = homeRuntime?.id
+                        pendingHomeOverviewRuntimeId = targetRuntimeId
+                        pendingHomeOverviewConfig = config
+                        if (targetRuntimeId != currentRuntimeId) {
+                            homeOverviewReturnRuntimeId = currentRuntimeId
+                            app.selectRuntime(targetRuntimeId)
+                        }
+                    }
+                }
+            },
+            onCancelModelPicker = {
+                if (!homeOverviewApplyInFlight) {
+                    homeOverviewPreviewRuntimeId = null
+                    homeOverviewApplyError = null
+                }
+            },
             onOpenArchive = { navController.navigate(ROUTE_ARCHIVE) { launchSingleTop = true } },
             onOpenInbox = { navController.navigate(ROUTE_INBOX) { launchSingleTop = true } },
             onOpenMoreDestination = { destination ->
@@ -1499,6 +1801,8 @@ fun MCodeV1App(
                 if (bot == null) notify("Bot 不存在或已删除") else launchBot(bot)
             },
             onOpenBotSettings = { botId -> navController.navigate(botEditorRoute(botId)) { launchSingleTop = true } },
+            onOpenBotGroup = { groupId -> openBotGroupChat(groupId) },
+            onCreateBotGroup = { navController.navigate(botGroupEditorRoute(null)) { launchSingleTop = true } },
             onCreateBot = { navController.navigate(botEditorRoute(null)) { launchSingleTop = true } },
             onOpenVoiceInput = null,
             onSelectAgent = { option ->
@@ -1533,24 +1837,16 @@ fun MCodeV1App(
     // the root starts/switches conversations (or the context runtime changes), while tab switches
     // keep the same key so the shell's SaveableStateProvider restores the slot untouched.
     //
-    // INTEGRATION HOOK (Composer/V1ChatRoute): V1ChatRoute still applies its own
-    // statusBars/navigationBars/IME padding and full-screen top bar. The shell already consumes
-    // nav-bar/IME insets around the slot (so V1ChatRoute's windowInsetsPadding resolves to zero)
-    // and the wrapper below shrinks the slot by `bottomInset` to clear the floating nav capsule.
-    // When V1ChatRoute gains an `embedded`/`bottomInset` parameter, pass `bottomInset` there and
-    // drop/keep this wrapper padding accordingly (never both).
-    //
-    // INTEGRATION HOOK (session continuity / scroll restore): V1ChatRoute's LazyListState is
-    // saveable and restored here across tab switches, but V1ChatRoute's own auto-scroll effect
-    // currently initializes `lastTotalItems`/`scrollSession` to fresh values on remount, which
-    // scrolls to the bottom after restore. That lives in V1ChatRoute (owned by the continuity
-    // stream); fix there by seeding from the restored layout / saving those two values.
+    // The shell consumes navigation-bar/IME insets around the slot (so child insets resolve to
+    // zero); the wrapper below reserves `bottomInset` for the floating navigation capsule. The same
+    // contract hosts the Bot chat or the persistent multi-Bot group chat inside the Bots slot.
     val homeChatContent: @Composable (Dp) -> Unit = { bottomInset ->
         Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
             key(homeChatViewKey, homeRuntime?.id) {
                 V1ChatRoute(
                     app = app,
                     chatViewModel = homeChatViewModel,
+                    sessionController = homeSessionController,
                     selectedRuntime = homeRuntime,
                     workspaces = workspaceState.workspaces,
                     botId = null,
@@ -1565,33 +1861,56 @@ fun MCodeV1App(
             }
         }
     }
-    // Bot chat slot: keep the exact same slot contract (`(bottomInset: Dp) -> Unit`) when the
-    // Bots group-chat composable replaces V1ChatRoute here. Only the Bots tab uses this slot;
-    // Home and More never see Bot state.
     val botsChatContent: (@Composable (Dp) -> Unit)? =
-        botsChatViewModel?.let { botsVm ->
+        run {
+            val botsVm = botsChatViewModel
             val botIdForChat = activeBotBotId
-            val content: @Composable (Dp) -> Unit = { bottomInset ->
-                Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
-                    key(botsChatViewKey, botsRuntime?.id) {
-                        V1ChatRoute(
-                            app = app,
-                            chatViewModel = botsVm,
-                            selectedRuntime = botsRuntime,
-                            workspaces = workspaceState.workspaces,
-                            botId = botIdForChat,
-                            onBack = { exitBotChat() },
-                            onOpenDrawer = { homeDrawerRequest += 1 },
-                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
-                            onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
-                            onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
-                            onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
-                            onOpenSubscriptions = { navController.navigate(ROUTE_SUBSCRIPTIONS) { launchSingleTop = true } },
-                        )
+            val groupIdForChat = activeBotGroupId
+            when {
+                botsVm != null && botIdForChat != null -> {
+                    val content: @Composable (Dp) -> Unit = { bottomInset ->
+                        Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                            key(botsChatViewKey, botsRuntime?.id) {
+                                V1ChatRoute(
+                                    app = app,
+                                    chatViewModel = botsVm,
+                                    sessionController = botsSessionController,
+                                    selectedRuntime = botsRuntime,
+                                    workspaces = workspaceState.workspaces,
+                                    botId = botIdForChat,
+                                    onBack = { exitBotChat() },
+                                    onOpenDrawer = { homeDrawerRequest += 1 },
+                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                                    onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
+                                    onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
+                                    onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
+                                    onOpenSubscriptions = { navController.navigate(ROUTE_SUBSCRIPTIONS) { launchSingleTop = true } },
+                                )
+                            }
+                        }
                     }
+                    content
                 }
+                groupIdForChat != null -> {
+                    val content: @Composable (Dp) -> Unit = { bottomInset ->
+                        Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                            key("bot-group:$groupIdForChat") {
+                                V1BotGroupChatContent(
+                                    app = app,
+                                    service = botGroupService,
+                                    groupId = groupIdForChat,
+                                    onBack = { exitBotGroupChat() },
+                                    onEditGroup = { id ->
+                                        navController.navigate(botGroupEditorRoute(id)) { launchSingleTop = true }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    content
+                }
+                else -> null
             }
-            content
         }
 
     MCodeTheme(
@@ -1631,10 +1950,15 @@ fun MCodeV1App(
                         state = shellState,
                         actions = shellActions,
                         selectedTab = selectedTab,
-                        onSelectTab = ::selectShellTab,
+                        onSelectTab = { tab -> selectShellTab(tab) },
                         openDrawerRequest = homeDrawerRequest,
                         homeChatContent = if (homeChatActive) homeChatContent else null,
-                        botsChatContent = if (activeBotBotId != null) botsChatContent else null,
+                        botsChatContent =
+                            if (activeBotBotId != null || activeBotGroupId != null) {
+                                botsChatContent
+                            } else {
+                                null
+                            },
                     )
                 }
 
@@ -1658,6 +1982,27 @@ fun MCodeV1App(
                         onOpenSession = { id, conversationId, runtimeId, title, workspacePath ->
                             openBotConversation(id, conversationId, runtimeId, title, workspacePath)
                         },
+                    )
+                }
+
+                composable(
+                    route = ROUTE_BOT_GROUP_EDIT,
+                    arguments =
+                        listOf(
+                            navArgument("groupId") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                        ),
+                ) { backStackEntry ->
+                    val groupId =
+                        decodeArg(backStackEntry.arguments?.getString("groupId"))?.takeIf { it.isNotBlank() }
+                    V1BotGroupEditorRoute(
+                        app = app,
+                        service = botGroupService,
+                        groupId = groupId,
+                        onBack = popBack,
+                        onOpenCreatedChat = { createdId -> openBotGroupChat(createdId) },
                     )
                 }
 

@@ -30,7 +30,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import org.junit.Assert.assertEquals
@@ -644,13 +643,16 @@ class V1ShellScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.v1_drawer_chats)).assertExists()
 
-        Espresso.pressBack()
+        // Dispatch through the Activity's back dispatcher directly: this asserts the same
+        // OnBackPressedCallback ordering as a hardware back without depending on Espresso's
+        // window-focus root picker (which can be blocked by system dialogs on API 37 emulators).
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(0, chatBacks) }
         composeRule.onNodeWithText(string(R.string.v1_drawer_chats)).assertDoesNotExist()
         composeRule.onNodeWithText("home-chat-slot").assertExists()
 
-        Espresso.pressBack()
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, chatBacks) }
     }

@@ -35,6 +35,7 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
@@ -362,11 +363,10 @@ internal fun V1AgentsStep(
                 role = Role.Checkbox,
             ) {
                 SelectionIndicator(selected)
-                MIconTile(
-                    icon = agentIcon(agent),
-                    tint = agentTint(agent, colors),
+                AgentBrandBadge(
+                    agent = agent,
+                    contentDescription = null,
                     size = 38.dp,
-                    iconSize = 20.dp,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
@@ -590,19 +590,3 @@ private fun agentInstalledVersion(
                 ?: (antigravityUi.install as? AntigravityInstallStatus.Ready)?.version
     }?.takeIf(String::isNotBlank)
 
-private fun agentIcon(agent: LocalAgent) =
-    when (agent) {
-        LocalAgent.OPEN_CODE -> Icons.Rounded.Terminal
-        LocalAgent.CODEX -> Icons.Rounded.SmartToy
-        LocalAgent.ANTIGRAVITY -> Icons.Rounded.Shield
-    }
-
-private fun agentTint(
-    agent: LocalAgent,
-    colors: com.movn.mcode.core.designsystem.theme.MCodeColors,
-): Color =
-    when (agent) {
-        LocalAgent.OPEN_CODE -> colors.categoryTerminal
-        LocalAgent.CODEX -> colors.categorySubscription
-        LocalAgent.ANTIGRAVITY -> colors.categoryGit
-    }

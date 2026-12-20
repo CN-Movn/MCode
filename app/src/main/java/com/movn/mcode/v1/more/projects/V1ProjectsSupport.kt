@@ -30,14 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,10 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -70,6 +69,7 @@ import com.movn.mcode.core.designsystem.component.MListRow
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import com.yugahashimoto.andcode.feature.workspace.FolderPickerState
@@ -302,13 +302,29 @@ internal fun compactRuntimeMessage(message: String): String {
     }
 }
 
-internal fun runtimeTargetIcon(agent: LocalAgent?, type: RuntimeType): ImageVector =
-    when (agent) {
-        LocalAgent.OPEN_CODE -> Icons.Rounded.SmartToy
-        LocalAgent.ANTIGRAVITY -> Icons.Rounded.AutoAwesome
-        LocalAgent.CODEX -> Icons.Rounded.Terminal
-        null -> if (type == RuntimeType.REMOTE) Icons.Rounded.Computer else Icons.Rounded.PhoneAndroid
+/** Official agent brand badge for local agents; neutral device glyph for remote/unknown targets. */
+@Composable
+internal fun RuntimeTargetGlyph(
+    target: RuntimeTarget,
+    tint: Color,
+    size: Dp = 40.dp,
+) {
+    val agent = target.agent
+    if (agent != null) {
+        AgentBrandBadge(
+            agent = agent,
+            contentDescription = null,
+            size = size,
+        )
+    } else {
+        MIconTile(
+            icon = if (target.type == RuntimeType.REMOTE) Icons.Rounded.Computer else Icons.Rounded.PhoneAndroid,
+            tint = tint,
+            size = size,
+            iconSize = if (size >= 40.dp) 22.dp else 20.dp,
+        )
     }
+}
 
 internal fun connectionProfileTitle(profile: ConnectionProfile): String =
     profile.name.ifBlank { profile.baseUrl.ifBlank { profile.id.take(8) } }

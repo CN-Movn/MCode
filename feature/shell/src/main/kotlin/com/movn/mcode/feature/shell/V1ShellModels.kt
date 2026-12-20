@@ -72,6 +72,12 @@ data class V1HomeState(
      * When null, Home derives a conservative legacy picker from [agentOptions] and [modelOptions].
      */
     val modelPicker: V1ModelPickerState? = null,
+    /**
+     * Incremented by the root after an overview picker confirmation has been committed atomically.
+     * Home observes the token and closes its picker sheet only after success; failures keep the
+     * sheet open with the staged draft and error message.
+     */
+    val modelPickerCommitToken: Int = 0,
 )
 
 data class V1RecentChat(
@@ -234,4 +240,16 @@ data class V1ShellActions(
     val onRefreshProviders: (() -> Unit)? = null,
     /** Unified picker: refresh selectable agent presets from the active runtime. */
     val onRefreshAgents: (() -> Unit)? = null,
+    /**
+     * Unified transactional picker: load (without switching) the requested runtime's real
+     * model/preset catalogue into [V1HomeState.modelPicker]'s preview catalogues.
+     */
+    val onPreviewModelRuntime: ((String) -> Unit)? = null,
+    /**
+     * Unified transactional picker: commit one resolved [V1ModelPickerDraft] from the Home overview
+     * sheet. When non-null the sheet edits only a local draft and never invokes legacy callbacks.
+     */
+    val onConfirmModelPicker: ((V1ModelPickerDraft) -> Unit)? = null,
+    /** Dismissing the overview picker without confirming discards its staged draft/error state. */
+    val onCancelModelPicker: (() -> Unit)? = null,
 )

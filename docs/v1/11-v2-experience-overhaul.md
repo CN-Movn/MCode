@@ -125,3 +125,5 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
 - **Composer/UI 限制**：多账号切换无真实后端 API，统一模型选择器只呈现真实 Provider 连接与当前账号状态，不伪造多账号；Home/Chat 麦克风语音输入按钮未接线（旧语音设置与 TTS/唤醒词页面已迁移但 Chat 语音输入仍隐藏）；扩展菜单附件入口在 Home 通过系统文件选择器实测未覆盖所有 MIME/失败分支。
 - **旧能力迁移剩余**：语音助手 runtime/model/workspace 覆盖项未做成可编辑选择器（已存值保留并沿用）；ADB 实机配对/断线自动重连、Android 无障碍/通知监听/悬浮窗权限、唤醒词真实模型下载与麦克风识别、GitHub 设备流完整登录、Codex/Antigravity 真实账号流程仅完成新 UI 接线与编译/单测，未在当前最终设备逐项实测；旧版完整迁移矩阵的每项设备回归仍需继续签核。
 - **测试基线**：旧 app 全量单测存在 76 项 Windows 环境/既有失败（见 §6.1）；仅 x86_64 API 37 模拟器完成真机场景验证，未在 ARM64 真机与 Android 8/10/12/14/16 矩阵验证。
+
+> 注（2026-12-20 v3）：本轮用户反馈整改已将 Onboarding 精简为 6 步并迁移旧 `environment/runtime` 进度键、统一官方品牌图标/OpenCode 认证卡、Composer 加号仅附件/状态机、事务模型选择/会话连续性、持久 Application Shell、多 Bot 群聊、More 视觉与单色 Design System；最新逐项验收见 [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md) 与 `v1-evidence-20261220-v3`，本文的 v2 8 步记录保留为历史。

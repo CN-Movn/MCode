@@ -130,3 +130,13 @@ adb shell am start -W -n com.movn.mcode/com.yugahashimoto.andcode.MainActivity
 - 新 UI 的语音输入按钮暂时隐藏（未提供伪按钮）；Chat 附件使用系统文档多选（无独立相机/相册快捷菜单）；MCP 页面暂不展示 Skills 列表（`McpViewModel` 无真实 Skills API）；Worktree 仅支持本地运行时真实 git 命令，远程运行时明确不支持；`git` 页在没有本地 Git 仓库时只显示真实错误状态。
 - 订阅页对 Codex/Antigravity/OpenCode 额度在未配置或未拉取成功时显示真实刷新提示，而非估算数据；实际额度刷新依赖各账号网络与凭据有效。当前模拟器为 connected test 清理后的全新安装状态：仅通过新 UI 安装了 OpenCode 1.19.6 runtime，无 provider 凭据；真实对话前需先在「订阅 → 连接 OpenCode 提供商」连接模型提供商。
 - 旧版完整功能迁移矩阵尚未逐项重新签核；本轮自动化验证覆盖新根 UI、Bot 持久化/记忆/定时任务逻辑与模块测试，真实模拟器流程为人工驱动并留存截图/录像/UI 树；未在 ARM64 真机或 Android 8/10/12/14/16 矩阵上验证。
+
+## 6. v3 用户反馈整改后的根接线、品牌补全与最终验收（2026-12-20）
+
+> 详细逐项验收记录见 [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md)，证据目录 `D:\Workspace\Orca\MCode\v1-evidence-20261220-v3\`。
+
+- 本轮在 8 条并行工作流合入后完成根接线：`MCodeV1App` 移除 `ROUTE_CHAT`，Home/Bots/群聊统一在持久 `V1ShellScreen` slot 内；双 ChatViewModel 上下文（home/bots）独立保存；`homeSessionController`/`botsSessionController` 交付跨 Runtime 会话连续性并注册 `SessionChainTracker.onDeleteSuperseded` 清理；Home 概览事务模型选择状态机（`previewRuntimeCatalogs`/`applying`/`applyError`/commit token/pending config）；群聊服务 `rememberBotGroupService(app)` 与 `activeBotGroupId` 互斥接管 Bots slot；`V1BotGroupChatContent` 无主题嵌入 Shell。
+- 品牌图标在既有 `AgentBrandIcon/Badge` 基础上补齐残留页面：Onboarding 选择/认证卡、统一模型选择器、Bot 编辑、MCP、环境、项目、Chat 空态、群聊 senderAgent 回退；`feature:shell` 仅依赖 core 品牌 API。
+- 真实模拟器验证发现并修复 `selectShellTab` 捕获旧 `selectedTab` 导致的 Home Tab 不响应/误退出 Home Chat bug，并将 Shell 回调由局部函数引用改为显式 lambda；在隔离 AVD 与真实设备均复测通过。
+- 最终自动化：定向单测 415 / 0 failed（core:common 5、designsystem 23、runtime:api 12、runtime:orca 59、feature:shell 52、app 过滤 264）；模块边界 23 PASS；隔离 AVD Shell Connected 17 / 0 failed、App 冒烟 1 / 0 failed；编译与 APK 成功（`40,517,595` 字节，SHA-256 `71DD97AF9F66C812AA4A472B58F23647C341F4928CB67F767B2D0EBA3146710A`）。
+- 真实设备 `emulator-5554` 仅做保留数据 `adb install -r`：Onboarding 不重弹、Home/Bots/More 持久底栏、原 `测试` Bot/侧边栏真实会话/运行目录/凭据文件均保留；模型选择器显示三 Agent 已连接与 OpenCode Go 真实模型目录，Codex 预览取消不改变配置；真实账号凭据内容未读取/泄露。未完成项（真实凭据闭环、真实多 Bot 回合、Orca R1、旧能力逐项签核）已在 13 §13 披露。

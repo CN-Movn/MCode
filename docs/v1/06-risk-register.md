@@ -45,3 +45,14 @@
 | Shell/`/data/local/tmp` 能否作为 Orca 数据根 | 否；Unix Socket listen `EACCES`；必须应用私有目录/应用域 | R0 实测 |
 | Orca 是否可复用其移动端 UI 作为 MCode 前端 | 不采用；RN/Expo + 下载式 Web UI，不符合 Kotlin/Compose 目标 | 源码/包结构核实 |
 | MCode 是否已有 Bots/多账号/Worktree 管理 | 否；Bots 完全缺失，账号单账号，无 Worktree 管理 | 源码检索与文件审查 |
+
+## 4. v3 用户反馈整改风险更新（2026-12-20，详见 13）
+
+| 风险/项 | 本轮证据与变化 | 剩余缓解/门槛 |
+| --- | --- | --- |
+| R-13 UI 重构退化 | v3 完成 6 步 Onboarding 与旧键迁移、附件专用加号/Composer 状态机、事务模型选择与跨 Runtime 连续性、持久化 Shell、多 Bot 群聊、一屏 More 视觉重做、单色 Design System 与官方品牌统一；定向 415 项单测 + 23 边界 + 17 Shell 仪器 + 1 App 冒烟全绿；修复真实模拟器发现的 `selectShellTab` 陈旧捕获 bug（从 Bots/More 点 Home 不切换且误退出 Home 聊天） | 旧 app Windows 全量基线 76 项失败仍未清理；ARM64 真机/多 Android 版本矩阵未跑；旧非核心设置能力逐项设备签核继续；禁止用未验证宣称通过 |
+| 模型切换/跨 Runtime 交接 | 同 Runtime 原子应用与失败回滚、跨 Runtime 会话/草稿/附件/标题/目录交接与首次发送后旧会话清理均有控制器/ChatViewModel 测试；真实设备验证 Codex 预览不切换、取消不改配置；测试 AVD 验证同 Runtime 确认不新建会话 | 真实凭据下跨 Runtime 首次发送与旧会话物理删除需在用户账号环境验证；运行中切换已按模型拒绝且不动任务 |
+| 多 Bot 群聊执行与审批 | 持久化/损坏恢复/成员清理/顺序并行/@/广播/轮次上限/超时/取消/重试/重启中断恢复有 59 项单测与真实 UI 创建/壳内切换验证；`RuntimeBotGroupTurnExecutor` 按 Bot 当前 Agent 匹配 Runtime 并支持 auto-accept `ONCE` | 测试 AVD 无真实凭据未跑真实多 Bot 回合计时；无交互式 headless 审批 UI，auto-accept 关闭时返回 `PENDING_APPROVAL` 可重试；需在真实账号环境补测并观察通知/耗电 |
+| 品牌资产许可/商标 | 官方资产来源/哈希/许可记录在 12，OpenCode MIT 全文与 THIRD_PARTY_NOTICES/TRADEMARKS/legal 资源同步，LegalDisclosureComplianceTest 16 项通过；三 Agent 官方品牌在真实设备模型选择器已验证 | OpenAI Codex Blossom 组合/裁剪与 Antigravity 官方彩色 PNG 无开放许可，发布前需品牌/法务复核；若权利方要求调整按文档入口处理 |
+| R-07 升级迁移与真实设备数据保护 | 最终在保留用户真实数据的 `emulator-5554` 上仅执行 `adb install -r`，安装前后 `files/artifacts`、`files/bots`（测试 Bot）、`files/catalog-cache`、`files/runtime`、`shared_prefs`/凭据文件清单保持一致；Onboarding 不重弹、侧边栏真实会话保留、模型选择器真实账号/三运行时目录可读；隔离测试 AVD 承担所有 fresh/connected 测试 | 继续禁止在真实用户模拟器运行 connected/清数据测试；旧版完整迁移矩阵逐项设备签核与真实凭据跨 Agent 发送仍待用户环境 |
+| 品牌/测试基础设施 | `V1ShellScreenTest` 修正 Espresso 返回键对 API 37 系统对话框窗口焦点的脆弱依赖（改用 Activity `onBackPressedDispatcher`，保持真实返回断言）；`SessionHandoffTest` 陈旧 `AndCode` 头期望修正为当前 `MCode`；新增 `V1ChatPickerMappingTest` 5 项 | 旧全量 Windows 基线仍以既有失败披露；后续继续避免删测/降断言 |

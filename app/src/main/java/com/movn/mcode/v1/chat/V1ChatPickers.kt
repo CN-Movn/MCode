@@ -42,16 +42,23 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MListRow
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.toAgentBrand
+import com.movn.mcode.feature.shell.V1ModelPickerDraft
 import com.movn.mcode.feature.shell.V1ModelPickerModel
 import com.movn.mcode.feature.shell.V1ModelPickerPreset
 import com.movn.mcode.feature.shell.V1ModelPickerProvider
 import com.movn.mcode.feature.shell.V1ModelPickerRuntime
+import com.movn.mcode.feature.shell.V1ModelPickerRuntimeCatalog
 import com.movn.mcode.feature.shell.V1ModelPickerState
+import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
+import com.yugahashimoto.andcode.data.repository.PreviewCatalog
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
+import com.yugahashimoto.andcode.feature.chat.V1ChatModelConfig
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -145,6 +152,7 @@ internal fun buildV1ModelPickerState(
                             modelId = model.id,
                             label = v1ModelDisplayName(model),
                             subtitle = v1ModelSubtitleForPicker(context, model).takeIf { it.isNotBlank() },
+                            variants = model.variants.keys.toList(),
                         )
                     },
                 connected = true,
@@ -159,6 +167,7 @@ internal fun buildV1ModelPickerState(
                 statusLabel = v1RuntimeStatusText(context, state),
                 selected = target.id == selectedRuntime?.id,
                 enabled = state !is RuntimeState.Unavailable,
+                agentBrand = target.agent?.toAgentBrand(),
             )
         }
     return V1ModelPickerState(
@@ -249,6 +258,164 @@ fun buildV1HomeModelPickerState(
         autoAcceptPermissions = autoAcceptPermissions,
         hiddenModelKeys = hiddenModelKeys,
     )
+}
+
+/**
+ * Maps repository preview catalogues into the shared transactional picker shape.
+ *
+ * Preview catalogues never replace the committed runtime's own state (its id is excluded), so
+ * [com.movn.mcode.feature.shell.v1EffectiveRuntimeCatalog] keeps using the live committed state for
+ * that runtime and only consults this map for runtimes the user is previewing.
+ */
+fun buildV1PreviewRuntimeCatalogs(
+    context: Context?,
+    runtimeTargets: List<RuntimeTarget>,
+    runtimeTargetStates: Map<String, RuntimeState>,
+    previewCatalogs: Map<String, PreviewCatalog>,
+    committedRuntimeId: String? = null,
+    autoAcceptPermissions: Boolean = false,
+    fastModeEnabledFor: (String) -> Boolean = { false },
+    hiddenModelKeys: Set<String> = emptySet(),
+): Map<String, V1ModelPickerRuntimeCatalog> {
+    if (previewCatalogs.isEmpty()) return emptyMap()
+    val targetsById = runtimeTargets.associateBy { it.id }
+    return buildMap {
+        previewCatalogs.forEach { (runtimeId, preview) ->
+            if (runtimeId == committedRuntimeId) return@forEach
+            val target = targetsById[runtimeId]
+            val state = target?.let { runtimeTargetStates[it.id] ?: it.state.value }
+            val preserveServerOrder = target?.agent == LocalAgent.CODEX
+            val hiddenKeys =
+                hiddenModelKeys
+                    .takeIf { target?.capabilities?.providerModelList == true }
+                    .orEmpty()
+            val connectedIds = preview.providers.connected.toSet()
+            val providers =
+                preview.providers.all.map { provider ->
+                    val models =
+                        v1ModelsForPicker(
+                            provider = provider,
+                            hiddenKeys = hiddenKeys,
+                            selectedModelId = null,
+                            preserveServerOrder = preserveServerOrder,
+                        )
+                    V1ModelPickerProvider(
+                        providerId = provider.id,
+                        label = provider.name.ifBlank { provider.id },
+                        models =
+                            models.map { model ->
+                                V1ModelPickerModel(
+                                    providerId = provider.id,
+                                    modelId = model.id,
+                                    label = v1ModelDisplayName(model),
+                                    subtitle =
+                                        context
+                                            ?.let { ctx ->
+                                                v1ModelSubtitleForPicker(ctx, model)
+                                                    .takeIf { it.isNotBlank() }
+                                            },
+                                    variants = model.variants.keys.toList(),
+                                )
+                            },
+                        connected = provider.id in connectedIds,
+                    )
+                }
+            val hasFastTier =
+                preview.providers.all.any { provider ->
+                    provider.models.values.any { model -> !model.codexFastServiceTier.isNullOrBlank() }
+                }
+            val permissionsSupported = target?.capabilities?.permissions != false
+            put(
+                runtimeId,
+                V1ModelPickerRuntimeCatalog(
+                    runtimeId = runtimeId,
+                    runtimeLabel = target?.let(::v1RuntimeLabel) ?: preview.runtimeId,
+                    runtimeStatusLabel = state?.let { runtimeState ->
+                        context?.let { ctx -> v1RuntimeStatusText(ctx, runtimeState) }
+                    },
+                    providers = providers,
+                    selectedProviderId = null,
+                    selectedModelId = null,
+                    presets =
+                        preview.agents.selectablePrimaryAgents().map { agent ->
+                            V1ModelPickerPreset(
+                                id = agent.name,
+                                label = agent.name,
+                                subtitle = agent.description?.takeIf { it.isNotBlank() },
+                                selected = false,
+                            )
+                        },
+                    presetsLoading = preview.agentsLoading,
+                    presetsError = preview.agentsError?.takeIf { it.isNotBlank() },
+                    providersLoading = preview.providersLoading || preview.loading,
+                    providersError = preview.providersError?.takeIf { it.isNotBlank() },
+                    variants = emptyList(),
+                    selectedVariant = null,
+                    fastModeAvailable = hasFastTier,
+                    fastModeEnabled = hasFastTier && fastModeEnabledFor(runtimeId),
+                    fastModeDescription = null,
+                    permissionsSupported = permissionsSupported,
+                    autoAcceptPermissions = autoAcceptPermissions,
+                ),
+            )
+        }
+    }
+}
+
+/** Converts one validated transactional picker draft into the atomic ChatViewModel configuration. */
+fun v1ModelPickerDraftToChatConfig(
+    draft: V1ModelPickerDraft,
+    model: OpenCodeModel? = null,
+): V1ChatModelConfig =
+    V1ChatModelConfig(
+        providerId = draft.providerId,
+        modelId = draft.modelId,
+        agentId = draft.presetId,
+        contextLimit = model?.limit?.context ?: 0L,
+        fastServiceTier = model?.codexFastServiceTier,
+        fastByDefault = model?.codexFastByDefault == true,
+        fastDescription = model?.codexFastDescription,
+        variant = draft.variant,
+        fastMode = draft.fastModeEnabled,
+        autoAcceptPermissions = draft.autoAcceptPermissions,
+    ).normalized()
+
+/**
+ * Finds the model metadata a draft refers to in the target runtime's preview catalogue, falling
+ * back to the currently committed runtime providers when the draft did not change runtime.
+ */
+internal fun findV1ModelForDraft(
+    draft: V1ModelPickerDraft,
+    previewCatalogs: Map<String, PreviewCatalog>,
+    currentProviders: List<OpenCodeProvider>,
+    committedRuntimeId: String?,
+): OpenCodeModel? {
+    val providerId = draft.providerId ?: return null
+    val modelId = draft.modelId ?: return null
+    val previewProviders = previewCatalogs[draft.runtimeId]?.providers?.all.orEmpty()
+    val source =
+        when {
+            previewProviders.isNotEmpty() -> previewProviders
+            draft.runtimeId == committedRuntimeId -> currentProviders
+            else -> emptyList()
+        }
+    return source.firstOrNull { it.id == providerId }?.models?.get(modelId)
+}
+
+/** Persists a confirmed picker configuration to the global defaults used by new chats. */
+fun applyV1ModelConfigToPreferences(
+    app: AndCodeApplication,
+    config: V1ChatModelConfig,
+) {
+    val normalized = config.normalized()
+    val providerId = normalized.providerId
+    val modelId = normalized.modelId
+    if (providerId != null && modelId != null) {
+        app.preferences.selectModel(providerId, modelId)
+    }
+    normalized.agentId?.let(app.preferences::selectAgent)
+    normalized.autoAcceptPermissions?.let(app.preferences::setAutoAcceptPermissions)
+    normalized.fastMode?.let(app.preferences::setCodexFastMode)
 }
 
 @Composable

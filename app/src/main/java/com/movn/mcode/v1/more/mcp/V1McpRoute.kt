@@ -89,6 +89,7 @@ import com.movn.mcode.core.designsystem.component.MBannerTone as BannerTone
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.data.settings.AppPreferences
@@ -285,11 +286,10 @@ private fun V1McpContent(
                 MCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(MCode.spacing.sm)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MIconTile(
-                                icon = Icons.Rounded.Extension,
-                                tint = colors.categoryMcp,
+                            AgentBrandBadge(
+                                agent = target?.agent ?: agent,
+                                contentDescription = null,
                                 size = 40.dp,
-                                iconSize = 22.dp,
                             )
                             Spacer(Modifier.width(MCode.spacing.sm))
                             Column(modifier = Modifier.weight(1f)) {

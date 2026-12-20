@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,7 +131,17 @@ internal fun V1HomeScreen(
                 modelSheetOpen = false
                 actions.onOpenMoreDestination(V1MoreDestination.SUBSCRIPTIONS)
             },
+            onPreviewRuntime = actions.onPreviewModelRuntime,
+            onConfirm = actions.onConfirmModelPicker,
         )
+
+    // Close the sheet only after the root confirms the atomic apply; failed applies keep it open
+    // with the local draft and show applyError inside the sheet.
+    LaunchedEffect(home.modelPickerCommitToken) {
+        if (home.modelPickerCommitToken > 0) {
+            modelSheetOpen = false
+        }
+    }
 
     val modelChipLabel = v1PickerSelectedModelLabel(pickerState) ?: home.modelLabel
     val modelChipMeta =
@@ -283,7 +294,10 @@ internal fun V1HomeScreen(
         V1ModelPickerSheet(
             state = pickerState,
             actions = pickerActions,
-            onDismiss = { modelSheetOpen = false },
+            onDismiss = {
+                modelSheetOpen = false
+                actions.onCancelModelPicker?.invoke()
+            },
         )
     }
 }

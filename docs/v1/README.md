@@ -1,7 +1,7 @@
 # MCode v1.0 架构升级文档中心
 
-> 阶段状态：**M0（源码审查、技术可行性研究、总体设计）已完成；M1（基础与 R1 门槛）迭代 1 已完成、迭代 2（正式产品重构）与 v2 体验重构进行中**。迭代 2 已推翻旧版 UI 与 M1 预览壳层：`MainActivity` 直接运行新的 `MCodeV1App`（Home / Bots / More 三 Tab、10 个真实目的地、新 Chat 与 Bot 编辑器），删除 149 个旧 UI/测试文件；v2 体验重构新增全新 8 步首次引导（真实安装/认证/模型/进度持久化）、渐进式 Composer 与统一模型选择器、一屏 2×5 More、侧边栏完整会话管理、旧版设置/归档/搜索迁移、Bot 多实例健壮性修复与 Orca 产品化适配。旧版底层 ViewModel/Runtime/数据层继续作为真实业务能力复用。Orca 产品化适配已通过 59 项 JVM 单测与真实服务端 loopback 联调，但真实三 Agent E2E、ARM64 真机、生命周期/功耗与 R1 其余门槛仍未完成，**R1 未通过**。  
-> 基线：`CN-Movn/develop/v1.0` @ `fea57f8`（tag `v0.1.6`，2026-12-20）；最新进展见 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md)、[08-test-and-verification-report.md](08-test-and-verification-report.md) §6–§8、[09-v1-product-rebuild.md](09-v1-product-rebuild.md)、[10-orca-integration-attack.md](10-orca-integration-attack.md) 与 [11-v2-experience-overhaul.md](11-v2-experience-overhaul.md)。
+> 阶段状态：**M0（源码审查、技术可行性研究、总体设计）已完成；M1（基础与 R1 门槛）迭代 1 已完成、迭代 2（正式产品重构）与 v2 体验重构进行中**。迭代 2 已推翻旧版 UI 与 M1 预览壳层：`MainActivity` 直接运行新的 `MCodeV1App`（Home / Bots / More 三 Tab、10 个真实目的地、新 Chat 与 Bot 编辑器），删除 149 个旧 UI/测试文件；v2 体验重构新增全新 8 步首次引导（真实安装/认证/模型/进度持久化）、渐进式 Composer 与统一模型选择器、一屏 2×5 More、侧边栏完整会话管理、旧版设置/归档/搜索迁移、Bot 多实例健壮性修复与 Orca 产品化适配。旧版底层 ViewModel/Runtime/数据层继续作为真实业务能力复用。Orca 产品化适配已通过 59 项 JVM 单测与真实服务端 loopback 联调，但真实三 Agent E2E、ARM64 真机、生命周期/功耗与 R1 其余门槛仍未完成，**R1 未通过**。v3 用户反馈 13 项整改已完成 6 步 Onboarding 与迁移、官方品牌图标全局统一、OpenCode 两按钮认证卡、附件专用加号、Composer 状态机、事务模型选择器与跨 Runtime 会话连续性、持久化 Application Shell、多 Bot 群聊、一屏 10 卡 More、单色 Design System 与可信回归验收；真实模拟器定向 415 项单测、17 项 Shell 仪器测试与 1 项 App 冒烟测试全绿，最终 APK 以保留数据方式安装到真实模拟器，未完成的凭据闭环/Orca R1/旧能力逐项签核见 [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md)。  
+> 基线：`CN-Movn/develop/v1.0` @ `fea57f8`（tag `v0.1.6`，2026-12-20）；最新进展见 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md)、[08-test-and-verification-report.md](08-test-and-verification-report.md) §6–§8、[09-v1-product-rebuild.md](09-v1-product-rebuild.md)、[10-orca-integration-attack.md](10-orca-integration-attack.md)、[11-v2-experience-overhaul.md](11-v2-experience-overhaul.md)、[12-agent-brand-assets.md](12-agent-brand-assets.md) 与 [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md)。
 
 ## 1. 基线说明
 
@@ -38,6 +38,8 @@
 | [09-v1-product-rebuild.md](09-v1-product-rebuild.md) | 迭代 2：推翻预览壳层、正式新 UI 根、真实 Bots 与 More 10 目的地落地的记录与实测证据 |
 | [10-orca-integration-attack.md](10-orca-integration-attack.md) | Orca 产品化攻坚：R1 根因复测、AES-GCM/重连/二进制帧/能力声明、三个产品端口适配器、loopback 证据与替代架构 |
 | [11-v2-experience-overhaul.md](11-v2-experience-overhaul.md) | v2 体验重构：Onboarding、渐进式 Composer/统一模型选择、一屏 More/侧边栏、旧版能力迁移、Bot 健壮性与最终验证证据 |
+| [12-agent-brand-assets.md](12-agent-brand-assets.md) | 官方 Agent 品牌资产来源、SHA-256、许可/商标说明与组件接入约定 |
+| [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md) | v3 用户反馈 13 项整改逐项根因/修复/测试/真实模拟器证据/验收状态与最终交付记录 |
 | [adr/0001-compose-ui-and-design-system.md](adr/0001-compose-ui-and-design-system.md) | ADR：Compose 原生前端与自有设计系统 |
 | [adr/0002-runtime-strategy.md](adr/0002-runtime-strategy.md) | ADR：门控的 Orca 优先混合 Runtime 路线（路线已接受，默认主后端以 R1 通过为条件） |
 | [adr/0003-ports-data-ownership-and-migration.md](adr/0003-ports-data-ownership-and-migration.md) | ADR：领域端口、数据归属与兼容迁移 |

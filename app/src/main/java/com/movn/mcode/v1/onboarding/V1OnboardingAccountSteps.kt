@@ -52,6 +52,7 @@ import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MPillButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
@@ -170,19 +171,10 @@ private fun AuthCardHeader(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        MIconTile(
-            icon =
-                when (agent) {
-                    LocalAgent.OPEN_CODE -> Icons.Rounded.Terminal
-                    LocalAgent.CODEX -> Icons.Rounded.SmartToy
-                    LocalAgent.ANTIGRAVITY -> Icons.Rounded.Shield
-                },
-            tint =
-                when (agent) {
-                    LocalAgent.OPEN_CODE -> colors.categoryTerminal
-                    LocalAgent.CODEX -> colors.categorySubscription
-                    LocalAgent.ANTIGRAVITY -> colors.categoryGit
-                },
+        AgentBrandBadge(
+            agent = agent,
+            contentDescription = null,
+            size = 40.dp,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

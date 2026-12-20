@@ -285,3 +285,39 @@ orca-server-linux-arm64.tar.gz = ab2ded7d...e544e70    （一致）
 - R1 未通过：Orca 复测启动约 30s、空闲 PSS 约 517.5 MiB 超 ≤350 MB 预算；真实三 Agent E2E、ARM64 真机、Relay/legacy/device-key/压缩帧、生命周期/功耗/外联审计未完成；`ORCA_PRIMARY` 未启用。
 - Onboarding 的 Codex/Antigravity 完整安装与登录、Composer 麦克风语音、真实多会话侧边栏拖拽/筛选/归档批量操作、ADB 实机配对、无障碍/通知监听/悬浮窗、唤醒词下载/识别、GitHub 完整登录等仍需真机/用户凭据逐项验证。
 - 真实验证仅覆盖 x86_64 API 37 模拟器，未覆盖 ARM64 真机与 Android 8/10/12/14/16 矩阵。
+
+## 9. v3 用户反馈整改验证记录（2026-12-20）
+
+> 详细逐项验收见 [13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md)；证据目录：`D:\Workspace\Orca\MCode\v1-evidence-20261220-v3\`。隔离测试 AVD 为 `MCode_Test_API37`（端口 5556，`ANDROID_SERIAL=emulator-5556`，无窗口），真实用户模拟器 `emulator-5554` 全程未运行 connected test、未卸载/清数据，最终仅 `adb install -r`。
+
+### 9.1 最终构建与自动化测试
+- `:app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"`：**BUILD SUCCESSFUL**；最终 APK `app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk`，`40,517,595` 字节，SHA-256 `71DD97AF9F66C812AA4A472B58F23647C341F4928CB67F767B2D0EBA3146710A`；`:app:compileFdroidDebugAndroidTestKotlin`、`:feature:shell:compileDebugAndroidTestKotlin` 通过。
+- `verifyV1ModuleBoundaries`：**23 passed / 0 failed（PASS）**。
+- 模块单测：`core:common` **5**、`core:designsystem` **23**、`runtime:api` **12**、`runtime:orca` **59**、`feature:shell` **52**，全部 0 failed。
+- `:app:testFdroidDebugUnitTest` 定向过滤：**264 tests / 0 failed / 0 errors / 0 skipped**（含 `com.movn.mcode.v1.*`、`ChatViewModelModelConfigTest` 7、`ChatSessionSwitchTest` 15、`SessionHandoffTest` 10、`RuntimeCatalogPreviewTest` 4、schedule 61、`OnboardingGateTest` 6、`LegalDisclosureComplianceTest` 16 等）；合计本轮定向单测 **415 passed / 0 failed**。
+- 隔离 AVD 仪器测试：`:feature:shell:connectedDebugAndroidTest` **17 tests / 0 failed**（修正 `drawerConsumesBackBeforeActiveChatSlot` 的 Espresso 窗口焦点依赖为 `onBackPressedDispatcher` 派发真实返回事件，保持抽屉先消费/聊天后消费断言）；`:app:connectedFdroidDebugAndroidTest` **1 test / 0 failed**（`V1ProductSmokeTest`）。
+- 旧 app 全量 Windows 基线仍有 76 项环境/既有失败记录（2809 tests），本轮未删除/弱化测试、未把其宣称通过。
+- 全量测试结果摘要与 connected XML 已复制到证据目录 `automated-test-summary.txt` / test-results 子目录。
+
+### 9.2 隔离 AVD 真实 UI 证据（`01`–`27`）
+- 全新安装 6 步 Onboarding：`Step 1..6 of 6`、真实下载安装 OpenCode 1.19.6、认证卡仅两按钮并弹真实 OpenCode Go/API key 弹窗、跳过模型到 Summary 进入 Home Shell（`01`–`09`）。
+- 旧进度迁移：向测试 AVD 真实 `shared_prefs/mcode_v1_onboarding.xml` 注入旧键 `runtime` / `environment` 并 force-stop 重启，分别恢复第 3 步 Agents（显示已安装 1.19.6）与第 2 步 Permissions（`25`、`26`）。
+- Home 未聚焦/聚焦/键盘/事务模型 Sheet：`11` 聚焦展开、底部导航隐藏、`mInputShown=true`；`12` 加号直接打开 DocumentsUI PickActivity；`13`/`17` 事务 Sheet 右下角固定 `Confirm`；`14` 取消保持 Home；`17` 取消后 Chat 草稿保留；`19` 确认后 Sheet 关闭且同一 Chat/草稿保留未新建会话。
+- Shell 持续：Chat 草稿 `draftkeep` 切 More→Home 仍保留、底栏可见（`16`→`18`）；群聊 `teamdraft` 切 More→Bots 仍保留、底栏可见（`22`→`23`）；再次点 Home 从 Chat 回概览；More 一屏 10 卡（`10`）。
+- Bots 群聊：空态仅右上角 `+`（`20`）、`+` 菜单 `Create Bot`/`Create group chat`（`21`）；真实创建 Alpha/Beta 两 Bot 与 `Team` 群聊，Shell 内显示成员/接收人/@ 提及/广播/Send/底栏；退出回 Bots 列表 Group chats 区（`22`–`24`）。
+- 深色主题：测试 AVD 切系统深色后全新安装启动 Welcome（`27`），Shell 深色渲染由 Connected Compose 测试覆盖。
+- 真实发现的根 bug 修复后复测：`selectShellTab` 读取实时 `selectedTabKey`/`runtimeRegistry.selected`，Bots/More 点 Home 正常切换且不再误退 Home 聊天；测试 AVD 与真实设备分别验证。
+
+### 9.3 真实设备 `emulator-5554` 保留数据验收（`30`–`41`）
+- 最终 APK `adb -s emulator-5554 install -r`：**Success**；安装前/后与最终清单（`real-device-baseline-listing.txt`、`real-device-prebefore-install-listing.txt`、`real-device-post-install-listing.txt`、`real-device-final-listing.txt`）显示 `files/artifacts`、`files/bots`（`bots.json`）、`files/catalog-cache`、`files/runtime`、`shared_prefs`（含 `opencode_android_secure_settings.xml`、`mcode_v1_onboarding.xml`、`opencode_android_drafts.xml` 等）均保留；仅 `profileInstalled` 更新时间变化；未卸载/清数据/跑 connected test。
+- 启动直接进入新 Home Shell（`40`），未重新弹出 Onboarding；底部 Home/Bots/More 常驻；Home 折叠 Composer 仅“添加附件”（`30`）；聚焦展开显示真实模型胶囊（`35`）。
+- Bots 保留真实 Bot `测试 · OpenCode`（`31`），顶部 `+` 菜单含 `创建 Bot`/`创建群聊`（`32`）；侧边栏保留真实最近会话 `打招呼问候` / `打招呼` / `你好`（OpenCode/Codex）及项目筛选/归档/收件箱入口（`33`）。
+- More 一屏 10 卡与真实摘要（Agent 3 个可用、项目 1 个、已安排 0、Linux 环境就绪 1.19.6 等）（`34`）。
+- 统一模型选择器（`36`）：真实 `OpenCode · 已连接 · 1.19.6`、`Antigravity · 已连接 · 1.6.1`、`Codex · 已连接 · 0.179.0`，OpenCode Go 真实模型列表与当前 `DeepSeek V4.1 Flash 1214`，右下角固定 `确认` [902,2216][974,2268]；点击 Codex 行仅预览目标目录 `Codex · 已连接 · 0.179.0`/`OpenAI (Codex)` 模型（`37`），未切换活动 Runtime；按返回取消后 Home 模型仍为 `DeepSeek V4.1 Flash 1214 · 低`、未提交（`38`、`39`）。
+- 真实设备当前前台 `com.movn.mcode/com.yugahashimoto.andcode.MainActivity`、`versionName=0.1.6`；真实账号/API 凭据内容未读取、未打印、未写入证据。
+
+### 9.4 仍未关闭/未验证项
+- 真实凭据闭环：未输入 OpenCode API Key/OAuth、Codex ChatGPT/API Key、Antigravity Google 授权码；真实跨 Runtime 首次发送/旧会话物理删除、真实多 Bot 群聊回复与真实工具/交付完整闭环未在本轮实测（需用户凭据环境）。
+- Orca R1 仍未通过：启动约 30s、空闲 PSS 约 517.5 MiB 超预算；真实三 Agent E2E 缺 Agent 本体/凭据、ARM64/Relay/legacy/device-key/压缩帧/真实会话恢复等未完成；`ORCA_PRIMARY` 未启用。
+- 旧非核心设置能力逐项设备签核（语音/TTS/唤醒词真机、ADB 实机配对、Android 控制/无障碍/悬浮窗、GitHub 完整登录、Chat 麦克风输入等）与 ARM64/多 Android 版本矩阵仍待继续；仅 x86_64 API 37 模拟器验证。
+- 多 Bot 群聊无交互式 headless 审批 UI：auto-accept 关闭时返回 `PENDING_APPROVAL` 并允许重试（诚实能力边界）。

@@ -180,3 +180,21 @@
 | BT-03 | 记忆父链跨 Bot 校验、确定性截断/分隔符注入防护、stripContext 保留用户内容 | 新增 `BotPromptBuilderTest` 等单测 | [~] |
 | BT-04 | Bot 调度运行时按当前 Agent 解析、实时模型权威、失败也关联会话、Bot 通知/深链、启动损坏安全解码 | `BotScheduleExecutionTest`/schedule 单测 + 编译 | [~] 真机 Alarm/FGS 矩阵未跑 |
 | New | Onboarding 持久化/门控/旧安装继承/重入 | 30 项 onboarding 单测（Gate 10/State 9/Store 5/Sync 6）+ 模拟器全流程/重启/环境重入 | [~] 未含真实 Codex/Antigravity 安装与凭据登录 |
+
+## 11. v3 用户反馈整改补丁状态（2026-12-20，详见 13 与证据目录 `v1-evidence-20261220-v3`）
+
+> 仅记录本轮实际实现并取得编译/定向单测/隔离模拟器或真实设备保留数据证据的条目；`[~]` 表示 UI/核心测试通过但仍受外部凭据、真机矩阵或真实 Agent 闭环限制。
+
+| ID / 反馈项 | 本轮实现与根接线 | 验证证据 | 状态 |
+| --- | --- | --- | --- |
+| New-01 / Onboarding 6 步 | `V1OnboardingStep` 收敛 6 步并迁移 `environment→PERMISSIONS`、`runtime→AGENTS`；删除独立设备/Linux 页并保留真实检测安装 | Onboarding 4 组单测 + 定向 415 项；测试 AVD 真实 6 步、真实 OpenCode 1.19.6 安装、旧键 `runtime/environment` 注入后恢复第 3/2 步（`01`–`08`、`25`、`26`） | [x] 6 步/迁移已实测；真实账号闭环见 AC-01 |
+| AC-01 / OpenCode 认证卡 | 认证卡仅「Sign in to OpenCode / Set up later」两按钮；`preferredOpenCodeGoAuthMethodIndex` 直连 `SettingsViewModel.openProviderAuth("opencode-go")`，成功刷新真实 provider/model 与限额 | 测试 AVD 点击后直接出现真实「Sign in to OpenCode / API key / Continue / Cancel」弹窗（`05`、`06`）；真实设备保留 OpenCode Go 已连接与真实模型目录（`36`） | [x] UI/能力复用；未输入真实 key/OAuth |
+| AC-02 / AC-03 / 三 Agent 统一登录 | Codex/Antigravity 认证卡复用统一 `AuthCardHeader` 与两按钮交互、既有控制器流程 | 编译 + Onboarding/品牌 UI；测试 AVD 只选 OpenCode 故未实际进入 Codex/Antigravity 安装登录；真实设备三 Agent 均 Connected（`36`） | [~] 真实 OAuth/授权码登录待用户凭据 |
+| UI-01 / Application Shell 持久化 | 移除 `ROUTE_CHAT`，Home/Bots/群聊在 `V1ShellScreen` slot 内；双聊天上下文由 Activity VMStore 持有；`SaveableStateHolder` 保留 Tab/草稿/滚动；修复 `selectShellTab` 陈旧捕获 bug | Shell 52 单测 + 17 Connected Compose 测试；测试 AVD Chat 草稿跨 Tab 保留（`16`→`18`）、群聊草稿跨 Tab 保留（`22`→`23`）、底栏常驻；真实设备 Home/Bots/More 与数据保留（`30`、`31`、`40`、`41`） | [x] |
+| UI-02 / 设计系统与品牌 | 单色 Token/Material 全槽位映射、按钮按压态；官方品牌 `AgentBrandIcon/Badge` 全页面统一（Onboarding/ModelPicker/Agents/Subscriptions/ProviderConnect/Bot 编辑/MCP/环境/项目/Chat 空态/群聊回退） | designsystem 23 单测 + Legal 16 + 边界 23；测试 AVD 深色 Welcome（`27`）；真实设备三 Agent 品牌行（`36`、`37`）；商标/许可限制见 12 | [x] 固定色槽位限制已登记 |
+| UI-03 / CH-09 / Composer | 加号仅真实附件选择，删除混合扩展面板；`MProgressiveComposer` 纯状态机、未聚焦不强制展开、有内容保留、运行中 Stop 不跳模型；模型/工作区入口独立 | designsystem 23 + Shell 52/17；测试 AVD 加号直开 DocumentsUI（`12`）、聚焦展开/键盘/底栏隐藏（`11`、`16`）、草稿保留（`18`）；真实设备折叠仅“添加附件”（`30`、`35`） | [x] |
+| CH-14 / UI 模型选择器 | 事务本地 draft + 右下角固定确认、`onPreviewRuntime` 只预览不切换、`applying/applyError`、失败保留草稿；Home/Chat 根均接 `onConfirm`；运行中拒绝切换 | `V1ModelPickerTransactionTest` 16 + Logic 7 + Mapping 5 + ChatSessionController 8；测试 AVD Home/Chat 事务 Sheet 与确认/取消（`13`、`14`、`17`、`19`）；真实设备真实 OpenCode Go 模型目录、Codex 预览不切换、取消不改配置（`36`–`39`） | [x] |
+| CH-15 / 会话连续性 | `V1ChatModelConfig` 原子应用/回滚；`V1ChatSessionController` 交接消息/标题/目录/草稿/附件/图片/待替换链；根 `consumeAndApply` 同步 prefs；`SessionChainTracker.onDeleteSuperseded` 清理旧 session/effort/continuity/draft/search/cache | `V1ChatSessionControllerTest` 8 + `ChatViewModelModelConfigTest` 7 + `ChatSessionSwitchTest` 15 + `SessionHandoffTest` 10 全部通过；测试 AVD 同 Runtime 确认不新建会话且保留草稿（`19`）；真实设备仅预览+取消（`37`–`39`） | [x] 核心/根接线；跨 Runtime 真实发送待凭据环境 |
+| BT-01 / BT-02 / BT-04 / 群聊 | Bots 单按钮 `+` 菜单（创建 Bot/创建群聊），列表内重复入口删除；新增完整多 Bot 群聊领域/`groups.json` 原子持久化与备份/`@` 提及/广播/顺序并行编排/真实 Runtime 执行器/编辑器/聊天 UI；群聊嵌入 Bots Shell slot，退出回列表 | Bots/群聊 59 单测 + 调度 61 测试；测试 AVD 单 `+` 菜单（`20`、`21`）、创建 Alpha/Beta 与 `Team` 群聊、Shell 内群聊/底栏/草稿跨 Tab/返回列表（`22`–`24`）；真实设备保留 `测试` Bot 与菜单（`31`、`32`） | [~] 功能/UI/编排/持久化通过；真实凭据多 Bot 运行与交互审批未实测 |
+| UI-04 / More | 保持一屏 10 卡并重做 44dp 图标色块/单行状态/24dp 圆角/按压反馈/精简头部 | `V1MoreLayoutTest` 11 + Shell 52/17；测试 AVD 1080×2400 一屏 10 卡（`10`）；真实设备 10 卡与真实摘要全部可见（`34`） | [x] |
+| ST-01 / 回归体系 | 定向 415 项单测全绿；边界 23；Shell 仪器 17、App 冒烟 1；修正陈旧 SessionHandoff 期望与 Espresso 窗口焦点测试依赖；最终保留数据 `adb install -r` 验证旧数据完好 | 证据目录 `v1-evidence-20261220-v3`（截图/UI 树/测试摘要/真实设备前后清单）；`31`、`33`、`40`、`41`；未在 5554 运行 connected test | [x] 旧 Windows 全量基线 76 项既有失败继续披露 |

@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,12 +108,16 @@ import com.yugahashimoto.andcode.feature.chat.ChatPart
 import com.yugahashimoto.andcode.feature.chat.ChatUiState
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.TimelineEntry
+import com.yugahashimoto.andcode.feature.chat.V1ChatModelConfig
 import com.yugahashimoto.andcode.feature.chat.classifyChatError
 import com.yugahashimoto.andcode.feature.chat.groupConversationTimeline
+import com.movn.mcode.v1.components.AgentBrandIcon
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,6 +132,7 @@ private enum class V1ChatSheet { NONE, MODEL, WORKSPACE }
 fun V1ChatRoute(
     app: AndCodeApplication,
     chatViewModel: ChatViewModel,
+    sessionController: V1ChatSessionController,
     selectedRuntime: RuntimeTarget?,
     workspaces: List<WorkspaceRef>,
     botId: String? = null,
@@ -166,10 +172,19 @@ fun V1ChatRoute(
                 }
             }
         }.collectAsState(initial = runtimeTargets.associate { it.id to it.state.value })
+    val repositoryPreviewCatalogs by app.catalogRepository.previewCatalogs.collectAsState()
+    val sessionState by sessionController.state.collectAsState()
+    val previewCatalogMap =
+        remember(repositoryPreviewCatalogs, sessionState.previews) {
+            sessionState.previews + repositoryPreviewCatalogs
+        }
 
     var input by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf(V1ChatSheet.NONE) }
     var moreMenuOpen by remember { mutableStateOf(false) }
+    var modelApplyInFlight by remember { mutableStateOf(false) }
+    var modelApplyError by remember { mutableStateOf<String?>(null) }
+    var modelPreviewRuntimeId by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
 
@@ -229,6 +244,11 @@ fun V1ChatRoute(
             input = draft
             chatViewModel.consumeEditDraft()
         }
+    }
+    LaunchedEffect(chatState.restoredDraft) {
+        val restored = chatState.restoredDraft ?: return@LaunchedEffect
+        if (restored.isNotBlank()) input = restored
+        chatViewModel.consumeRestoredDraft()
     }
     LaunchedEffect(preferences.sendBehavior) {
         chatViewModel.setSendBehavior(preferences.sendBehavior)
@@ -415,8 +435,8 @@ fun V1ChatRoute(
                 else -> 0
             }
         } ?: 0
-    var lastTotalItems by remember { mutableStateOf(0) }
-    var scrollSession by remember { mutableStateOf(chatState.sessionId) }
+    var lastTotalItems by rememberSaveable { mutableIntStateOf(0) }
+    var scrollSession by rememberSaveable { mutableStateOf(chatState.sessionId) }
     LaunchedEffect(
         totalListItems,
         streamingTick,
@@ -439,8 +459,44 @@ fun V1ChatRoute(
         }
     }
 
+    val previewRuntimeCatalogs =
+        remember(
+            selectedRuntime?.id,
+            runtimeTargets,
+            targetStates,
+            previewCatalogMap,
+            preferences.autoAcceptPermissions,
+            preferences.codexFastMode,
+            preferences.hiddenModelKeys,
+            context,
+        ) {
+            buildV1PreviewRuntimeCatalogs(
+                context = context,
+                runtimeTargets = runtimeTargets,
+                runtimeTargetStates = targetStates,
+                previewCatalogs = previewCatalogMap,
+                committedRuntimeId = selectedRuntime?.id,
+                autoAcceptPermissions = preferences.autoAcceptPermissions,
+                fastModeEnabledFor = { preferences.codexFastMode == true },
+                hiddenModelKeys = preferences.hiddenModelKeys,
+            )
+        }
+    val transactionalPickerState =
+        pickerState.copy(
+            runtimeCatalogs = previewRuntimeCatalogs,
+            applying = modelApplyInFlight,
+            applyError = modelApplyError,
+        )
+
     val openModelSheet: () -> Unit = {
         focusManager.clearFocus()
+        modelApplyError = null
+        modelPreviewRuntimeId = null
+        sessionController.syncCommitted(
+            selectedRuntime?.id,
+            V1ChatModelConfig.fromState(chatState, preferences.autoAcceptPermissions),
+        )
+        sessionController.beginPicker()
         app.catalogRepository.refreshProvidersOnly()
         if (catalog.agents.isEmpty() && !catalog.agentsLoading) {
             app.catalogRepository.refreshAgents()
@@ -508,8 +564,22 @@ fun V1ChatRoute(
             onSelectVariant = { _, _, variant -> applyVariantSelection(variant) },
             onToggleFastMode = { enabled -> chatViewModel.setFastMode(enabled) },
             onToggleAutoAccept = { enabled -> app.preferences.setAutoAcceptPermissions(enabled) },
-            onRefreshProviders = { app.catalogRepository.refreshProvidersOnly() },
-            onRefreshAgents = { app.catalogRepository.refreshAgents() },
+            onRefreshProviders = {
+                val previewId = modelPreviewRuntimeId
+                if (previewId != null && previewId != selectedRuntime?.id) {
+                    coroutineScope.launch { sessionController.refreshPreview(previewId) }
+                } else {
+                    app.catalogRepository.refreshProvidersOnly()
+                }
+            },
+            onRefreshAgents = {
+                val previewId = modelPreviewRuntimeId
+                if (previewId != null && previewId != selectedRuntime?.id) {
+                    coroutineScope.launch { sessionController.refreshPreview(previewId) }
+                } else {
+                    app.catalogRepository.refreshAgents()
+                }
+            },
             onOpenSettings = {
                 sheet = V1ChatSheet.NONE
                 onOpenSettings()
@@ -528,6 +598,78 @@ fun V1ChatRoute(
                         open()
                     }
                 },
+            onPreviewRuntime = { runtimeId ->
+                if (!modelApplyInFlight) {
+                    modelPreviewRuntimeId = runtimeId
+                    modelApplyError = null
+                    coroutineScope.launch {
+                        if (runtimeId == selectedRuntime?.id) {
+                            app.catalogRepository.refreshProvidersOnly()
+                            if (agents.isEmpty() && !catalog.agentsLoading) {
+                                app.catalogRepository.refreshAgents()
+                            }
+                        } else {
+                            sessionController.refreshPreview(runtimeId)
+                        }
+                    }
+                }
+            },
+            onConfirm = { draft ->
+                if (!modelApplyInFlight) {
+                    modelApplyError = null
+                    modelPreviewRuntimeId = draft.runtimeId
+                    val model =
+                        findV1ModelForDraft(
+                            draft = draft,
+                            previewCatalogs = previewCatalogMap,
+                            currentProviders = providers,
+                            committedRuntimeId = selectedRuntime?.id,
+                        )
+                    val config = v1ModelPickerDraftToChatConfig(draft, model)
+                    modelApplyInFlight = true
+                    sessionController.beginPicker(draft.runtimeId, config)
+                    coroutineScope.launch {
+                        try {
+                            val result =
+                                sessionController.confirm(
+                                    chatViewModel = chatViewModel,
+                                    switchRuntime = { targetRuntimeId ->
+                                        app.selectRuntime(targetRuntimeId)
+                                        true
+                                    },
+                                    draftText = input,
+                                )
+                            when (result) {
+                                is V1ChatConfirmationResult.Applied -> {
+                                    applyV1ModelConfigToPreferences(app, result.config)
+                                    modelApplyInFlight = false
+                                    modelApplyError = null
+                                    sheet = V1ChatSheet.NONE
+                                }
+                                is V1ChatConfirmationResult.Switched -> {
+                                    applyV1ModelConfigToPreferences(
+                                        app,
+                                        result.pendingContinuation.config ?: config,
+                                    )
+                                    modelApplyInFlight = false
+                                    modelApplyError = null
+                                    sheet = V1ChatSheet.NONE
+                                }
+                                is V1ChatConfirmationResult.Failed -> {
+                                    modelApplyInFlight = false
+                                    modelApplyError = result.message
+                                }
+                            }
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (error: Exception) {
+                            modelApplyInFlight = false
+                            modelApplyError =
+                                error.message?.takeIf { it.isNotBlank() } ?: "切换模型失败"
+                        }
+                    }
+                }
+            },
         )
 
     val attachmentPicker =
@@ -654,6 +796,7 @@ fun V1ChatRoute(
                             V1ChatEmptyState(
                                 bot = bot,
                                 runtimeLabel = runtimeLabel,
+                                runtimeAgent = selectedRuntime?.agent,
                                 selection = selection,
                                 connectionBlockReason = connectionBlockReason,
                                 onOpenModelSheet = openModelSheet,
@@ -714,9 +857,16 @@ fun V1ChatRoute(
             when (sheet) {
                 V1ChatSheet.MODEL ->
                     V1ModelPickerSheet(
-                        state = pickerState,
+                        state = transactionalPickerState,
                         actions = pickerActions,
-                        onDismiss = { sheet = V1ChatSheet.NONE },
+                        onDismiss = {
+                            if (!modelApplyInFlight) {
+                                sheet = V1ChatSheet.NONE
+                                modelApplyError = null
+                                modelPreviewRuntimeId = null
+                                sessionController.cancelPicker()
+                            }
+                        },
                     )
                 V1ChatSheet.WORKSPACE ->
                     V1WorkspaceSheet(
@@ -1066,6 +1216,7 @@ private fun V1ChatLoadingView() {
 private fun V1ChatEmptyState(
     bot: Bot?,
     runtimeLabel: String,
+    runtimeAgent: LocalAgent?,
     selection: V1Selection,
     connectionBlockReason: String?,
     onOpenModelSheet: () -> Unit,
@@ -1134,7 +1285,12 @@ private fun V1ChatEmptyState(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                V1EmptyInfoRow(Icons.Rounded.Terminal, "运行环境", runtimeLabel)
+                V1EmptyInfoRow(
+                    Icons.Rounded.Terminal,
+                    "运行环境",
+                    runtimeLabel,
+                    brandAgent = runtimeAgent,
+                )
                 V1EmptyInfoRow(
                     Icons.Rounded.SmartToy,
                     "智能体",
@@ -1167,15 +1323,24 @@ private fun V1EmptyInfoRow(
     icon: ImageVector,
     label: String,
     value: String,
+    brandAgent: LocalAgent? = null,
 ) {
     val colors = MCode.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp),
-        )
+        if (brandAgent != null) {
+            AgentBrandIcon(
+                agent = brandAgent,
+                contentDescription = null,
+                size = 18.dp,
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Text(
             text = label,

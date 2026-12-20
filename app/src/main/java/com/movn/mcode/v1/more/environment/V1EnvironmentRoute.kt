@@ -80,6 +80,7 @@ import com.movn.mcode.core.designsystem.component.MProgressTone
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
 import com.movn.mcode.core.designsystem.theme.mcodeDarkThemeForLegacyPreference
+import com.movn.mcode.v1.components.AgentBrandIcon
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementUiState
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel
@@ -1157,6 +1158,12 @@ private fun V1MetadataCard(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        AgentBrandIcon(
+                            agent = agent,
+                            contentDescription = null,
+                            size = 18.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             localAgentLabel(agent),
                             style = MCode.typography.footnote,

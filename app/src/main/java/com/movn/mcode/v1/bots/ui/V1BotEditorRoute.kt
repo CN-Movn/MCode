@@ -72,6 +72,7 @@ import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotAvatar
 import com.movn.mcode.v1.bots.BotRepository
+import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.RuntimeState
@@ -1202,6 +1203,14 @@ private fun RuntimeTargetRow(
             }
         }
         Spacer(Modifier.width(10.dp))
+        target.agent?.let { agent ->
+            AgentBrandBadge(
+                agent = agent,
+                contentDescription = null,
+                size = 34.dp,
+            )
+            Spacer(Modifier.width(10.dp))
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
