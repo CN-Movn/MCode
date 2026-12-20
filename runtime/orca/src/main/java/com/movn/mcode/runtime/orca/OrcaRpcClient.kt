@@ -1,4 +1,4 @@
-package com.movn.mcode.runtime.orca
+﻿package com.movn.mcode.runtime.orca
 
 import com.movn.mcode.core.common.SecretRedactor
 import com.movn.mcode.runtime.api.RuntimeCallError
@@ -26,6 +26,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 
 enum class OrcaConnectionState {
     DISCONNECTED,
@@ -45,6 +47,7 @@ data class OrcaConnectionInfo(
     val pairedDeviceId: String?,
     val scope: String?,
     val authenticatedAtMillis: Long,
+    val cipher: String = OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305,
 )
 
 enum class OrcaRpcLogLevel { DEBUG, INFO, WARN }
@@ -87,9 +90,13 @@ class OrcaRpcClient(
     private val crypto: OrcaCrypto = LazySodiumOrcaCrypto,
     private val okHttpClient: OkHttpClient = createDefaultOkHttpClient(),
     private val logger: OrcaRpcLogger = OrcaRpcLogger.NONE,
+    private val offeredCiphers: List<String>? = null,
+    private val authClientCapabilities: List<String>? = null,
 ) {
     private val stateFlow = MutableStateFlow(OrcaConnectionState.DISCONNECTED)
     val state: StateFlow<OrcaConnectionState> = stateFlow.asStateFlow()
+
+    private val binaryFrameListeners = java.util.concurrent.CopyOnWriteArrayList<(ByteArray) -> Unit>()
 
     private val lifecycleLock = Any()
     private val idCounter = AtomicLong(0)
@@ -138,6 +145,7 @@ class OrcaRpcClient(
                     crypto = crypto,
                     pinnedDesktopPublicKey = pinnedDesktopPublicKey,
                     transport = OrcaE2eeV2Contract.TRANSPORT_DIRECT,
+                    ciphers = offeredCiphers,
                 )
             } catch (_: OrcaProtocolException) {
                 return RuntimeResult.Failure(OrcaRpcErrors.protocol("Invalid E2EE v2 client configuration"))
@@ -257,6 +265,36 @@ class OrcaRpcClient(
                 OrcaRpcErrors.disconnected("Orca RPC client is not connected"),
             )
         return connection.subscribe(method, params, onEvent, unsubscribeMethod, resolvedUnsubscribe, id)
+    }
+
+    /**
+     * Registers a listener for authenticated binary WebSocket payloads (for example terminal
+     * stream frames). Each payload is already decrypted with the active E2EE v2 session; the
+     * listener receives a defensive copy. Returned function removes the listener.
+     */
+    fun addBinaryFrameListener(listener: (ByteArray) -> Unit): () -> Unit {
+        binaryFrameListeners += listener
+        return { binaryFrameListeners.remove(listener) }
+    }
+
+    /**
+     * Sends an E2EE v2 binary payload (for example a terminal input frame). Returns
+     * [RuntimeCallError.NotSupported] when the client is not connected or has not authenticated.
+     */
+    fun sendBinary(payload: ByteArray): RuntimeResult<Unit> {
+        val connection = activeConnection
+            ?: return RuntimeResult.Failure(OrcaRpcErrors.disconnected("Orca RPC client is not connected"))
+        return connection.sendBinary(payload)
+    }
+
+    private fun dispatchBinaryFrame(payload: ByteArray) {
+        for (listener in binaryFrameListeners) {
+            try {
+                listener(payload.copyOf())
+            } catch (_: Exception) {
+                log(OrcaRpcLogLevel.WARN, "binary.listener_failed")
+            }
+        }
     }
 
     /** Closes the active WebSocket, fails pending calls/subscriptions, and clears key material. */
@@ -445,7 +483,7 @@ class OrcaRpcClient(
                                 stateUpdates += OrcaConnectionState.AUTHENTICATING to null
                                 val authFrame =
                                     try {
-                                        session.sealAuth(pairing.deviceToken)
+                                        session.sealAuth(pairing.deviceToken, authClientCapabilities)
                                     } catch (_: OrcaProtocolException) {
                                         failure = protocolFailure("Failed to create E2EE v2 authentication frame")
                                         null
@@ -511,6 +549,7 @@ class OrcaRpcClient(
                                                 pairedDeviceId = pairing.pairedDeviceId,
                                                 scope = pairing.scope,
                                                 authenticatedAtMillis = System.currentTimeMillis(),
+                                                cipher = session.selectedCipher,
                                             )
                                         phase = Phase.CONNECTED
                                         stateUpdates += OrcaConnectionState.CONNECTED to info
@@ -568,9 +607,28 @@ class OrcaRpcClient(
 
         override fun onMessage(
             webSocket: WebSocket,
-            bytes: okio.ByteString,
+            bytes: ByteString,
         ) {
-            terminate(protocolFailure("Unexpected binary WebSocket frame"), closeSocket = true)
+            var opened: ByteArray? = null
+            var failure: FailureSpec? = null
+            synchronized(this) {
+                if (terminated) return
+                if (phase != Phase.CONNECTED) {
+                    failure = protocolFailure("Unexpected binary WebSocket frame")
+                } else {
+                    opened =
+                        try {
+                            session.openBinary(bytes.toByteArray())
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (opened == null) {
+                        failure = protocolFailure("E2EE v2 binary frame could not be decrypted")
+                    }
+                }
+            }
+            opened?.let { dispatchBinaryFrame(it) }
+            failure?.let { terminate(it, closeSocket = true) }
         }
 
         override fun onClosing(
@@ -777,6 +835,51 @@ class OrcaRpcClient(
                 return handle
             }
             return handle
+        }
+
+        fun sendBinary(payload: ByteArray): RuntimeResult<Unit> {
+            var notConnected = false
+            var sealed: ByteArray? = null
+            var sealingError: RuntimeCallError? = null
+            synchronized(this) {
+                if (terminated || phase != Phase.CONNECTED) {
+                    notConnected = true
+                } else {
+                    try {
+                        sealed = session.sealBinary(payload)
+                    } catch (_: OrcaProtocolException) {
+                        sealingError = OrcaRpcErrors.protocol("E2EE v2 binary frame sealing failed")
+                    } catch (_: OrcaCryptoException) {
+                        sealingError = OrcaRpcErrors.protocol("E2EE v2 binary frame sealing failed")
+                    } catch (_: Exception) {
+                        sealingError = OrcaRpcErrors.protocol("E2EE v2 binary frame sealing failed")
+                    }
+                }
+            }
+            if (notConnected) {
+                return RuntimeResult.Failure(OrcaRpcErrors.disconnected("Orca RPC client is not connected"))
+            }
+            sealingError?.let { return RuntimeResult.Failure(it) }
+            val frame = sealed ?: return RuntimeResult.Failure(
+                OrcaRpcErrors.protocol("E2EE v2 binary frame sealing failed"),
+            )
+            val socket = webSocket
+                ?: return RuntimeResult.Failure(OrcaRpcErrors.disconnected("Orca WebSocket is not open"))
+            val sent =
+                try {
+                    socket.send(frame.toByteString())
+                } catch (_: Exception) {
+                    false
+                }
+            if (!sent) {
+                val error = OrcaRpcErrors.disconnected("Failed to send Orca binary frame")
+                terminate(
+                    FailureSpec(error, 1002, "send failed", OrcaConnectionState.DISCONNECTED),
+                    closeSocket = true,
+                )
+                return RuntimeResult.Failure(error)
+            }
+            return RuntimeResult.Success(Unit)
         }
 
         fun closeSubscription(handle: SubscriptionHandle) {

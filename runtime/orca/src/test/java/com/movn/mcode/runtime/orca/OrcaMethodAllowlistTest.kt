@@ -72,6 +72,48 @@ class OrcaMethodAllowlistTest {
     }
 
     @Test
+    fun productPolicyAllowsStructuredSessionLifecycleAndKeepsAdminMethodsDenied() {
+        val product = OrcaMethodAllowlist.product()
+        val required =
+            listOf(
+                "status.get",
+                "accounts.list",
+                "accounts.subscribe",
+                "accounts.unsubscribe",
+                "agentSession.agents",
+                "agentSession.create",
+                "agentSession.send",
+                "agentSession.cancel",
+                "agentSession.close",
+                "agentSession.history",
+                "agentSession.subscribe",
+                "agentSession.subscribeStatus",
+                "agentSession.unsubscribe",
+                "agentSession.respondToApproval",
+                "agentSession.respondToQuestion",
+                "agentSession.setOption",
+            )
+        for (method in required) assertTrue(method, product.isAllowed(method))
+        val denied =
+            listOf(
+                "accounts.removeCodex",
+                "accounts.removeClaude",
+                "accounts.selectCodex",
+                "device.remove",
+                "terminal.send",
+                "files.write",
+                "files.delete",
+                "worktree.rm",
+                "automation.create",
+                "bot.create",
+                "settings.set",
+            )
+        for (method in denied) assertFalse(method, product.isAllowed(method))
+        // Product policy is isolated from the default read-only policy.
+        assertFalse(OrcaMethodAllowlist.default().isAllowed("agentSession.send"))
+    }
+
+    @Test
     fun policiesConstructWithAppendReplaceAndIsolation() {
         val appended = OrcaMethodAllowlist.withAdditional(listOf("agentSession.agents"))
         assertTrue(appended.isAllowed("status.get"))

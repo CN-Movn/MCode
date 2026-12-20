@@ -452,8 +452,20 @@ object OrcaE2eeV2Framing {
         payloadKind: OrcaPayloadKind,
         counter: ULong,
         crypto: OrcaCrypto,
+        cipher: String = OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305,
     ): ByteArray {
         validateInputs(key, sessionId)
+        if (cipher == OrcaE2eeV2Contract.CIPHER_AES_256_GCM) {
+            if (!crypto.supportsAes256Gcm) {
+                throw OrcaCryptoException("AES-256-GCM seal primitive is unavailable")
+            }
+            val iv = encodeAesGcmIv(sessionId, direction, payloadKind, counter)
+            val aad = encodeHeader(sessionId, direction, payloadKind, counter)
+            return crypto.sealAes256Gcm(payload, iv, key, aad)
+        }
+        if (cipher != OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305) {
+            throw OrcaProtocolException(OrcaProtocolErrorKind.UNSUPPORTED_CIPHER, "Unsupported E2EE v2 cipher")
+        }
         val nonce = encodeNonce(sessionId, direction, payloadKind, counter)
         val header = encodeHeader(sessionId, direction, payloadKind, counter)
         val plaintext = ByteArray(HEADER_LENGTH + payload.size)
@@ -477,8 +489,18 @@ object OrcaE2eeV2Framing {
         payloadKind: OrcaPayloadKind,
         expectedCounter: ULong,
         crypto: OrcaCrypto,
+        cipher: String = OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305,
     ): ByteArray? {
         validateInputs(key, sessionId)
+        if (cipher == OrcaE2eeV2Contract.CIPHER_AES_256_GCM) {
+            if (!crypto.supportsAes256Gcm) return null
+            if (frame.size < OrcaJceAesGcm.IV_LENGTH + OrcaJceAesGcm.TAG_LENGTH) return null
+            val iv = encodeAesGcmIv(sessionId, direction, payloadKind, expectedCounter)
+            if (!regionEquals(frame, 0, iv)) return null
+            val aad = encodeHeader(sessionId, direction, payloadKind, expectedCounter)
+            return crypto.openAes256Gcm(frame, iv, key, aad)
+        }
+        if (cipher != OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305) return null
         if (frame.size < NONCE_LENGTH + MAC_LENGTH + HEADER_LENGTH) return null
         val nonce = encodeNonce(sessionId, direction, payloadKind, expectedCounter)
         if (!regionEquals(frame, 0, nonce)) return null
@@ -488,6 +510,26 @@ object OrcaE2eeV2Framing {
         val header = encodeHeader(sessionId, direction, payloadKind, expectedCounter)
         if (!regionEquals(plaintext, 0, header)) return null
         return plaintext.copyOfRange(HEADER_LENGTH, plaintext.size)
+    }
+
+    /**
+     * AES-256-GCM IV layout from `mobile-e2ee-v2-framing.ts`:
+     * `sessionId[0..2) || 0x02 || (direction << 1) | payloadKind || counter(uint64be)`.
+     */
+    fun encodeAesGcmIv(
+        sessionId: ByteArray,
+        direction: OrcaFrameDirection,
+        payloadKind: OrcaPayloadKind,
+        counter: ULong,
+    ): ByteArray {
+        require(sessionId.size == SESSION_ID_LENGTH) { "Invalid E2EE v2 session ID length" }
+        val iv = ByteArray(OrcaJceAesGcm.IV_LENGTH)
+        iv[0] = sessionId[0]
+        iv[1] = sessionId[1]
+        iv[2] = FRAME_VERSION.toByte()
+        iv[3] = ((direction.wireByte shl 1) or payloadKind.wireByte).toByte()
+        writeUint64(iv, 4, counter)
+        return iv
     }
 
     fun encodeNonce(
@@ -646,7 +688,15 @@ class OrcaE2eeV2ClientSession private constructor(
             )
         }
         val cipher = handshake.selectedCipher ?: OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305
-        if (cipher != OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305) {
+        if (cipher == OrcaE2eeV2Contract.CIPHER_AES_256_GCM && !crypto.supportsAes256Gcm) {
+            return OrcaReadyAcceptance.Rejected(
+                OrcaReadyFailure.UNSUPPORTED_CIPHER,
+                "Unsupported E2EE v2 cipher selection",
+            )
+        }
+        if (cipher != OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305 &&
+            cipher != OrcaE2eeV2Contract.CIPHER_AES_256_GCM
+        ) {
             return OrcaReadyAcceptance.Rejected(
                 OrcaReadyFailure.UNSUPPORTED_CIPHER,
                 "Unsupported E2EE v2 cipher selection",
@@ -700,7 +750,10 @@ class OrcaE2eeV2ClientSession private constructor(
 
     /** Seals the token auth frame at the current outbound counter (counter 0 on a fresh session). */
     @Synchronized
-    fun sealAuth(deviceToken: String): String {
+    fun sealAuth(
+        deviceToken: String,
+        clientCapabilities: List<String>? = null,
+    ): String {
         if (schedule == null) throw OrcaProtocolException(OrcaProtocolErrorKind.NOT_READY, "E2EE v2 ready has not been accepted")
         if (disposed) throw OrcaProtocolException(OrcaProtocolErrorKind.NOT_READY, "E2EE v2 session is closed")
         if (deviceToken.isEmpty()) {
@@ -715,6 +768,12 @@ class OrcaE2eeV2ClientSession private constructor(
                 put("v", OrcaE2eeV2Contract.VERSION)
                 put("transcriptHashB64", transcriptHash)
                 put("deviceToken", deviceToken)
+                if (!clientCapabilities.isNullOrEmpty()) {
+                    put(
+                        "clientCapabilities",
+                        buildJsonArray { clientCapabilities.forEach { add(JsonPrimitive(it)) } },
+                    )
+                }
             }.toString()
         return OrcaBase64.encodeStandard(sealBytes(authJson.toByteArray(Charsets.UTF_8), OrcaPayloadKind.TEXT))
     }
@@ -785,6 +844,7 @@ class OrcaE2eeV2ClientSession private constructor(
                 payloadKind = payloadKind,
                 counter = outboundCounter,
                 crypto = crypto,
+                cipher = selectedCipher,
             )
         outboundCounter++
         return frame
@@ -804,6 +864,7 @@ class OrcaE2eeV2ClientSession private constructor(
                 payloadKind = payloadKind,
                 expectedCounter = inboundCounter,
                 crypto = crypto,
+                cipher = selectedCipher,
             ) ?: return null
         inboundCounter++
         return plaintext
@@ -867,8 +928,12 @@ class OrcaE2eeV2ClientSession private constructor(
                             "Invalid E2EE v2 cipher list",
                         )
                     }
-                    // No AES-256-GCM primitive exists in this client; upstream filters it out before hello.
-                    ciphers.filter { it != OrcaE2eeV2Contract.CIPHER_AES_256_GCM }.takeIf { it.isNotEmpty() }
+                    // Upstream omits aes-256-gcm when the platform has no primitive for it.
+                    ciphers
+                        .filter {
+                            it != OrcaE2eeV2Contract.CIPHER_AES_256_GCM || crypto.supportsAes256Gcm
+                        }
+                        .takeIf { it.isNotEmpty() }
                 }
 
             val clientPublicKeyB64 = OrcaBase64.encodeStandard(keyPair.publicKey())

@@ -497,7 +497,7 @@ class OrcaE2eeV2Test {
                 ciphers = listOf("xsalsa20-poly1305", "aes-256-gcm"),
             )
         val helloCaps = cipherSession.helloJson["capabilities"] as JsonObject
-        assertEquals("""["xsalsa20-poly1305"]""", helloCaps["ciphers"].toString())
+        assertEquals("""["xsalsa20-poly1305","aes-256-gcm"]""", helloCaps["ciphers"].toString())
         val cipherReady =
             mutate {
                 put(

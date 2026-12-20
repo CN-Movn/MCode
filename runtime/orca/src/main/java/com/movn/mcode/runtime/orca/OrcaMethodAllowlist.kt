@@ -74,6 +74,33 @@ class OrcaMethodAllowlist(
                 "session.tabs.unsubscribe",
             )
 
+        /**
+         * Product runtime methods used by `OrcaAgentRuntimeAdapter` and
+         * `OrcaAccountCenterAdapter`. This is a deliberate opt-in superset of [DEFAULT_METHODS]:
+         * it only adds the structured-session lifecycle and account read methods the adapters
+         * actually call. Desktop-admin account/device/automation/files/terminal mutations stay
+         * denied unless a later feature explicitly adds them.
+         */
+        val PRODUCT_METHODS: Set<String> =
+            DEFAULT_METHODS +
+                linkedSetOf(
+                    "agentSession.agents",
+                    "agentSession.create",
+                    "agentSession.send",
+                    "agentSession.cancel",
+                    "agentSession.close",
+                    "agentSession.history",
+                    "agentSession.subscribe",
+                    "agentSession.subscribeStatus",
+                    "agentSession.unsubscribe",
+                    "agentSession.respondToApproval",
+                    "agentSession.respondToQuestion",
+                    "agentSession.setOption",
+                )
+
+        /** Default policy for the product facing Orca runtime adapter. */
+        fun product(): OrcaMethodAllowlist = OrcaMethodAllowlist(PRODUCT_METHODS)
+
         private val METHOD_NAME_PATTERN = Regex("^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 
         fun isValidMethodName(method: String): Boolean = METHOD_NAME_PATTERN.matches(method)

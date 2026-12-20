@@ -11,31 +11,31 @@ import com.movn.mcode.runtime.api.RuntimeCallError
  */
 class SubscriptionHandle internal constructor(
     /** Unique RPC request id that opened this stream; streaming events reuse the same id. */
-    val id: String,
-    val method: String,
+    override val id: String,
+    override val method: String,
     /** Resolved unsubscribe method, or null when the host ends this stream only on socket close. */
-    val unsubscribeMethod: String?,
+    override val unsubscribeMethod: String?,
     initialClosed: Boolean,
     initialError: RuntimeCallError?,
     private val onClose: (() -> Unit)?,
-) {
+) : OrcaManagedSubscription {
     private val lock = Any()
     private var closed = initialClosed
     private var errorValue: RuntimeCallError? = initialError
     private var subscriptionIdValue: String? = null
 
-    val isClosed: Boolean
+    override val isClosed: Boolean
         get() = synchronized(lock) { closed }
 
     /** Failure that closed this stream, if any (local refusal, error envelope, disconnect). */
-    val error: RuntimeCallError?
+    override val error: RuntimeCallError?
         get() = synchronized(lock) { errorValue }
 
     /** Host-named subscription id captured from stream results (e.g. accounts.subscribe ready). */
     val subscriptionId: String?
         get() = synchronized(lock) { subscriptionIdValue }
 
-    fun close() {
+    override fun close() {
         if (isClosed) return
         val closer = onClose
         if (closer == null) {

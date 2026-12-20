@@ -4,7 +4,9 @@ import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
 import java.security.MessageDigest
 import java.util.Base64
+import javax.crypto.Cipher
 import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -79,10 +81,120 @@ interface OrcaCrypto {
         key: ByteArray,
     ): ByteArray?
 
+    /**
+     * Whether AES-256-GCM primitives are available. Upstream E2EE v2 clients only offer
+     * `aes-256-gcm` in the hello `ciphers` list when both seal and open are implemented.
+     */
+    val supportsAes256Gcm: Boolean
+        get() = true
+
+    /**
+     * AES-256-GCM seal returning the upstream wire layout
+     * `[12-byte iv][16-byte tag][ciphertext]` with [aad] as the 42-byte frame header.
+     */
+    fun sealAes256Gcm(
+        plaintext: ByteArray,
+        iv: ByteArray,
+        key: ByteArray,
+        aad: ByteArray,
+    ): ByteArray = OrcaJceAesGcm.seal(plaintext, iv, key, aad)
+
+    /**
+     * AES-256-GCM open taking `[12-byte iv][16-byte tag][ciphertext]`; returns null when the
+     * IV does not match [iv], authentication fails, or the payload is malformed.
+     */
+    fun openAes256Gcm(
+        frame: ByteArray,
+        iv: ByteArray,
+        key: ByteArray,
+        aad: ByteArray,
+    ): ByteArray? = OrcaJceAesGcm.open(frame, iv, key, aad)
+
     companion object {
         const val KEY_BYTES = 32
         const val NONCE_BYTES = 24
         const val MAC_BYTES = 16
+    }
+}
+
+/**
+ * JVM/Android standard AES-256-GCM implementation used by E2EE v2 `aes-256-gcm` negotiation.
+ *
+ * Layout matches Orca upstream `sealNodeAes256Gcm` / `openNodeAes256Gcm`:
+ * `[12-byte IV][16-byte authentication tag][ciphertext]`, with the 42-byte E2EE frame header
+ * passed as AEAD associated data.
+ */
+internal object OrcaJceAesGcm {
+    const val IV_LENGTH = 12
+    const val TAG_LENGTH = 16
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val KEY_ALGORITHM = "AES"
+
+    fun seal(
+        plaintext: ByteArray,
+        iv: ByteArray,
+        key: ByteArray,
+        aad: ByteArray,
+    ): ByteArray {
+        requireInputs(iv, key)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.ENCRYPT_MODE,
+                SecretKeySpec(key, KEY_ALGORITHM),
+                GCMParameterSpec(TAG_LENGTH * 8, iv),
+            )
+            cipher.updateAAD(aad)
+            val ciphertextWithTag = cipher.doFinal(plaintext)
+            if (ciphertextWithTag.size < TAG_LENGTH) {
+                throw OrcaCryptoException("AES-256-GCM produced an invalid payload")
+            }
+            val ciphertextLength = ciphertextWithTag.size - TAG_LENGTH
+            val output = ByteArray(IV_LENGTH + TAG_LENGTH + ciphertextLength)
+            iv.copyInto(output, 0)
+            ciphertextWithTag.copyInto(output, IV_LENGTH, ciphertextLength, ciphertextWithTag.size)
+            ciphertextWithTag.copyInto(output, IV_LENGTH + TAG_LENGTH, 0, ciphertextLength)
+            return output
+        } catch (e: OrcaCryptoException) {
+            throw e
+        } catch (_: Throwable) {
+            throw OrcaCryptoException("AES-256-GCM sealing failed")
+        }
+    }
+
+    fun open(
+        frame: ByteArray,
+        iv: ByteArray,
+        key: ByteArray,
+        aad: ByteArray,
+    ): ByteArray? {
+        requireInputs(iv, key)
+        if (frame.size < IV_LENGTH + TAG_LENGTH) return null
+        for (index in 0 until IV_LENGTH) {
+            if (frame[index] != iv[index]) return null
+        }
+        val ciphertextLength = frame.size - IV_LENGTH - TAG_LENGTH
+        val ciphertextWithTag = ByteArray(ciphertextLength + TAG_LENGTH)
+        // JCE expects ciphertext||tag.
+        frame.copyInto(ciphertextWithTag, 0, IV_LENGTH + TAG_LENGTH, frame.size)
+        frame.copyInto(ciphertextWithTag, ciphertextLength, IV_LENGTH, IV_LENGTH + TAG_LENGTH)
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                SecretKeySpec(key, KEY_ALGORITHM),
+                GCMParameterSpec(TAG_LENGTH * 8, iv),
+            )
+            cipher.updateAAD(aad)
+            cipher.doFinal(ciphertextWithTag)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun requireInputs(iv: ByteArray, key: ByteArray) {
+        if (iv.size != IV_LENGTH) throw OrcaCryptoException("Invalid AES-256-GCM IV length")
+        if (key.size != OrcaCrypto.KEY_BYTES) throw OrcaCryptoException("Invalid AES-256-GCM key length")
     }
 }
 

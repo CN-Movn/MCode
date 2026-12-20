@@ -18,6 +18,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 
 /**
  * In-process fake Orca desktop speaking real E2EE v2 frames (via [TestOrcaCrypto]) on a
@@ -55,6 +56,10 @@ class FakeOrcaServer(
     @Volatile
     var authMode: AuthMode = AuthMode.NORMAL
 
+    /** Cipher the fake desktop selects when the client offers `capabilities.ciphers`. */
+    @Volatile
+    var cipherSelection: String? = null
+
     @Volatile
     var respond: (FakeConnection, JsonObject) -> Unit = { connection, request ->
         val id = (request["id"] as? JsonPrimitive)?.content ?: "unknown"
@@ -66,7 +71,9 @@ class FakeOrcaServer(
 
     val helloText = AtomicReference<String?>(null)
     val authJson = AtomicReference<JsonObject?>(null)
+    val authClientCapabilities = AtomicReference<List<String>?>(null)
     val receivedRequests = CopyOnWriteArrayList<JsonObject>()
+    val receivedBinaryFrames = CopyOnWriteArrayList<ByteArray>()
     val events = CopyOnWriteArrayList<String>()
     val opened = CountDownLatch(1)
 
@@ -135,6 +142,7 @@ class FakeOrcaServer(
         private val lock = Any()
         private var stage = Stage.AWAITING_HELLO
         private var schedule: OrcaE2eeV2KeySchedule? = null
+        private var negotiatedCipher: String = OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305
         private var inboundCounter = 0uL
         private var outboundCounter = 0uL
 
@@ -169,7 +177,30 @@ class FakeOrcaServer(
         }
 
         fun handleBinary(bytes: ByteArray) {
-            serverEvents("binary:${bytes.size}")
+            if (stage != Stage.READY) {
+                serverEvents("binary-before-ready:${bytes.size}")
+                return
+            }
+            val currentSchedule = schedule ?: return
+            val plaintext =
+                synchronized(lock) {
+                    OrcaE2eeV2Framing.open(
+                        frame = bytes,
+                        key = currentSchedule.mobileToDesktopKey,
+                        sessionId = currentSchedule.sessionId,
+                        direction = OrcaFrameDirection.MOBILE_TO_DESKTOP,
+                        payloadKind = OrcaPayloadKind.BINARY,
+                        expectedCounter = inboundCounter,
+                        crypto = crypto,
+                        cipher = negotiatedCipher,
+                    )?.also { inboundCounter++ }
+                }
+            if (plaintext == null) {
+                serverEvents("binary-decrypt-failed")
+                return
+            }
+            receivedBinaryFrames += plaintext
+            serverEvents("binary:${plaintext.size}")
         }
 
         private fun handleHelloLocked(text: String) {
@@ -210,6 +241,23 @@ class FakeOrcaServer(
                 } else {
                     clientNonceB64
                 }
+            val capabilities = hello["capabilities"] as? JsonObject
+            val offeredCiphers =
+                (capabilities?.get("ciphers") as? JsonArray)?.mapNotNull { element ->
+                    (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+                }
+            val chosenCipher =
+                if (offeredCiphers == null) {
+                    null
+                } else {
+                    val desired =
+                        cipherSelection
+                            ?: offeredCiphers.firstOrNull { it == OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305 }
+                            ?: offeredCiphers.firstOrNull()
+                            ?: return
+                    if (desired !in offeredCiphers) return
+                    desired
+                }
             val ready =
                 buildJsonObject {
                     put("type", "e2ee_ready")
@@ -228,6 +276,7 @@ class FakeOrcaServer(
                                     add("binary")
                                 },
                             )
+                            if (chosenCipher != null) put("cipher", chosenCipher)
                         },
                     )
                     put("context", context)
@@ -240,6 +289,7 @@ class FakeOrcaServer(
             socket.send(ready.toString())
             serverEvents("ready-sent")
             val handshake = OrcaE2eeV2Contract.validateHandshake(hello, ready) ?: return
+            negotiatedCipher = handshake.selectedCipher ?: OrcaE2eeV2Contract.CIPHER_XSALSA20_POLY1305
             val shared = crypto.sharedKey(desktopKeyPair.secretKey(), handshake.clientPublicKey)
             schedule =
                 OrcaE2eeV2KeyDerivation.derive(
@@ -294,14 +344,28 @@ class FakeOrcaServer(
             }
             val currentSchedule = schedule ?: return
             val expectedHash = Base64.getEncoder().encodeToString(currentSchedule.transcriptHash)
-            val keysValid =
-                auth.keys == setOf("type", "v", "transcriptHashB64", "deviceToken")
+            val baseKeys = setOf("type", "v", "transcriptHashB64", "deviceToken")
+            val hasCapabilities = auth.containsKey("clientCapabilities")
+            val keysValid = auth.keys == baseKeys || (hasCapabilities && auth.keys == baseKeys + "clientCapabilities")
+            val capabilitiesValid =
+                !hasCapabilities ||
+                    (auth["clientCapabilities"] as? JsonArray)?.all { element ->
+                        (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
+                    } == true
             val valid =
                 keysValid &&
+                    capabilitiesValid &&
                     auth.string("type") == "e2ee_auth" &&
                     auth.int("v") == 2 &&
                     auth.string("transcriptHashB64") == expectedHash &&
                     auth.string("deviceToken") == expectedToken
+            if (valid && hasCapabilities) {
+                authClientCapabilities.set(
+                    (auth["clientCapabilities"] as JsonArray).map {
+                        (it as JsonPrimitive).content
+                    },
+                )
+            }
             if (!valid) {
                 sendSealedLocked("""{"type":"e2ee_error","error":{"code":"unauthorized"}}""")
                 serverEvents("auth-invalid")
@@ -332,31 +396,46 @@ class FakeOrcaServer(
                     payloadKind = OrcaPayloadKind.TEXT,
                     expectedCounter = inboundCounter,
                     crypto = crypto,
+                    cipher = negotiatedCipher,
                 ) ?: return null
             inboundCounter++
             return String(plaintext, Charsets.UTF_8)
         }
 
-        private fun sendSealedLocked(plaintext: String): Boolean {
+        private fun sendSealedLocked(plaintext: String): Boolean =
+            sendSealedBytesLocked(plaintext.toByteArray(Charsets.UTF_8), OrcaPayloadKind.TEXT)
+
+        private fun sendSealedBytesLocked(
+            payload: ByteArray,
+            payloadKind: OrcaPayloadKind,
+        ): Boolean {
             val currentSchedule = schedule ?: return false
             if (outboundCounter == ULong.MAX_VALUE) return false
             val frame =
                 OrcaE2eeV2Framing.seal(
-                    payload = plaintext.toByteArray(Charsets.UTF_8),
+                    payload = payload,
                     key = currentSchedule.desktopToMobileKey,
                     sessionId = currentSchedule.sessionId,
                     direction = OrcaFrameDirection.DESKTOP_TO_MOBILE,
-                    payloadKind = OrcaPayloadKind.TEXT,
+                    payloadKind = payloadKind,
                     counter = outboundCounter,
                     crypto = crypto,
+                    cipher = negotiatedCipher,
                 )
             outboundCounter++
             return try {
-                socket.send(Base64.getEncoder().encodeToString(frame))
+                if (payloadKind == OrcaPayloadKind.BINARY) {
+                    socket.send(frame.toByteString())
+                } else {
+                    socket.send(Base64.getEncoder().encodeToString(frame))
+                }
             } catch (_: Exception) {
                 false
             }
         }
+
+        fun sendBinary(payload: ByteArray): Boolean =
+            synchronized(lock) { sendSealedBytesLocked(payload, OrcaPayloadKind.BINARY) }
 
         fun sendOk(
             id: String,
@@ -407,6 +486,15 @@ class FakeOrcaServer(
             synchronized(lock) {
                 try {
                     socket.send(text)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+
+        fun sendRawBinary(bytes: ByteArray): Boolean =
+            synchronized(lock) {
+                try {
+                    socket.send(bytes.toByteString())
                 } catch (_: Exception) {
                     false
                 }

@@ -962,6 +962,99 @@ class OrcaRpcClientTest {
         }
 
     @Test
+    fun authFrameCarriesConfiguredClientCapabilities() =
+        runBlocking {
+            withTimeout(10_000) {
+                val caps = OrcaClientCapabilities.PRODUCT
+                val fake = FakeOrcaServer(expectedToken = token)
+                fake.respond = { connection, request ->
+                    connection.sendOk(
+                        request.string("id")!!,
+                        buildJsonObject { put("runtimeId", "rt-caps") },
+                    )
+                }
+                val endpoint = enqueueServer(fake)
+                val client =
+                    OrcaRpcClient(
+                        crypto = TestOrcaCrypto(),
+                        okHttpClient =
+                            OkHttpClient.Builder()
+                                .connectTimeout(1, TimeUnit.SECONDS)
+                                .readTimeout(0, TimeUnit.MILLISECONDS)
+                                .build(),
+                        authClientCapabilities = caps,
+                    ).also { clients += it }
+                connectOk(client, endpoint.url, timeoutMillis = 2000)
+                val auth = fake.authJson.get()!!
+                assertEquals(setOf("type", "v", "transcriptHashB64", "deviceToken", "clientCapabilities"), auth.keys)
+                assertEquals(caps, fake.authClientCapabilities.get())
+                assertEquals("""["agent-session.structured.v1","agent-session.structured.registered-agents.v1","agent-session.turn-item.v1","agent-session.subscribe-installs-host.v1","agent-session.question-answers.v1","agent-session.accepted-send.v1","agent-session.pending-send-result.v1"]""", auth["clientCapabilities"].toString())
+                val status = client.request("status.get")
+                assertTrue(status is RuntimeResult.Success)
+                client.close()
+            }
+        }
+
+    @Test
+    fun aesGcmNegotiatesWithFakeServerWhenOffered() =
+        runBlocking {
+            withTimeout(10_000) {
+                val fake = FakeOrcaServer(expectedToken = token).apply { cipherSelection = "aes-256-gcm" }
+                fake.respond = { connection, request ->
+                    val id = request.string("id")!!
+                    connection.sendOk(
+                        id,
+                        buildJsonObject {
+                            put("runtimeId", "rt-aes")
+                            put("binaryProbe", "ok")
+                        },
+                    )
+                }
+                val endpoint = enqueueServer(fake)
+                val client =
+                    OrcaRpcClient(
+                        crypto = TestOrcaCrypto(),
+                        okHttpClient =
+                            OkHttpClient.Builder()
+                                .connectTimeout(1, TimeUnit.SECONDS)
+                                .readTimeout(0, TimeUnit.MILLISECONDS)
+                                .build(),
+                        offeredCiphers = listOf("aes-256-gcm", "xsalsa20-poly1305"),
+                    ).also { clients += it }
+                val info = connectOk(client, endpoint.url, timeoutMillis = 2000)
+                assertEquals("aes-256-gcm", info.cipher)
+                val hello = Json.parseToJsonElement(fake.helloText.get()!!) as JsonObject
+                val caps = hello["capabilities"] as JsonObject
+                assertEquals("""["aes-256-gcm","xsalsa20-poly1305"]""", caps["ciphers"].toString())
+                val status = client.request("status.get")
+                assertTrue("status failed: $status", status is RuntimeResult.Success)
+                assertEquals(
+                    "rt-aes",
+                    ((status as RuntimeResult.Success).value as JsonObject).string("runtimeId"),
+                )
+
+                // Binary payloads also work under AES-GCM framing (shared counter sequence).
+                val received = CopyOnWriteArrayList<ByteArray>()
+                val binaryLatch = CountDownLatch(1)
+                client.addBinaryFrameListener { bytes ->
+                    received += bytes
+                    binaryLatch.countDown()
+                }
+                assertTrue(fake.connection!!.sendBinary(byteArrayOf(4, 5, 6)))
+                assertTrue(binaryLatch.await(2, TimeUnit.SECONDS))
+                assertEquals(listOf("4,5,6"), received.map { it.joinToString(",") })
+                val sent = client.sendBinary(byteArrayOf(7, 8))
+                assertTrue(sent is RuntimeResult.Success)
+                val deadline = System.currentTimeMillis() + 2000
+                while (fake.receivedBinaryFrames.isEmpty() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(10)
+                }
+                assertEquals(listOf("7,8"), fake.receivedBinaryFrames.map { it.joinToString(",") })
+                client.close()
+            }
+        }
+
+    @Test
     fun invalidEndpointOverrideAndArgumentsFailLocally() =
         runBlocking {
             withTimeout(5_000) {
