@@ -283,4 +283,6 @@ data class V1ShellActions(
     val onConfirmModelPicker: ((V1ModelPickerDraft) -> Unit)? = null,
     /** Dismissing the overview picker without confirming discards its staged draft/error state. */
     val onCancelModelPicker: (() -> Unit)? = null,
+    /** Called once the user starts typing a Home overview prompt so the agent can warm up early. */
+    val onHomePromptActivity: () -> Unit = {},
 )

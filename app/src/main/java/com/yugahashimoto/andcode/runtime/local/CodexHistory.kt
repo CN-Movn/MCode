@@ -24,7 +24,7 @@ private const val USER_ROLE = "user"
 private const val DEFAULT_PAGE_SIZE = 100
 private const val DEFAULT_MAX_PAGES = 50
 private const val METHOD_NOT_FOUND = -32601L
-private const val SEND_WAIT_TIMEOUT_MILLIS = 20_000L
+private const val SEND_WAIT_TIMEOUT_MILLIS = 3_000L
 private const val FETCH_TIMEOUT_MILLIS = 60_000L
 private const val TAG = "CodexHistory"
 

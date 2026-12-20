@@ -135,6 +135,7 @@ class LocalOpenCodeAcpRuntime(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val processLock = Mutex()
+    private val appliedPromptConfigs = ConcurrentHashMap<String, PromptSessionConfig>()
     private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
@@ -251,6 +252,15 @@ class LocalOpenCodeAcpRuntime(
             OpenCodeHealth(healthy = true, version = version)
         }
 
+    /**
+     * Starts and initializes the ACP process before the user's first prompt, hiding most of the
+     * cold-start cost behind typing. No-op when OpenCode is not installed.
+     */
+    suspend fun warmUp() {
+        if (installedRuntimeProvider()?.openCode?.isFile != true) return
+        ensureClient()
+    }
+
     suspend fun stop() {
         processLock.withLock {
             stopLocked()
@@ -265,6 +275,7 @@ class LocalOpenCodeAcpRuntime(
                 existing
             }
         attachedSessions.clear()
+        appliedPromptConfigs.clear()
         val runningTurns = activeTurns.entries.toList()
         runningTurns.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
@@ -357,6 +368,7 @@ class LocalOpenCodeAcpRuntime(
         synchronized(processStateLock) {
             if (activeProcess !== ended) return
             attachedSessions.clear()
+        appliedPromptConfigs.clear()
             lastExitAtMillis = nowMillis()
             restartCount++
             activeProcess = null
@@ -981,32 +993,46 @@ class LocalOpenCodeAcpRuntime(
         sessionId: String,
         request: PromptRequest,
     ): OpenCodeModelReference? {
+        val previous = appliedPromptConfigs[sessionId]
         var selected = sessionModels[sessionId]
         val providerId = request.providerId?.takeIf(String::isNotBlank)
         val modelId = request.modelId?.takeIf(String::isNotBlank)
+        var next = previous ?: PromptSessionConfig()
         if (providerId != null && modelId != null) {
-            val baseModel = "$providerId/$modelId"
-            // A missing/renamed model must fail the turn instead of silently prompting with the
-            // session's previous model while the picker keeps showing the requested one.
-            val result = client.setConfigOption(sessionId, KEY_MODEL, baseModel)
-            if (result.configOptions.isNotEmpty()) {
-                latestConfigOptions = result.configOptions
+            val modelKey = "$providerId/$modelId"
+            if (modelKey != previous?.modelKey) {
+                // A missing/renamed model must fail the turn instead of silently prompting with the
+                // session's previous model while the picker keeps showing the requested one.
+                val result = client.setConfigOption(sessionId, KEY_MODEL, modelKey)
+                if (result.configOptions.isNotEmpty()) {
+                    latestConfigOptions = result.configOptions
+                }
+                selected =
+                    modelReferenceFrom(result.configOptions)
+                        ?: OpenCodeModelReference(providerId = providerId, modelId = modelId)
+                rememberSessionModel(sessionId, selected)
+                next = next.copy(modelKey = modelKey)
             }
-            selected =
-                modelReferenceFrom(result.configOptions)
-                    ?: OpenCodeModelReference(providerId = providerId, modelId = modelId)
-            rememberSessionModel(sessionId, selected)
         }
         val variant = request.variant?.takeIf(String::isNotBlank)
-        if (variant != null) {
+        if (variant != null && variant != previous?.variant) {
             runCatching { client.setConfigOption(sessionId, "effort", variant) }
+            next = next.copy(variant = variant)
         }
         val agent = request.agent?.takeIf(String::isNotBlank)
-        if (agent != null) {
+        if (agent != null && agent != previous?.agent) {
             runCatching { client.setMode(sessionId, agent) }
+            next = next.copy(agent = agent)
         }
+        appliedPromptConfigs[sessionId] = next
         return selected
     }
+
+    private data class PromptSessionConfig(
+        val modelKey: String? = null,
+        val variant: String? = null,
+        val agent: String? = null,
+    )
 
     suspend fun abortSession(sessionId: String): Boolean =
         withContext(Dispatchers.IO) {
@@ -1104,6 +1130,7 @@ class LocalOpenCodeAcpRuntime(
         val hadStoredMessages = messageStore.list(sessionId).isNotEmpty()
         messageStore.remove(sessionId)
         val removedTodos = todosBySession.remove(sessionId) != null
+        appliedPromptConfigs.remove(sessionId)
         historyLoadLocks.remove(sessionId)
         return removedAttached ||
             removedDirectory ||

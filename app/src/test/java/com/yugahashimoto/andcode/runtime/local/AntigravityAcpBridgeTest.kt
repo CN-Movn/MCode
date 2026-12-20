@@ -159,6 +159,37 @@ class AntigravityAcpBridgeTest {
             }
         }
 
+    @Test
+    fun `repeated turns with unchanged config do not resend configuration requests`() =
+        runBlocking {
+            val server = startFakeServer("acp-cache") { _, _, _ -> }
+            val events = Collections.synchronizedList(mutableListOf<OpenCodeEvent>())
+            val bridge = AntigravityAcpBridge({ server.transport }, { events += it })
+            try {
+                repeat(2) { index ->
+                    bridge.sendTurn(
+                        appSessionId = "app-cache",
+                        workingDirectory = "/workspace",
+                        existingConversationId = null,
+                        promptText = "turn $index",
+                        attachments = emptyList(),
+                        model = "gemini-4-neon-high",
+                        variant = "high",
+                        permissionMode = AntigravityPermissionMode.ACCEPT_EDITS,
+                    )
+                }
+
+                val configIds =
+                    server.received
+                        .filter { it["method"]?.jsonPrimitive?.content == "session/set_config_option" }
+                        .map { it["params"]!!.jsonObject["configId"]!!.jsonPrimitive.content }
+                assertEquals(listOf("mode", "model", "thought_level"), configIds)
+            } finally {
+                bridge.close()
+                server.thread.join(2_000)
+            }
+        }
+
     private fun startFakeServer(
         acpSessionId: String,
         rejectAutoMode: Boolean = false,

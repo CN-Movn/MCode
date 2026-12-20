@@ -49,6 +49,12 @@ interface OpenCodeBackend {
 
     suspend fun health(): OpenCodeHealth
 
+    /**
+     * Starts the persistent agent connection ahead of the first prompt, when the backend supports
+     * it. Best-effort: a failure here must never prevent a later real send from trying again.
+     */
+    suspend fun warmUp() {}
+
     suspend fun listSessions(directory: String? = null): List<OpenCodeSession>
 
     /**

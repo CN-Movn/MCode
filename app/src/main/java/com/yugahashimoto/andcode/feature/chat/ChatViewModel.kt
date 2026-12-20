@@ -87,6 +87,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ToolStatus { PENDING, RUNNING, COMPLETED, ERROR, UNKNOWN }
 
@@ -369,7 +370,7 @@ data class PendingQuestionUi(
 }
 
 internal const val MAX_TOOL_OUTPUT_CHARS = 4000
-internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
+internal const val RESPONSE_POLL_INTERVAL_MS = 1500L
 private const val CODEX_TURN_PREFIX = "codex-turn-"
 private const val STEER_TIMEOUT_MS = 30_000L
 internal const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
@@ -1189,6 +1190,27 @@ class ChatViewModel(
     private var streamError: String? = null
     private var stickySessionError: String? = null
 
+    private val warmUpStarted = AtomicBoolean(false)
+
+    /**
+     * Starts the active agent's persistent connection ahead of the first prompt, so its process
+     * boot and ACP handshake overlap with the user reading or typing instead of delaying the reply.
+     */
+    fun warmUp() {
+        val currentBackend = backend ?: return
+        if (!warmUpStarted.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                currentBackend.warmUp()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                // A failed warm-up is retried the next time the chat screen is entered.
+                warmUpStarted.set(false)
+            }
+        }
+    }
+
     init {
         listOfNotNull(removedSessionIds, supersededSessionIds, archivedSessionIds).forEach { hiddenIds ->
             viewModelScope.launch {
@@ -1890,32 +1912,39 @@ class ChatViewModel(
         }
     }
 
+    private suspend fun applyContextUsage(
+        currentBackend: OpenCodeBackend,
+        sessionId: String,
+        messages: List<OpenCodeMessage>,
+    ) {
+        val latestMessageTokens =
+            messages.asReversed()
+                .firstNotNullOfOrNull { message ->
+                    message.info.tokens?.contextUsed
+                        ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
+                }
+        val used = latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
+        val usage = summarizeSessionUsage(messages)
+        _uiState.update {
+            // Only onto the chat it was read for: a slow read must not give another chat
+            // these totals or its context-window token count.
+            if (it.sessionId != sessionId) {
+                it
+            } else {
+                it.copy(
+                    contextTokensUsed = used,
+                    sessionUsage = if (currentBackend is CodexTarget) it.sessionUsage else usage,
+                )
+            }
+        }
+    }
+
     private fun refreshContextUsage(sessionId: String) {
         val currentBackend = backend ?: return
         viewModelScope.launch {
             runCatching {
                 val messages = currentBackend.listMessages(sessionId)
-                val latestMessageTokens =
-                    messages.asReversed()
-                        .firstNotNullOfOrNull { message ->
-                            message.info.tokens?.contextUsed
-                                ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
-                        }
-                val used = latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
-                used to summarizeSessionUsage(messages)
-            }.onSuccess { (used, usage) ->
-                _uiState.update {
-                    // Only onto the chat it was read for: a slow read must not give another chat
-                    // these totals or its context-window token count.
-                    if (it.sessionId != sessionId) {
-                        it
-                    } else {
-                        it.copy(
-                            contextTokensUsed = used,
-                            sessionUsage = if (currentBackend is CodexTarget) it.sessionUsage else usage,
-                        )
-                    }
-                }
+                applyContextUsage(currentBackend, sessionId, messages)
             }
         }
     }
@@ -2134,7 +2163,7 @@ class ChatViewModel(
                     }
                     // A transcript can name a model its provider no longer offers.
                     revalidateModelSelection()
-                    refreshContextUsage(sessionId)
+                    runCatching { applyContextUsage(currentBackend, sessionId, messages) }
                     // A turn that ended while another chat was on screen never reached this chat's
                     // idle handler, so drain its held prompts here when it is reopened - after the
                     // selection above has been restored from this chat's own transcript, so the
@@ -3893,7 +3922,7 @@ class ChatViewModel(
                 }
 
                 if (continuationEpoch != continuationEpochSnapshot) return@runCatching
-                refreshSentTitle(currentBackend, targetSessionId)
+                launchSentTitleRefresh(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
@@ -3908,6 +3937,13 @@ class ChatViewModel(
                 )
             }
         }
+    }
+
+    private fun launchSentTitleRefresh(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+    ) {
+        viewModelScope.launch { refreshSentTitle(currentBackend, targetSessionId) }
     }
 
     private suspend fun refreshSentTitle(
@@ -4050,7 +4086,7 @@ class ChatViewModel(
         finalizeTurnArtifacts()
         // Refresh after the final assistant message is persisted. The pre-send refresh only
         // contains the previous turn's tokens.
-        refreshContextUsage(targetSessionId)
+        runCatching { applyContextUsage(currentBackend, targetSessionId, serverMessages) }
         // The turn ended through this fallback rather than the runtime's own idle, so the idle
         // handler will not drain the queue: a prompt sent while the run was going would wait
         // forever.
@@ -5091,7 +5127,6 @@ class ChatViewModel(
         if (sessionId in pendingInterrupts) return
         val retainedIds = settleStreamingMessages()
         finalizeTurnArtifacts()
-        refreshContextUsage(sessionId)
         refreshMessages(sessionId, retainedIds)
         onSessionCreated()
         drainQueue()
@@ -5153,6 +5188,7 @@ class ChatViewModel(
                         if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
                     }
                 }
+                runCatching { applyContextUsage(currentBackend, sessionId, messages) }
             }
         }
     }

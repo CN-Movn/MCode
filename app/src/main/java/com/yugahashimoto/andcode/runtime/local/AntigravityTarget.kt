@@ -107,6 +107,10 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
 
     override suspend fun health(): OpenCodeHealth = connect().getOrElse { OpenCodeHealth(false, "") }
 
+    override suspend fun warmUp() {
+        withContext(Dispatchers.IO) { runCatching { runtime.warmUp() } }
+    }
+
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> = runtime.listSessions(directory).map { it.toSession() }
 
     override suspend fun createSession(

@@ -123,6 +123,12 @@ class AntigravityRuntime(
 
     fun events(): Flow<OpenCodeEvent> = events
 
+    /** Starts the persistent `agy acp --stdio` process ahead of the first prompt when installed. */
+    suspend fun warmUp() {
+        if (!isInstalled()) return
+        acpBridge.warmUp()
+    }
+
     fun auth() = authCoordinator
 
     fun isInstalled(): Boolean =

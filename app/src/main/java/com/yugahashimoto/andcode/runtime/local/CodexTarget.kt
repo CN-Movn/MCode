@@ -132,6 +132,10 @@ class CodexTarget(
 
     override suspend fun health(): OpenCodeHealth = connect().getOrElse { OpenCodeHealth(false, "") }
 
+    override suspend fun warmUp() {
+        withContext(Dispatchers.IO) { runCatching { runtime.warmUp() } }
+    }
+
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> = withContext(Dispatchers.IO) { runtime.listSessions() }
 
     override suspend fun createSession(

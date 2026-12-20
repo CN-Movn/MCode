@@ -2047,6 +2047,7 @@ fun MCodeV1App(
                 }
             },
             onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
+            onHomePromptActivity = homeChatViewModel::warmUp,
         )
 
     val popBack: () -> Unit = {

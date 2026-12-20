@@ -161,6 +161,9 @@ fun V1ChatRoute(
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
 
+    // Start the active agent process as soon as the chat screen is visible, before the first send.
+    LaunchedEffect(chatViewModel) { chatViewModel.warmUp() }
+
     val chatState by chatViewModel.uiState.collectAsState()
     val preferences by app.preferences.state.collectAsState()
     val catalog by app.catalogRepository.state.collectAsState()

@@ -136,6 +136,11 @@ class LocalRuntimeTarget(
         runtimeManager.restart().getOrThrow()
     }
 
+    override suspend fun warmUp() {
+        if (runtimeManager.status() !is LocalRuntimeStatus.Ready) return
+        backend.warmUp()
+    }
+
     override suspend fun connect(): Result<OpenCodeHealth> {
         val localStatus = withContext(Dispatchers.IO) { runtimeManager.status() }
         if (localStatus !is LocalRuntimeStatus.Ready) {

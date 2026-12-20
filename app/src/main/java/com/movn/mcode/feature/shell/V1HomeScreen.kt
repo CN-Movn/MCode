@@ -80,6 +80,10 @@ internal fun V1HomeScreen(
         }
     }
 
+    LaunchedEffect(prompt.isNotBlank()) {
+        if (prompt.isNotBlank()) actions.onHomePromptActivity()
+    }
+
     val pickerState =
         home.modelPicker
             ?: remember(

@@ -2855,6 +2855,69 @@ class LocalOpenCodeBackendTest {
             assertEquals("build", plan.agent)
         }
 
+    @Test
+    fun `repeated prompts with unchanged model mode and effort skip redundant configuration RPCs`() =
+        runBlocking {
+            val configCalls = CopyOnWriteArrayList<String>()
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_cached_cfg") }))
+                        "session/set_config_option" -> {
+                            configCalls += params?.get("configId")?.jsonPrimitive?.content.orEmpty()
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                        "session/set_mode" -> {
+                            configCalls += "mode"
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Cached", directory = "/workspace/app")
+            val request =
+                PromptRequest(
+                    text = "hi",
+                    providerId = "anthropic",
+                    modelId = "claude-sonnet-4-5",
+                    variant = "high",
+                    agent = "build",
+                )
+            sendAndAwaitIdle(backend, "ses_cached_cfg", request)
+            sendAndAwaitIdle(backend, "ses_cached_cfg", request.copy(text = "again"))
+
+            assertEquals(listOf("model", "effort", "mode"), configCalls)
+        }
+
+    @Test
+    fun `warmUp initializes the ACP process before the first prompt`() =
+        runBlocking {
+            val initCalls = AtomicInteger(0)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> {
+                            initCalls.incrementAndGet()
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        }
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            backend.warmUp()
+            backend.warmUp()
+            backend.listSessions()
+
+            assertEquals(1, initCalls.get())
+            assertTrue(runtime.isProcessRunning())
+        }
+
     /** Forwards every byte to [target] and reports each completed line, so tests can see what the client wrote. */
     private class LineRecordingOutputStream(
         private val target: OutputStream,

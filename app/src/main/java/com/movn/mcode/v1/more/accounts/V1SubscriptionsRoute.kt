@@ -676,10 +676,19 @@ private fun QuotaCard(
     MCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MIconTile(
-                    icon = Icons.Rounded.BarChart,
-                    tint = colors.categorySubscription,
-                )
+                val agent = target.agent
+                if (agent != null) {
+                    AgentBrandBadge(
+                        agent = agent,
+                        contentDescription = agentDisplayName(agent.id),
+                        size = 40.dp,
+                    )
+                } else {
+                    MIconTile(
+                        icon = Icons.Rounded.BarChart,
+                        tint = colors.categorySubscription,
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

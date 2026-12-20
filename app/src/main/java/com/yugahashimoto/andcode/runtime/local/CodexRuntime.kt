@@ -163,6 +163,12 @@ class CodexRuntime(
         return CodexInstaller.isInstalledIn(rootfs)
     }
 
+    /** Starts the shared app-server before the first prompt so the first turn is not held up by startup. */
+    suspend fun warmUp() {
+        if (!isInstalled()) return
+        ensureServerProcess()
+    }
+
     suspend fun install(abi: String): String {
         val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
         cachedVersion = null

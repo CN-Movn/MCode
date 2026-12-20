@@ -64,6 +64,8 @@ class LocalOpenCodeBackend(
 
     suspend fun stopProcess() = acpRuntime.stop()
 
+    override suspend fun warmUp() = acpRuntime.warmUp()
+
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = acpRuntime.storedMessages(sessionId)
 
     override suspend fun health(): OpenCodeHealth = acpRuntime.health()

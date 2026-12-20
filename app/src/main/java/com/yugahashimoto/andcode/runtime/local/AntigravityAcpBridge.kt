@@ -62,12 +62,18 @@ internal class AntigravityAcpBridge(
     private val appToAcp = ConcurrentHashMap<String, String>()
     private val acpToApp = ConcurrentHashMap<String, String>()
     private val sessionModes = ConcurrentHashMap<String, AntigravityPermissionMode>()
+    private val appliedSessionConfigs = ConcurrentHashMap<String, AppliedSessionConfig>()
     private val activeTurns = ConcurrentHashMap<String, TurnAccumulator>()
     private val pendingPermissions = ConcurrentHashMap<String, PendingPermission>()
     private val pendingQuestions = ConcurrentHashMap<String, PendingQuestion>()
     private val inFlightSessions = ConcurrentHashMap.newKeySet<String>()
 
     fun hasActiveTurns(): Boolean = inFlightSessions.isNotEmpty()
+
+    /** Opens the ACP connection early without sending a prompt or creating a session. */
+    suspend fun warmUp() {
+        ensureConnected()
+    }
 
     fun pendingQuestions(): List<QuestionRequest> = pendingQuestions.values.map { it.request }
 
@@ -155,7 +161,10 @@ internal class AntigravityAcpBridge(
 
     fun forgetSession(appSessionId: String) {
         val acpId = appToAcp.remove(appSessionId)
-        if (acpId != null) acpToApp.remove(acpId)
+        if (acpId != null) {
+            acpToApp.remove(acpId)
+            appliedSessionConfigs.remove(acpId)
+        }
         sessionModes.remove(appSessionId)
         dropPendingForSession(appSessionId)
     }
@@ -232,17 +241,28 @@ internal class AntigravityAcpBridge(
         variant: String?,
         permissionMode: AntigravityPermissionMode,
     ) {
-        setMode(client, acpSessionId, permissionMode)
+        val previous = appliedSessionConfigs[acpSessionId] ?: AppliedSessionConfig()
+        var next = previous
+        if (previous.mode != permissionMode) {
+            setMode(client, acpSessionId, permissionMode)
+            next = next.copy(mode = permissionMode)
+        }
         val normalizedModel = model?.trim()?.takeIf { it.isNotEmpty() && it != "default" }
         if (normalizedModel != null) {
             val parsed = AntigravityModels.parse(normalizedModel).firstOrNull()
             val baseModel = parsed?.base ?: normalizedModel
             val effort = variant?.takeIf { it.isNotBlank() } ?: parsed?.variant
-            client.setConfigOption(acpSessionId, CONFIG_MODEL, baseModel)
-            if (effort != null) {
+            val modelChanged = previous.model != baseModel
+            if (modelChanged) {
+                client.setConfigOption(acpSessionId, CONFIG_MODEL, baseModel)
+                next = next.copy(model = baseModel)
+            }
+            if (effort != null && (modelChanged || previous.effort != effort)) {
                 client.setConfigOption(acpSessionId, CONFIG_THOUGHT_LEVEL, effort)
+                next = next.copy(effort = effort)
             }
         }
+        appliedSessionConfigs[acpSessionId] = next
     }
 
     /**
@@ -343,6 +363,7 @@ internal class AntigravityAcpBridge(
         runCatching { active.transport.close() }
         appToAcp.clear()
         acpToApp.clear()
+        appliedSessionConfigs.clear()
         pendingPermissions.keys.toList().forEach { id ->
             pendingPermissions.remove(id)?.let { pending ->
                 onEvent(OpenCodeEvent.PermissionReplied(pending.appSessionId, id))
@@ -399,6 +420,12 @@ internal class AntigravityAcpBridge(
         val client: AcpStdioClient,
         val translator: AcpEventTranslator,
         val readerJob: Job,
+    )
+
+    private data class AppliedSessionConfig(
+        val mode: AntigravityPermissionMode? = null,
+        val model: String? = null,
+        val effort: String? = null,
     )
 
     private data class PendingPermission(
