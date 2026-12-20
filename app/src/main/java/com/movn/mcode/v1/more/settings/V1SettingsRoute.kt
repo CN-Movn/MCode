@@ -64,6 +64,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -100,33 +102,55 @@ private const val UI_FONT_MAX = 22
 private const val CODE_FONT_MIN = 10
 private const val CODE_FONT_MAX = 20
 
-private sealed interface SettingsPage {
-    data object Main : SettingsPage
+internal sealed class SettingsPage(val key: String) {
+    data object Main : SettingsPage("main")
 
-    data object AgentInstructions : SettingsPage
+    data object AgentInstructions : SettingsPage("agent-instructions")
 
-    data object SystemPromptPresets : SettingsPage
+    data object SystemPromptPresets : SettingsPage("system-prompt-presets")
 
-    data object Voice : SettingsPage
+    data object Voice : SettingsPage("voice")
 
-    data object Adb : SettingsPage
+    data object Adb : SettingsPage("adb")
 
-    data object Diagnostics : SettingsPage
+    data object Diagnostics : SettingsPage("diagnostics")
 
-    data object GitHub : SettingsPage
+    data object GitHub : SettingsPage("github")
 
-    data object ModelVisibility : SettingsPage
+    data object ModelVisibility : SettingsPage("model-visibility")
 
-    data object ProjectActions : SettingsPage
+    data object ProjectActions : SettingsPage("project-actions")
 
-    data object Archive : SettingsPage
+    data object Archive : SettingsPage("archive")
 
-    data object MessageSearch : SettingsPage
+    data object MessageSearch : SettingsPage("message-search")
 
-    data object Inbox : SettingsPage
+    data object Inbox : SettingsPage("inbox")
 
-    data class Legal(val document: LegalDocument) : SettingsPage
+    data class Legal(val document: LegalDocument) : SettingsPage("legal/${document.name}")
 }
+
+internal val settingsPageSaver = Saver<SettingsPage, String>(
+    save = { it.key },
+    restore = { key ->
+        when (key) {
+            SettingsPage.Main.key -> SettingsPage.Main
+            SettingsPage.AgentInstructions.key -> SettingsPage.AgentInstructions
+            SettingsPage.SystemPromptPresets.key -> SettingsPage.SystemPromptPresets
+            SettingsPage.Voice.key -> SettingsPage.Voice
+            SettingsPage.Adb.key -> SettingsPage.Adb
+            SettingsPage.Diagnostics.key -> SettingsPage.Diagnostics
+            SettingsPage.GitHub.key -> SettingsPage.GitHub
+            SettingsPage.ModelVisibility.key -> SettingsPage.ModelVisibility
+            SettingsPage.ProjectActions.key -> SettingsPage.ProjectActions
+            SettingsPage.Archive.key -> SettingsPage.Archive
+            SettingsPage.MessageSearch.key -> SettingsPage.MessageSearch
+            SettingsPage.Inbox.key -> SettingsPage.Inbox
+            else -> LegalDocument.entries.firstOrNull { "legal/${it.name}" == key }
+                ?.let { SettingsPage.Legal(it) } ?: SettingsPage.Main
+        }
+    },
+)
 
 private sealed interface SettingsDialog {
     data object Theme : SettingsDialog
@@ -179,7 +203,7 @@ fun V1SettingsRoute(
         uiFontSize = preferences.uiFontSize,
         codeFontSize = preferences.codeFontSize,
     ) {
-        var page by remember { mutableStateOf<SettingsPage>(SettingsPage.Main) }
+        var page by rememberSaveable(stateSaver = settingsPageSaver) { mutableStateOf<SettingsPage>(SettingsPage.Main) }
         when (val current = page) {
             SettingsPage.Main -> {
                 V1SettingsMain(

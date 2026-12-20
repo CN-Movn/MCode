@@ -186,7 +186,7 @@ fun V1ChatRoute(
         }
 
     var input by rememberSaveable { mutableStateOf("") }
-    var sheet by remember { mutableStateOf(V1ChatSheet.NONE) }
+    var sheet by rememberSaveable { mutableStateOf(V1ChatSheet.NONE) }
     var moreMenuOpen by remember { mutableStateOf(false) }
     var modelApplyInFlight by remember { mutableStateOf(false) }
     var modelApplyError by remember { mutableStateOf<String?>(null) }

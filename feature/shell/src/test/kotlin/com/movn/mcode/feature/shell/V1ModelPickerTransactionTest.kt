@@ -1,5 +1,6 @@
 package com.movn.mcode.feature.shell
 
+import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +10,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class V1ModelPickerTransactionTest {
+    @Test
+    fun restoredPreviewKeepsUnconfirmedChoicesOnlyForItsSourceRuntime() {
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = value is String || value is Boolean
+        }
+        val saver = v1PickerDraftSaver("home")
+        val empty = V1ModelPickerDraft(runtimeId = "home")
+        val preview = V1ModelPickerDraft("other", "provider", "model", "preset", "high", false, true)
+        for (draft in listOf(empty, preview)) {
+            val saved = with(saver) { requireNotNull(scope.save(draft)) }
+            assertEquals(draft, saver.restore(saved))
+            assertNull(v1PickerDraftSaver("other").restore(saved))
+        }
+    }
+
     private fun model(
         providerId: String,
         modelId: String,

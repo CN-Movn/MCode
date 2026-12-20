@@ -1,5 +1,6 @@
 package com.movn.mcode.feature.shell
 
+import com.movn.mcode.core.designsystem.theme.mPressScale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -736,6 +738,33 @@ private fun V1LegacyModelPickerSheet(
     }
 }
 
+// rememberSaveable inputs reset the draft on a live runtime switch, but are not validated
+// during restoration. Bind the saved selection to the original runtime, not its preview target.
+internal fun v1PickerDraftSaver(sourceRuntime: String?) =
+    listSaver<V1ModelPickerDraft, Any?>(
+        save = { draft ->
+            listOf(
+                sourceRuntime, draft.runtimeId, draft.providerId, draft.modelId, draft.presetId,
+                draft.variant, draft.fastModeEnabled, draft.autoAcceptPermissions,
+            )
+        },
+        restore = { values ->
+            if (values.size != 8 || values[0] != sourceRuntime) {
+                null
+            } else {
+                V1ModelPickerDraft(
+                    runtimeId = values[1] as? String,
+                    providerId = values[2] as? String,
+                    modelId = values[3] as? String,
+                    presetId = values[4] as? String,
+                    variant = values[5] as? String,
+                    fastModeEnabled = values[6] as? Boolean,
+                    autoAcceptPermissions = values[7] as? Boolean,
+                )
+            }
+        },
+    )
+
 /**
  * Transactional picker sheet: the list scrolls independently while a neutral capsule Confirm
  * action floats bottom-right above navigation/IME insets. All edits stay in a local draft until
@@ -755,7 +784,19 @@ private fun V1TransactionalModelPickerSheet(
             skipPartiallyExpanded = true,
             confirmValueChange = { target -> target != SheetValue.Hidden || !applyingState },
         )
-    var draft by remember(state.runtimeId) { mutableStateOf(v1InitialModelPickerDraft(state)) }
+    val draftSaver = remember(state.runtimeId) { v1PickerDraftSaver(state.runtimeId) }
+    var draft by rememberSaveable(state.runtimeId, stateSaver = draftSaver) {
+        mutableStateOf(v1InitialModelPickerDraft(state))
+    }
+    // A restored preview may need its catalog again. Never replay a confirmation.
+    LaunchedEffect(Unit) {
+        val target = draft.runtimeId
+        if (target != null && target != state.runtimeId && !state.applying &&
+            state.runtimes.any { it.runtimeId == target && it.enabled }
+        ) {
+            actions.onPreviewRuntime?.invoke(target)
+        }
+    }
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(draft, state.applying, state.applyError) {
         if (!state.applying) {
@@ -1388,6 +1429,7 @@ private fun V1PickerConfirmButton(
     Surface(
         modifier =
             Modifier
+                .mPressScale(interaction, enabled = active)
                 .testTag("V1ModelPickerConfirmButton")
                 .clip(shape)
                 .alpha(visualAlpha)
@@ -1402,8 +1444,6 @@ private fun V1PickerConfirmButton(
         shape = shape,
         color = colors.textPrimary,
         contentColor = colors.canvas,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, colors.cardBorder),
     ) {
         Row(
             modifier =
@@ -1553,7 +1593,6 @@ private fun V1PickerChip(
         shape = shape,
         color = if (selected) colors.textPrimary else colors.surfaceMuted,
         contentColor = if (selected) colors.canvas else colors.textSecondary,
-        border = if (selected) null else BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.7f)),
     ) {
         Row(
             modifier = Modifier.defaultMinSize(minHeight = 36.dp).padding(horizontal = 12.dp, vertical = 6.dp),
