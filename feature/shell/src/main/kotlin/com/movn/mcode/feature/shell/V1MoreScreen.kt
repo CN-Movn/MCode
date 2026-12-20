@@ -1,15 +1,21 @@
 package com.movn.mcode.feature.shell
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,24 +45,26 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.movn.mcode.core.designsystem.component.MCard
-import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.theme.MCode
 
 @Composable
@@ -93,7 +102,7 @@ internal fun V1MoreScreen(
                 // title3 is 17sp/24sp at the default size, so its rendered line height reveals the
                 // effective text scale (e.g. 36dp line height => 1.5x text).
                 val titleLineHeight = with(LocalDensity.current) { MCode.typography.title3.lineHeight.toDp() }
-                val textScale = (titleLineHeight / 24.dp).coerceAtLeast(1f)
+                val textScale = (titleLineHeight / V1MoreLayout.TITLE_LINE_HEIGHT).coerceAtLeast(1f)
                 val metrics =
                     remember(maxHeight, orderedCards.size, textScale) {
                         V1MoreLayout.metrics(
@@ -126,61 +135,119 @@ private fun MoreHeader(
     onOpenSettings: () -> Unit,
     onVoiceInput: (() -> Unit)?,
 ) {
-    val colors = MCode.colors
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = V1MoreLayout.HEADER_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        MFloatingIconButton(
+        MoreHeaderIconButton(
             icon = Icons.Rounded.Menu,
             contentDescription = stringResource(R.string.v1_menu),
             onClick = onOpenDrawer,
         )
-        Surface(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(MCode.radii.full))
-                    .clickable(role = Role.Button, onClick = onOpenSearch),
-            shape = RoundedCornerShape(MCode.radii.full),
-            color = colors.surfaceMuted,
-            contentColor = colors.textSecondary,
-            border = BorderStroke(1.dp, colors.cardBorder),
-        ) {
-            Row(
-                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = stringResource(R.string.v1_more_search),
-                    style = MCode.typography.subhead,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        MoreSearchPill(
+            onClick = onOpenSearch,
+            modifier = Modifier.weight(1f),
+        )
         if (onVoiceInput != null) {
-            MFloatingIconButton(
+            MoreHeaderIconButton(
                 icon = Icons.Rounded.Mic,
                 contentDescription = stringResource(R.string.v1_more_voice_search),
                 onClick = onVoiceInput,
             )
         }
-        MFloatingIconButton(
+        MoreHeaderIconButton(
             icon = Icons.Rounded.Settings,
             contentDescription = stringResource(R.string.v1_settings),
             onClick = onOpenSettings,
+        )
+    }
+}
+
+/** Minimal 48dp-touch header action; only the pressed state shows a soft circular surface. */
+@Composable
+private fun MoreHeaderIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MCode.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val containerColor by animateColorAsState(
+        targetValue = if (pressed) colors.surfaceMuted else Color.Transparent,
+        animationSpec = tween(durationMillis = MCode.motion.fastMillis),
+        label = "moreHeaderButtonContainer",
+    )
+    Box(
+        modifier =
+            modifier
+                .size(MCode.sizes.touchTarget)
+                .clip(CircleShape)
+                .background(containerColor)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = colors.textPrimary.copy(alpha = 0.08f)),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** Compact search capsule matching the calm, borderless surface language of the More header. */
+@Composable
+private fun MoreSearchPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MCode.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val containerColor by animateColorAsState(
+        targetValue = if (pressed) colors.surfaceStrong else colors.surfaceMuted,
+        animationSpec = tween(durationMillis = MCode.motion.fastMillis),
+        label = "moreSearchContainer",
+    )
+    val shape = RoundedCornerShape(MCode.radii.full)
+    Row(
+        modifier =
+            modifier
+                .height(MCode.sizes.touchTarget)
+                .clip(shape)
+                .background(containerColor)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = colors.textPrimary.copy(alpha = 0.08f)),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(R.string.v1_more_search),
+            style = MCode.typography.subhead,
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -194,10 +261,21 @@ private fun MoreCardsGrid(
     onLongClickLabel: (V1MoreCardState) -> String,
 ) {
     val rows = cards.chunked(V1MoreLayout.COLUMNS)
-    val scrollModifier = if (metrics.scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val columnModifier =
+        if (metrics.scrollable) {
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxSize()
+        }
+    val arrangement =
+        if (metrics.scrollable) {
+            Arrangement.spacedBy(metrics.gap, Alignment.Top)
+        } else {
+            Arrangement.spacedBy(metrics.gap, Alignment.CenterVertically)
+        }
     Column(
-        modifier = Modifier.fillMaxSize().then(scrollModifier),
-        verticalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.CenterVertically),
+        modifier = columnModifier,
+        verticalArrangement = arrangement,
     ) {
         rows.forEach { rowCards ->
             Row(
@@ -222,6 +300,7 @@ private fun MoreCardsGrid(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MoreCard(
     card: V1MoreCardState,
@@ -234,55 +313,136 @@ private fun MoreCard(
     val colors = MCode.colors
     val title = stringResource(card.destination.titleRes)
     val icon = destinationIcon(card.destination)
-    val tint = destinationTint(card.destination)
+    val categoryTint = destinationTint(card.destination)
+    val enabled = card.enabled
     val status =
         card.summary?.takeIf { it.isNotBlank() }
-            ?: if (!card.enabled) stringResource(R.string.v1_more_coming_later) else null
-    val verticalPadding = if (metrics.compact) 8.dp else 12.dp
-    val horizontalPadding = if (metrics.compact) 10.dp else 12.dp
-    val iconSize = if (metrics.compact) 18.dp else 24.dp
-    MCard(
-        modifier = modifier.fillMaxWidth().height(metrics.rowHeight).alpha(if (card.enabled) 1f else 0.55f),
-        onClick = onClick,
-        onLongClick = onLongClick,
-        onLongClickLabel = onLongClickLabel,
-        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = verticalPadding),
+            ?: if (!enabled) stringResource(R.string.v1_more_coming_later) else null
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = tween(durationMillis = MCode.motion.fastMillis),
+        label = "moreCardPressScale",
+    )
+    val containerColor by animateColorAsState(
+        targetValue =
+            when {
+                pressed -> colors.surfaceMuted
+                !enabled -> colors.surfaceMuted
+                else -> colors.surfaceRaised
+            },
+        animationSpec = tween(durationMillis = MCode.motion.fastMillis),
+        label = "moreCardContainerColor",
+    )
+    val shape = RoundedCornerShape(MCode.radii.lg)
+    val tileTint = if (enabled) categoryTint else colors.textTertiary
+    val tileContainer =
+        if (enabled) {
+            tileTint.copy(alpha = if (colors.isDark) 0.18f else 0.11f)
+        } else {
+            colors.surfaceStrong
+        }
+    val borderColor = if (enabled) colors.cardBorder else colors.divider
+
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(metrics.rowHeight)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
+        shape = shape,
+        color = containerColor,
+        contentColor = colors.textPrimary,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 1.dp,
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(iconSize),
-                )
-                Spacer(Modifier.weight(1f))
-                if (card.pinned) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = stringResource(R.string.v1_more_pinned),
-                        tint = colors.accent,
-                        modifier = Modifier.size(14.dp),
-                    )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(color = colors.textPrimary.copy(alpha = 0.08f)),
+                        role = Role.Button,
+                        onLongClickLabel = onLongClickLabel,
+                        onLongClick = onLongClick,
+                        onClick = onClick,
+                    ),
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = metrics.cardPaddingHorizontal,
+                            vertical = metrics.cardPaddingVertical,
+                        ),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(metrics.iconTileSize)
+                                .clip(RoundedCornerShape(V1MoreLayout.ICON_TILE_CORNER))
+                                .background(tileContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = tileTint,
+                            modifier = Modifier.size(metrics.iconSize),
+                        )
+                    }
+                    if (card.pinned) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(V1MoreLayout.PIN_BADGE_SIZE)
+                                    .clip(CircleShape)
+                                    .background(if (enabled) colors.accentSoft else colors.surfaceStrong),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = stringResource(R.string.v1_more_pinned),
+                                tint = if (enabled) colors.accent else colors.textTertiary,
+                                modifier = Modifier.size(V1MoreLayout.PIN_ICON_SIZE),
+                            )
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = title,
-                style = MCode.typography.title3,
-                color = colors.textPrimary,
-                maxLines = metrics.textMaxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (status != null) {
-                Spacer(Modifier.height(if (metrics.compact) 2.dp else 4.dp))
+                // Content-driven grouping: icon tile, title and optional status stay together with
+                // compact spacing; leftover height stays below the text instead of splitting the card.
+                Spacer(Modifier.height(metrics.iconTitleGap))
                 Text(
-                    text = status,
-                    style = MCode.typography.footnote,
-                    color = colors.textSecondary,
+                    text = title,
+                    style = MCode.typography.title3,
+                    color = if (enabled) colors.textPrimary else colors.textSecondary,
                     maxLines = metrics.textMaxLines,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                if (status != null) {
+                    Spacer(Modifier.height(metrics.statusGap))
+                    Text(
+                        text = status,
+                        style = MCode.typography.footnote,
+                        color = if (enabled) colors.textSecondary else colors.textTertiary,
+                        maxLines = metrics.statusMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
