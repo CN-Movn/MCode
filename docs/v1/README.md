@@ -2,9 +2,13 @@
 
 > 阶段状态：**M0 设计、M1 基础与正式产品重构、v2/v3/v4 体验整改与 Native Runtime 清理已落地；Orca Runtime 集成路线已按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止并完成当前树清理。** 调整前历史基线为 `6fbab60`（`6fbab6021c7aab098e6a86d2058530608fc0cfa0`，2026-12-20）；原始 Orca 研究/攻坚文档（原 02、10）与双 Runtime 实验保留在 Git `6fbab60` 及之前的历史中，不在当前树中保留。当前代码库以 **MCode 原生 Runtime 为唯一正式产品运行架构**；Orca 仅作为 Bots、群聊、多 Agent 协作的源码研究与设计参考，不是构建/运行时依赖。
 >
-> 当前实现：正式 `MainActivity` 运行 `MCodeV1App`（Home / Bots / More 三 Tab、10 个真实目的地、新 Chat 与 Bot/群聊编辑），旧版 UI/预览壳层与旧 UI 测试已删除（149 个文件）；保留并复用旧版底层 ViewModel/Runtime/Repository 业务能力。v2 已落地 Onboarding、渐进式 Composer/统一模型选择、一屏 2×5 More、侧边栏会话管理、旧版设置/归档/搜索迁移与 Bot 多实例健壮性修复；v3 完成 6 步 Onboarding 与旧键迁移、官方品牌图标统一、附件专用加号、Composer 状态机、事务模型选择器、跨 Runtime 会话连续性、持久化 Application Shell、多 Bot 群聊、单色 Design System 与可信回归验收；v4 完成 10 项反馈整改（工作区仅手机文件/默认 Download、空态/顶栏精简、群聊 Composer 统一与 @ 自动成员弹层、气泡与头像对齐、整体尺寸收敛、Bot 默认完全访问、9+1 头像 5×2 网格）与 Orca Runtime 彻底清理（历史保留在 Git `6fbab60`）；v5 完成 7 项反馈整改（默认 Download 权限门控与禁止静默 `/workspace`、Download 筛选可见新会话、`@` 成员插入后光标置尾、群聊滚动与精确成员名单跟进、侧边栏隐藏 Bot/群聊会话、文件类型交付图标、FlClash 风格克制动效与性能优化）。
+> 当前实现：正式 `MainActivity` 运行 `MCodeV1App`（Home / Bots / More 三 Tab、8 个 More 目的地、新 Chat 与 Bot/群聊编辑），旧版 UI/预览壳层与旧 UI 测试已删除（149 个文件）；保留并复用旧版底层 ViewModel/Runtime/Repository 业务能力。v2 已落地 Onboarding、渐进式 Composer/统一模型选择、一屏 2×5 More、侧边栏会话管理、旧版设置/归档/搜索迁移与 Bot 多实例健壮性修复；v3 完成 6 步 Onboarding 与旧键迁移、官方品牌图标统一、附件专用加号、Composer 状态机、事务模型选择器、跨 Runtime 会话连续性、持久化 Application Shell、多 Bot 群聊、单色 Design System 与可信回归验收；v4 完成 10 项反馈整改（工作区仅手机文件/默认 Download、空态/顶栏精简、群聊 Composer 统一与 @ 自动成员弹层、气泡与头像对齐、整体尺寸收敛、Bot 默认完全访问、9+1 头像 5×2 网格）与 Orca Runtime 彻底清理（历史保留在 Git `6fbab60`）；v5 完成 7 项反馈整改（默认 Download 权限门控与禁止静默 `/workspace`、Download 筛选可见新会话、`@` 成员插入后光标置尾、群聊滚动与精确成员名单跟进、侧边栏隐藏 Bot/群聊会话、文件类型交付图标、FlClash 风格克制动效与性能优化）。
 >
 > 基线说明：初始迁移基线为 `CN-Movn/develop/v1.0` @ `fea57f8`（tag `v0.1.6`）；`6fbab60` 为 Orca 清理前历史基线。最新进度与未完成项见 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md)、[08-test-and-verification-report.md](08-test-and-verification-report.md)、[09-v1-product-rebuild.md](09-v1-product-rebuild.md)、[11-v2-experience-overhaul.md](11-v2-experience-overhaul.md)、[12-agent-brand-assets.md](12-agent-brand-assets.md)、[13-v3-feedback-acceptance.md](13-v3-feedback-acceptance.md)、[14-v4-feedback-acceptance.md](14-v4-feedback-acceptance.md)、[15-v5-feedback-acceptance.md](15-v5-feedback-acceptance.md)。
+
+## v6 产品精修
+
+当前入口与实测见 [验收报告](16-v6-refinement.md)、[动效规范](motion-v6.md) 和 [Windows 单测诊断](windows-host-tests.md)。历史文档中 2×5 卡片描述仅适用于旧版。
 
 ## 1. 基线说明
 
