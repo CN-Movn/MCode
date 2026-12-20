@@ -9,7 +9,7 @@
 
 - MCode 当前是 Kotlin + Jetpack Compose 原生应用（单 Activity、Material3、Navigation Compose），已有大量 Compose UI 测试、仪器测试、无障碍/多语言/主题/字体缩放基础与 Baseline/Startup Profile 工程。
 - 目标是参考 ChatGPT Mobile 的极简视觉与交互以及多 Agent 产品的信息架构，而不是复制外部产品外观。
-- 外部移动端 RN/Web/Expo 应用与现有 MCode 的 Kotlin/Compose 实现、Android 集成、测试与构建体系不兼容，不作为移植来源（仅作源码与设计研究参考，详见 [ADR-0006](adr/0006-native-runtime-only.md)）。
+- 外部移动端 RN/Web/Expo 应用与现有 MCode 的 Kotlin/Compose 实现、Android 集成、测试与构建体系不兼容，不作为移植来源（仅作源码与设计研究参考，详见 [ADR-0006](0006-native-runtime-only.md)）。
 - 当前 UI 为 Mist Glass 多主题、单页长设置、首页承载所有入口，缺少底部三 Tab、Bots、更多网格和统一账号中心；现有文件存在千行级 Composable 与状态耦合，继续局部换肤无法达到 v1.0 目标。
 
 ## 决策

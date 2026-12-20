@@ -29,6 +29,25 @@ class SecretRedactorTest {
     }
 
     @Test
+    fun `basic authorization is redacted and detected`() {
+        val raw = "Authorization: Basic dXNlcjpwYXNzd29yZA=="
+        val redacted = SecretRedactor.redact(raw)
+        assertEquals("Authorization: <redacted>", redacted)
+        assertFalse(redacted.contains("dXNlcjpwYXNzd29yZA=="))
+        assertTrue(SecretRedactor.containsLikelySecret(raw))
+    }
+
+    @Test
+    fun `key value secret assignments are redacted and detected`() {
+        val raw = "api_key=super-secret-value\npassword: hunter2"
+        val redacted = SecretRedactor.redact(raw)
+        assertEquals("api_key=<redacted>\npassword: <redacted>", redacted)
+        assertFalse(redacted.contains("super-secret-value"))
+        assertFalse(redacted.contains("hunter2"))
+        assertTrue(SecretRedactor.containsLikelySecret(raw))
+    }
+
+    @Test
     fun `ordinary log lines remain unchanged`() {
         val raw = "runtime host is bound to 127.0.0.1 (local only). nodeVersion=24.22.3"
         assertEquals(raw, SecretRedactor.redact(raw))
