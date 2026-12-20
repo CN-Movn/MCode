@@ -1068,16 +1068,10 @@ fun MCodeV1App(
     val availableTargetCount = runtimeTargets.count { stateOf(it) !is RuntimeState.Unavailable }
     val moreSummaries =
         mapOf(
-            V1MoreDestination.PROJECTS to "${workspaceState.workspaces.size} 个可用项目",
-            V1MoreDestination.FILES to "工作区文件与交付记录",
-            V1MoreDestination.SUBSCRIPTIONS to "额度与 Token 用量",
-            V1MoreDestination.AGENTS to "$availableTargetCount 个可用运行时",
-            V1MoreDestination.TERMINAL to "本地 Linux 终端",
-            V1MoreDestination.GIT to "Git 状态与 Worktree",
+            V1MoreDestination.PROJECTS to "${workspaceState.workspaces.size} 个项目",
+            V1MoreDestination.AGENTS to "$availableTargetCount 个可用",
             V1MoreDestination.SCHEDULES to "${schedules.size} 个已安排",
-            V1MoreDestination.MCP to "MCP 服务器与工具",
             V1MoreDestination.ENVIRONMENT to environmentSummary,
-            V1MoreDestination.SETTINGS to "外观、对话与偏好",
         )
     val moreCards =
         V1MoreDestination.entries.map { destination ->

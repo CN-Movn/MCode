@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.movn.mcode.feature.shell.R as ShellR
 import com.yugahashimoto.andcode.MainActivity
+import com.yugahashimoto.andcode.R as AppR
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,12 +34,29 @@ class V1ProductSmokeTest {
     }
 
     @Test
-    fun mainActivityStartsInNewShellWithThreeTabsAndTenMoreCards() {
+    fun mainActivityStartsInNewOnboardingOrShellWithThreeTabsAndTenMoreCards() {
+        val onboardingTitle = string(AppR.string.v1_onboarding_title)
+        val welcomeTitle = string(AppR.string.v1_onboarding_welcome_title)
+        val homeSubtitle = string(ShellR.string.v1_home_subtitle)
         composeRule.waitUntil(timeoutMillis = 15_000) {
-            composeRule.onAllNodesWithText(string(ShellR.string.v1_home_subtitle)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText(homeSubtitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        val legacyPreviewNodes =
+            composeRule
+                .onAllNodesWithText("M1 开发预览", substring = true)
+                .fetchSemanticsNodes() +
+                composeRule.onAllNodesWithText("后续里程碑", substring = true).fetchSemanticsNodes()
+        assert(legacyPreviewNodes.isEmpty()) { "Legacy preview/placeholder text must not be visible in the product UI" }
+        if (composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty()) {
+            // A fresh install must enter the new onboarding flow, never the legacy UI or bare Home.
+            composeRule.onNodeWithText(onboardingTitle).assertIsDisplayed()
+            composeRule.onNodeWithText(welcomeTitle).assertIsDisplayed()
+            composeRule.onNodeWithText(string(AppR.string.v1_onboarding_welcome_start)).assertIsDisplayed()
+            return
         }
         dismissInterruptedRunDialogIfPresent()
-        composeRule.onNodeWithText(string(ShellR.string.v1_home_subtitle)).assertIsDisplayed()
+        composeRule.onNodeWithText(homeSubtitle).assertIsDisplayed()
 
         // All three bottom navigation tabs exist.
         composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_home)).assertExists()
