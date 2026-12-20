@@ -1542,4 +1542,19 @@
     <string name="section_v1_preview">MCode v1.0 preview</string>
     <string name="settings_v1_preview_row">Open the v1.0 interface preview</string>
     <string name="settings_v1_preview_value">M1</string>
+    <string name="v1_runtime_status_disconnected">Not connected</string>
+    <string name="v1_runtime_status_connecting">Connecting…</string>
+    <string name="v1_runtime_status_connected">Connected · %1$s</string>
+    <string name="v1_runtime_status_unavailable">Unavailable</string>
+    <string name="v1_runtime_status_failed">Connection failed</string>
+    <string name="v1_runtime_no_selection">No agent selected</string>
+    <string name="v1_chat_composer_extensions">Composer options</string>
+    <string name="v1_chat_extensions_title">Add to chat</string>
+    <string name="v1_chat_extension_model">Model &amp; agent</string>
+    <string name="v1_chat_extension_workspace">Workspace</string>
+    <string name="v1_chat_extension_attach">Add attachment</string>
+    <string name="v1_chat_workspace_choose">Choose workspace</string>
+    <string name="v1_chat_model_choose">Choose model</string>
+    <string name="v1_model_subtitle_context">Context %1$s</string>
+    <string name="v1_model_subtitle_fast">Fast mode supported</string>
 </resources>

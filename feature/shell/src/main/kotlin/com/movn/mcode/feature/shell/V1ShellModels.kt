@@ -34,6 +34,8 @@ data class V1ModelOption(
     val label: String,
     val subtitle: String? = null,
     val selected: Boolean = false,
+    /** Display name of the provider, when known; falls back to [providerId] in legacy wiring. */
+    val providerName: String? = null,
 )
 
 data class V1HomeState(
@@ -48,6 +50,12 @@ data class V1HomeState(
     val selectedProjectPath: String? = null,
     val agentOptions: List<V1AgentOption> = emptyList(),
     val modelOptions: List<V1ModelOption> = emptyList(),
+    /**
+     * Optional full unified model-picker data supplied by the app root (real runtime availability,
+     * providers/models, agent presets, reasoning variants, Fast mode and permission capability).
+     * When null, Home derives a conservative legacy picker from [agentOptions] and [modelOptions].
+     */
+    val modelPicker: V1ModelPickerState? = null,
 )
 
 data class V1RecentChat(
@@ -165,4 +173,18 @@ data class V1ShellActions(
     val onSearchMessages: ((String) -> Unit)? = null,
     /** Optional override for opening a message-search hit; defaults to opening the matching recent chat. */
     val onOpenMessageSearchHit: ((V1MessageSearchHit) -> Unit)? = null,
+    /** Real Home attachment picker callback. When null the composer hides its attachment entry. */
+    val onAttachFiles: (() -> Unit)? = null,
+    /** Unified picker: switch the OpenCode-style agent preset (for example build/plan). */
+    val onSelectAgentPreset: ((String) -> Unit)? = null,
+    /** Unified picker: choose a reasoning effort variant for the current provider/model. */
+    val onSelectVariant: ((providerId: String, modelId: String, variant: String?) -> Unit)? = null,
+    /** Unified picker: toggle the Codex Fast service tier; only shown when available. */
+    val onToggleFastMode: ((Boolean) -> Unit)? = null,
+    /** Unified picker: toggle auto-accept permissions; only shown when the runtime supports it. */
+    val onToggleAutoAccept: ((Boolean) -> Unit)? = null,
+    /** Unified picker: refresh the connected provider/model catalog from the active runtime. */
+    val onRefreshProviders: (() -> Unit)? = null,
+    /** Unified picker: refresh selectable agent presets from the active runtime. */
+    val onRefreshAgents: (() -> Unit)? = null,
 )

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
@@ -77,6 +76,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -85,13 +85,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.component.MBannerTone
 import com.movn.mcode.core.designsystem.component.MBotAvatar
-import com.movn.mcode.core.designsystem.component.MComposer
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MInlineBanner
-import com.movn.mcode.core.designsystem.component.MPillButton
+import com.movn.mcode.core.designsystem.component.MProgressiveComposer
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.model.Bot
+import com.movn.mcode.feature.shell.R as ShellR
+import com.movn.mcode.feature.shell.V1ModelPickerActions
+import com.movn.mcode.feature.shell.V1ModelPickerSheet
+import com.movn.mcode.feature.shell.v1ModelPickerChipMeta
+import com.movn.mcode.feature.shell.v1PickerSelectedModelLabel
 import com.yugahashimoto.andcode.AndCodeApplication
+import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.ProvideSafeUriHandler
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
@@ -110,10 +115,12 @@ import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class V1ChatSheet { NONE, MODEL, WORKSPACE }
+private enum class V1ChatSheet { NONE, MODEL, WORKSPACE, EXTENSIONS }
 
 @Composable
 fun V1ChatRoute(
@@ -127,6 +134,8 @@ fun V1ChatRoute(
     onOpenSettings: () -> Unit,
     onOpenProjects: () -> Unit,
     onOpenBotSettings: (String) -> Unit = {},
+    onOpenAgents: (() -> Unit)? = null,
+    onOpenSubscriptions: (() -> Unit)? = null,
 ) {
     val colors = MCode.colors
     val context = LocalContext.current
@@ -145,6 +154,16 @@ fun V1ChatRoute(
             selectedRuntime?.state ?: MutableStateFlow<RuntimeState>(RuntimeState.Disconnected)
         }
     val runtimeState by runtimeStateFlow.collectAsState()
+    val targetStates by
+        remember(runtimeTargets) {
+            if (runtimeTargets.isEmpty()) {
+                MutableStateFlow(emptyMap<String, RuntimeState>())
+            } else {
+                combine(runtimeTargets.map { target -> target.state.map { state -> target.id to state } }) { pairs ->
+                    pairs.toMap()
+                }
+            }
+        }.collectAsState(initial = runtimeTargets.associate { it.id to it.state.value })
 
     var input by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf(V1ChatSheet.NONE) }
@@ -241,16 +260,9 @@ fun V1ChatRoute(
             )
         }
 
-    val runtimeLabel = v1RuntimeLabel(selectedRuntime)
+    val runtimeLabel =
+        selectedRuntime?.let(::v1RuntimeLabel) ?: stringResource(R.string.v1_runtime_no_selection)
     val supportsPermissions = selectedRuntime?.capabilities?.permissions != false
-    val runtimeStatusLabel =
-        when (val current = runtimeState) {
-            RuntimeState.Disconnected -> "未连接"
-            RuntimeState.Connecting -> "正在连接…"
-            is RuntimeState.Connected -> "已连接 · ${current.version}"
-            is RuntimeState.Unavailable -> current.reason
-            is RuntimeState.Failed -> current.message
-        }
 
     val currentRuntime = runtimeState
     val connectionBlockReason: String? =
@@ -272,26 +284,65 @@ fun V1ChatRoute(
             MBannerTone.WARNING
         }
 
-    val modelName = selection.model?.let(::v1ModelDisplayName) ?: selection.modelId
-    val variantLabel = chatState.selectedVariant?.let(::v1ThinkingLevelLabel)
-    val modelChipText =
-        if (selection.modelId == null && selection.agentId == null) {
-            "选择模型与智能体"
-        } else {
-            buildList {
-                selection.agentId?.takeIf { it.isNotBlank() }?.let(::add)
-                selection.provider?.name?.takeIf { it.isNotBlank() && modelName != null }?.let(::add)
-                modelName?.takeIf { it.isNotBlank() }?.let(::add)
-                variantLabel?.let(::add)
-                if (chatState.fastModeAvailable && chatState.fastModeEnabled) add("快速")
-            }.joinToString(" · ").ifBlank { "选择模型与智能体" }
+    val pickerState =
+        remember(
+            selectedRuntime?.id,
+            runtimeTargets,
+            targetStates,
+            catalog.runtime?.id,
+            catalog.providers,
+            catalog.agents,
+            catalog.isRefreshing,
+            catalog.agentsLoading,
+            catalog.error,
+            catalog.agentsError,
+            providers,
+            agents,
+            selection,
+            chatState.selectedVariant,
+            chatState.fastModeAvailable,
+            chatState.fastModeEnabled,
+            chatState.fastModeDescription,
+            preferences.autoAcceptPermissions,
+            preferences.hiddenModelKeys,
+            supportsPermissions,
+            context,
+        ) {
+            buildV1ModelPickerState(
+                context = context,
+                selectedRuntime = selectedRuntime,
+                runtimeTargets = runtimeTargets,
+                runtimeTargetStates = targetStates,
+                catalog = catalog,
+                selection = selection,
+                providers = providers,
+                agents = agents,
+                selectedVariant = chatState.selectedVariant,
+                fastModeAvailable = chatState.fastModeAvailable,
+                fastModeEnabled = chatState.fastModeEnabled,
+                fastModeDescription = chatState.fastModeDescription,
+                supportsPermissions = supportsPermissions,
+                autoAcceptPermissions = preferences.autoAcceptPermissions,
+                hiddenModelKeys = preferences.hiddenModelKeys,
+            )
         }
+    val modelChipLabel =
+        v1PickerSelectedModelLabel(pickerState)
+            ?: selection.model?.let(::v1ModelDisplayName)
+            ?: selection.modelId
+            ?: stringResource(ShellR.string.v1_model_picker_choose_model)
+    val modelChipMeta =
+        v1ModelPickerChipMeta(
+            selectedVariant = pickerState.selectedVariant,
+            fastModeAvailable = pickerState.fastModeAvailable,
+            fastModeEnabled = pickerState.fastModeEnabled,
+        )
     val currentPath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
     val workspaceLabel =
         workspaces.firstOrNull { it.path == currentPath }?.name?.takeIf { it.isNotBlank() }
             ?: currentPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: currentPath
-            ?: "选择工作区"
+            ?: stringResource(R.string.v1_chat_workspace_choose)
 
     val composerEnabled = connectionBlockReason == null && !chatState.isReadOnly
     val canSend =
@@ -443,6 +494,39 @@ fun V1ChatRoute(
             chatViewModel.selectVariant(variant, providerId, modelId)
         }
     }
+    val pickerActions =
+        V1ModelPickerActions(
+            onSelectRuntime = { runtimeId ->
+                if (runtimeId != selectedRuntime?.id) {
+                    app.selectRuntime(runtimeId)
+                }
+            },
+            onSelectModel = applyModelSelection,
+            onSelectPreset = applyAgentSelection,
+            onSelectVariant = { _, _, variant -> applyVariantSelection(variant) },
+            onToggleFastMode = { enabled -> chatViewModel.setFastMode(enabled) },
+            onToggleAutoAccept = { enabled -> app.preferences.setAutoAcceptPermissions(enabled) },
+            onRefreshProviders = { app.catalogRepository.refreshProvidersOnly() },
+            onRefreshAgents = { app.catalogRepository.refreshAgents() },
+            onOpenSettings = {
+                sheet = V1ChatSheet.NONE
+                onOpenSettings()
+            },
+            onManageAgents =
+                onOpenAgents?.let { open ->
+                    {
+                        sheet = V1ChatSheet.NONE
+                        open()
+                    }
+                },
+            onManageProviders =
+                onOpenSubscriptions?.let { open ->
+                    {
+                        sheet = V1ChatSheet.NONE
+                        open()
+                    }
+                },
+        )
 
     val attachmentPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -525,16 +609,12 @@ fun V1ChatRoute(
                     bot = bot,
                     botMode = botId != null,
                     showBotSettings = botId != null,
-                    modelChipText = modelChipText,
-                    workspaceChipText = workspaceLabel,
                     moreMenuOpen = moreMenuOpen,
                     onMoreMenuOpenChange = { moreMenuOpen = it },
                     onBack = onBack,
                     onOpenDrawer = onOpenDrawer,
                     onNewChat = startNewChat,
                     onOpenBotSettings = { botId?.let(onOpenBotSettings) },
-                    onOpenModelSheet = openModelSheet,
-                    onOpenWorkspaceSheet = { sheet = V1ChatSheet.WORKSPACE },
                     onOpenSettings = onOpenSettings,
                     onOpenProjects = onOpenProjects,
                 )
@@ -613,47 +693,26 @@ fun V1ChatRoute(
                     onInputChange = { input = it },
                     onSend = sendCurrentInput,
                     onStop = chatViewModel::abort,
-                    onAttach = { attachmentPicker.launch("*/*") },
+                    onOpenExtensions = { sheet = V1ChatSheet.EXTENSIONS },
                     onRemoveAttachment = chatViewModel::removeAttachment,
                     onCancelQueued = chatViewModel::cancelQueuedMessage,
                     onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
                     canSend = canSend,
                     enabled = composerEnabled,
                     placeholder = composerPlaceholder,
+                    modelChipLabel = modelChipLabel,
+                    modelChipMeta = modelChipMeta,
+                    modelChipContentDescription = stringResource(ShellR.string.v1_model_chip_desc),
+                    onOpenModelChip = openModelSheet,
                 )
             }
 
             when (sheet) {
                 V1ChatSheet.MODEL ->
-                    V1ModelSettingsSheet(
-                        selectedRuntime = selectedRuntime,
-                        runtimeTargets = runtimeTargets,
-                        catalog = catalog,
-                        runtimeStatusLabel = runtimeStatusLabel,
-                        selection = selection,
-                        state = chatState,
-                        preferences = preferences,
-                        providers = providers,
-                        agents = agents,
-                        supportsPermissions = supportsPermissions,
+                    V1ModelPickerSheet(
+                        state = pickerState,
+                        actions = pickerActions,
                         onDismiss = { sheet = V1ChatSheet.NONE },
-                        onSelectRuntime = { id ->
-                            if (id != selectedRuntime?.id) {
-                                app.selectRuntime(id)
-                            }
-                            sheet = V1ChatSheet.NONE
-                        },
-                        onSelectModel = applyModelSelection,
-                        onSelectAgent = applyAgentSelection,
-                        onSelectVariant = applyVariantSelection,
-                        onToggleFastMode = { enabled -> chatViewModel.setFastMode(enabled) },
-                        onRefreshProviders = { app.catalogRepository.refreshProvidersOnly() },
-                        onRefreshAgents = { app.catalogRepository.refreshAgents() },
-                        onToggleAutoAccept = { enabled -> app.preferences.setAutoAcceptPermissions(enabled) },
-                        onOpenSettings = {
-                            sheet = V1ChatSheet.NONE
-                            onOpenSettings()
-                        },
                     )
                 V1ChatSheet.WORKSPACE ->
                     V1WorkspaceSheet(
@@ -671,6 +730,19 @@ fun V1ChatRoute(
                         onOpenProjects = {
                             sheet = V1ChatSheet.NONE
                             onOpenProjects()
+                        },
+                        onDismiss = { sheet = V1ChatSheet.NONE },
+                    )
+                V1ChatSheet.EXTENSIONS ->
+                    V1ChatExtensionsSheet(
+                        modelLabel = modelChipLabel,
+                        modelMeta = modelChipMeta,
+                        workspaceLabel = workspaceLabel,
+                        onOpenModel = openModelSheet,
+                        onOpenWorkspace = { sheet = V1ChatSheet.WORKSPACE },
+                        onAttach = {
+                            sheet = V1ChatSheet.NONE
+                            attachmentPicker.launch("*/*")
                         },
                         onDismiss = { sheet = V1ChatSheet.NONE },
                     )
@@ -693,16 +765,12 @@ private fun V1ChatTopBar(
     bot: Bot?,
     botMode: Boolean,
     showBotSettings: Boolean,
-    modelChipText: String,
-    workspaceChipText: String,
     moreMenuOpen: Boolean,
     onMoreMenuOpenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
     onOpenBotSettings: () -> Unit,
-    onOpenModelSheet: () -> Unit,
-    onOpenWorkspaceSheet: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProjects: () -> Unit,
 ) {
@@ -810,32 +878,7 @@ private fun V1ChatTopBar(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MPillButton(
-                text = modelChipText,
-                onClick = onOpenModelSheet,
-                leadingIcon = Icons.Rounded.Tune,
-                trailingIcon = Icons.Rounded.ExpandMore,
-                contentDescription = "选择模型、智能体与运行设置",
-            )
-            MPillButton(
-                text = workspaceChipText,
-                onClick = onOpenWorkspaceSheet,
-                leadingIcon = Icons.Rounded.Folder,
-                trailingIcon = Icons.Rounded.ExpandMore,
-                contentDescription = "选择工作区",
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -1160,13 +1203,17 @@ private fun V1ChatComposerArea(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    onAttach: () -> Unit,
+    onOpenExtensions: () -> Unit,
     onRemoveAttachment: (Int) -> Unit,
     onCancelQueued: (String) -> Unit,
     onResolveSteer: (String, Boolean) -> Unit,
     canSend: Boolean,
     enabled: Boolean,
     placeholder: String,
+    modelChipLabel: String,
+    modelChipMeta: String?,
+    modelChipContentDescription: String,
+    onOpenModelChip: () -> Unit,
 ) {
     val colors = MCode.colors
     Column(
@@ -1342,20 +1389,24 @@ private fun V1ChatComposerArea(
                 }
             }
         } else {
-            MComposer(
+            MProgressiveComposer(
                 value = input,
                 onValueChange = onInputChange,
                 placeholder = placeholder,
                 onSend = onSend,
                 modifier = Modifier.fillMaxWidth(),
-                onAttach = onAttach,
+                onOpenExtensions = onOpenExtensions,
                 onStop = onStop,
                 isRunning = state.isRunning,
                 canSend = canSend,
                 enabled = enabled,
-                sendContentDescription = "发送消息",
-                attachContentDescription = "添加附件",
-                stopContentDescription = "停止生成",
+                sendContentDescription = stringResource(R.string.send_description),
+                extensionContentDescription = stringResource(R.string.v1_chat_composer_extensions),
+                stopContentDescription = stringResource(R.string.stop_run),
+                modelChipLabel = modelChipLabel,
+                modelChipMeta = modelChipMeta,
+                onModelChipClick = onOpenModelChip,
+                modelChipContentDescription = modelChipContentDescription,
             )
         }
     }

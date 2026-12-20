@@ -1,14 +1,12 @@
 package com.movn.mcode.v1.chat
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,31 +19,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,14 +44,17 @@ import com.movn.mcode.core.designsystem.component.MBannerTone
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MListRow
-import com.movn.mcode.core.designsystem.component.MPillButton
-import com.movn.mcode.core.designsystem.component.MPrimaryButton
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.feature.shell.V1ModelPickerModel
+import com.movn.mcode.feature.shell.V1ModelPickerPreset
+import com.movn.mcode.feature.shell.V1ModelPickerProvider
+import com.movn.mcode.feature.shell.V1ModelPickerRuntime
+import com.movn.mcode.feature.shell.V1ModelPickerState
+import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
-import com.yugahashimoto.andcode.data.settings.AppPreferences
-import com.yugahashimoto.andcode.feature.chat.ChatUiState
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -74,48 +68,205 @@ internal fun v1RuntimeLabel(target: RuntimeTarget?): String =
         null -> target?.displayName?.takeIf { it.isNotBlank() } ?: "未选择运行环境"
     }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun V1ModelSettingsSheet(
+/** Localized runtime status text shared by chat headers and the unified picker. */
+fun v1RuntimeStatusText(
+    context: Context,
+    state: RuntimeState,
+): String =
+    when (state) {
+        RuntimeState.Disconnected -> context.getString(R.string.v1_runtime_status_disconnected)
+        RuntimeState.Connecting -> context.getString(R.string.v1_runtime_status_connecting)
+        is RuntimeState.Connected -> context.getString(R.string.v1_runtime_status_connected, state.version)
+        is RuntimeState.Unavailable ->
+            state.reason.ifBlank { context.getString(R.string.v1_runtime_status_unavailable) }
+        is RuntimeState.Failed ->
+            state.message.ifBlank { context.getString(R.string.v1_runtime_status_failed) }
+    }
+
+internal fun v1ModelSubtitleForPicker(
+    context: Context,
+    model: OpenCodeModel,
+): String =
+    buildList {
+        if (model.id.isNotBlank() && model.id != model.name) add(model.id)
+        val contextTokens = model.limit?.context ?: 0L
+        if (contextTokens > 0L) {
+            add(context.getString(R.string.v1_model_subtitle_context, v1FormatTokenCount(contextTokens)))
+        }
+        if (!model.codexFastServiceTier.isNullOrBlank()) {
+            add(context.getString(R.string.v1_model_subtitle_fast))
+        }
+    }.joinToString(" · ")
+
+/**
+ * Maps the app's live runtime catalogue, chat selection and preferences into the shared picker
+ * state rendered by [com.movn.mcode.feature.shell.V1ModelPickerSheet].
+ *
+ * Model visibility honours the same hidden-model preference and Codex server ordering rules as the
+ * previous picker; only connected providers are presented as selectable.
+ */
+internal fun buildV1ModelPickerState(
+    context: Context,
     selectedRuntime: RuntimeTarget?,
     runtimeTargets: List<RuntimeTarget>,
+    runtimeTargetStates: Map<String, RuntimeState>,
     catalog: RuntimeCatalogState,
-    runtimeStatusLabel: String,
     selection: V1Selection,
-    state: ChatUiState,
-    preferences: AppPreferences,
     providers: List<OpenCodeProvider>,
     agents: List<OpenCodeAgent>,
+    selectedVariant: String?,
+    fastModeAvailable: Boolean,
+    fastModeEnabled: Boolean,
+    fastModeDescription: String?,
     supportsPermissions: Boolean,
+    autoAcceptPermissions: Boolean,
+    hiddenModelKeys: Set<String>,
+): V1ModelPickerState {
+    val selectedRuntimeState = selectedRuntime?.let { runtimeTargetStates[it.id] ?: it.state.value }
+    val preserveServerOrder = selectedRuntime?.agent == LocalAgent.CODEX
+    val hiddenKeys =
+        hiddenModelKeys
+            .takeIf { selectedRuntime?.capabilities?.providerModelList == true }
+            .orEmpty()
+    val pickerProviders =
+        providers.map { provider ->
+            val models =
+                v1ModelsForPicker(
+                    provider = provider,
+                    hiddenKeys = hiddenKeys,
+                    selectedModelId =
+                        selection.modelId.takeIf { selection.providerId == provider.id },
+                    preserveServerOrder = preserveServerOrder,
+                )
+            V1ModelPickerProvider(
+                providerId = provider.id,
+                label = provider.name.ifBlank { provider.id },
+                models =
+                    models.map { model ->
+                        V1ModelPickerModel(
+                            providerId = provider.id,
+                            modelId = model.id,
+                            label = v1ModelDisplayName(model),
+                            subtitle = v1ModelSubtitleForPicker(context, model).takeIf { it.isNotBlank() },
+                        )
+                    },
+                connected = true,
+            )
+        }
+    val pickerRuntimes =
+        runtimeTargets.map { target ->
+            val state = runtimeTargetStates[target.id] ?: target.state.value
+            V1ModelPickerRuntime(
+                runtimeId = target.id,
+                label = v1RuntimeLabel(target),
+                statusLabel = v1RuntimeStatusText(context, state),
+                selected = target.id == selectedRuntime?.id,
+                enabled = state !is RuntimeState.Unavailable,
+            )
+        }
+    return V1ModelPickerState(
+        runtimeId = selectedRuntime?.id,
+        runtimeLabel = selectedRuntime?.let(::v1RuntimeLabel),
+        runtimeStatusLabel = selectedRuntimeState?.let { v1RuntimeStatusText(context, it) },
+        runtimes = pickerRuntimes,
+        providers = pickerProviders,
+        selectedProviderId = selection.providerId,
+        selectedModelId = selection.modelId,
+        presets =
+            agents.map { agent ->
+                V1ModelPickerPreset(
+                    id = agent.name,
+                    label = agent.name,
+                    subtitle = agent.description?.takeIf { it.isNotBlank() },
+                    selected = agent.name == selection.agentId,
+                )
+            },
+        presetsLoading = catalog.agentsLoading,
+        presetsError = catalog.agentsError?.takeIf { it.isNotBlank() },
+        providersLoading = catalog.isRefreshing,
+        providersError = catalog.error?.takeIf { it.isNotBlank() },
+        variants = selection.model?.variants?.keys?.toList().orEmpty(),
+        selectedVariant = selectedVariant,
+        fastModeAvailable = fastModeAvailable,
+        fastModeEnabled = fastModeEnabled,
+        fastModeDescription = fastModeDescription?.takeIf { it.isNotBlank() },
+        permissionsSupported = supportsPermissions,
+        autoAcceptPermissions = autoAcceptPermissions,
+    )
+}
+
+/**
+ * Root-callable helper for Home wiring. It resolves the effective selection exactly like the chat
+ * screen and returns the same [V1ModelPickerState] the unified sheet renders in Chat/Bots.
+ *
+ * MCodeV1App should call this while building [com.movn.mcode.feature.shell.V1ShellState] and assign
+ * the result to `V1HomeState.modelPicker`.
+ */
+fun buildV1HomeModelPickerState(
+    context: Context,
+    selectedRuntime: RuntimeTarget?,
+    runtimeTargets: List<RuntimeTarget>,
+    runtimeTargetStates: Map<String, RuntimeState>,
+    catalog: RuntimeCatalogState,
+    providers: List<OpenCodeProvider>,
+    agents: List<OpenCodeAgent>,
+    selectedProviderId: String?,
+    selectedModelId: String?,
+    selectedAgentId: String?,
+    preferredProviderId: String?,
+    preferredModelId: String?,
+    preferredAgentId: String?,
+    selectedVariant: String?,
+    fastModeAvailable: Boolean,
+    fastModeEnabled: Boolean,
+    fastModeDescription: String?,
+    supportsPermissions: Boolean,
+    autoAcceptPermissions: Boolean,
+    hiddenModelKeys: Set<String>,
+): V1ModelPickerState {
+    val selection =
+        resolveV1Selection(
+            providers = providers,
+            agents = agents,
+            selectedProviderId = selectedProviderId,
+            selectedModelId = selectedModelId,
+            selectedAgentId = selectedAgentId,
+            preferredProviderId = preferredProviderId,
+            preferredModelId = preferredModelId,
+            preferredAgentId = preferredAgentId,
+        )
+    return buildV1ModelPickerState(
+        context = context,
+        selectedRuntime = selectedRuntime,
+        runtimeTargets = runtimeTargets,
+        runtimeTargetStates = runtimeTargetStates,
+        catalog = catalog,
+        selection = selection,
+        providers = providers,
+        agents = agents,
+        selectedVariant = selectedVariant,
+        fastModeAvailable = fastModeAvailable,
+        fastModeEnabled = fastModeEnabled,
+        fastModeDescription = fastModeDescription,
+        supportsPermissions = supportsPermissions,
+        autoAcceptPermissions = autoAcceptPermissions,
+        hiddenModelKeys = hiddenModelKeys,
+    )
+}
+
+/** Composer extension menu used by Chat and Bot chats: model, workspace and real attachment entry. */
+@Composable
+internal fun V1ChatExtensionsSheet(
+    modelLabel: String,
+    modelMeta: String?,
+    workspaceLabel: String,
+    onOpenModel: () -> Unit,
+    onOpenWorkspace: () -> Unit,
+    onAttach: (() -> Unit)?,
     onDismiss: () -> Unit,
-    onSelectRuntime: (String) -> Unit,
-    onSelectModel: (String, String) -> Unit,
-    onSelectAgent: (String) -> Unit,
-    onSelectVariant: (String?) -> Unit,
-    onToggleFastMode: (Boolean) -> Unit,
-    onRefreshProviders: () -> Unit,
-    onRefreshAgents: () -> Unit,
-    onToggleAutoAccept: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val colors = MCode.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var tabProviderId by rememberSaveable(selectedRuntime?.id) {
-        mutableStateOf(selection.providerId ?: providers.firstOrNull()?.id)
-    }
-    LaunchedEffect(providers, selection.providerId) {
-        if (providers.none { it.id == tabProviderId }) {
-            tabProviderId = selection.providerId ?: providers.firstOrNull()?.id
-        }
-    }
-    val activeProvider = providers.firstOrNull { it.id == tabProviderId } ?: providers.firstOrNull()
-    val preserveServerOrder = selectedRuntime?.agent == LocalAgent.CODEX
-    val hiddenKeys =
-        preferences.hiddenModelKeys
-            .takeIf { selectedRuntime?.capabilities?.providerModelList == true }
-            .orEmpty()
-    val variants = selection.model?.variants?.keys?.toList().orEmpty()
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -126,224 +277,32 @@ internal fun V1ModelSettingsSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 32.dp),
+                    .padding(bottom = 28.dp),
         ) {
             Text(
-                text = "模型与运行设置",
+                text = stringResource(R.string.v1_chat_extensions_title),
                 style = MCode.typography.title2,
                 color = colors.textPrimary,
+                modifier = Modifier.padding(bottom = 6.dp),
             )
-            Text(
-                text = "当前运行环境：${v1RuntimeLabel(selectedRuntime)} · $runtimeStatusLabel",
-                style = MCode.typography.footnote,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            V1ExtensionRow(
+                icon = Icons.Rounded.Tune,
+                title = stringResource(R.string.v1_chat_extension_model),
+                subtitle = listOfNotNull(modelLabel.takeIf { it.isNotBlank() }, modelMeta).joinToString(" · "),
+                onClick = onOpenModel,
             )
-            if (!catalog.error.isNullOrBlank()) {
-                Text(
-                    text = catalog.error,
-                    style = MCode.typography.footnote,
-                    color = colors.error,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-
-            V1SheetSectionTitle("运行环境")
-            if (runtimeTargets.isEmpty()) {
-                Text(
-                    text = "未发现可用的运行环境。",
-                    style = MCode.typography.callout,
-                    color = colors.textSecondary,
-                )
-                Spacer(Modifier.height(8.dp))
-                MPrimaryButton(
-                    text = "打开设置",
-                    onClick = onOpenSettings,
-                    leadingIcon = Icons.Rounded.Settings,
-                )
-            } else {
-                runtimeTargets.forEach { target ->
-                    V1RuntimeOptionRow(
-                        target = target,
-                        selected = target.id == selectedRuntime?.id,
-                        onClick = { onSelectRuntime(target.id) },
-                    )
-                }
-            }
-
-            V1SheetDivider()
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                V1SheetSectionTitle("智能体", modifier = Modifier.weight(1f))
-                V1SheetRefreshAction(
-                    text = "刷新",
-                    loading = catalog.agentsLoading,
-                    onClick = onRefreshAgents,
-                )
-            }
-            if (agents.isEmpty()) {
-                if (catalog.agentsLoading || catalog.isRefreshing) {
-                    V1SheetLoadingRow("正在读取智能体列表…")
-                } else {
-                    Text(
-                        text = catalog.agentsError?.takeIf { it.isNotBlank() } ?: "当前运行环境没有返回可选智能体。",
-                        style = MCode.typography.footnote,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(vertical = 6.dp),
-                    )
-                }
-            } else {
-                agents.forEach { agent ->
-                    val selected = agent.name == selection.agentId
-                    MListRow(
-                        title = agent.name,
-                        subtitle = agent.description?.takeIf { it.isNotBlank() },
-                        onClick = { onSelectAgent(agent.name) },
-                        trailing =
-                            if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "当前智能体",
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                    )
-                }
-            }
-
-            V1SheetDivider()
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                V1SheetSectionTitle("模型", modifier = Modifier.weight(1f))
-                V1SheetRefreshAction(
-                    text = "刷新模型",
-                    loading = catalog.isRefreshing,
-                    onClick = onRefreshProviders,
-                )
-            }
-            if (providers.isEmpty()) {
-                if (catalog.isRefreshing) {
-                    V1SheetLoadingRow("正在加载模型列表…")
-                } else {
-                    Text(
-                        text = "当前运行环境未返回可用模型。请确认提供方已连接并已配置凭据。",
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    MPrimaryButton(
-                        text = "刷新模型列表",
-                        onClick = onRefreshProviders,
-                        loading = catalog.isRefreshing,
-                        leadingIcon = Icons.Rounded.Refresh,
-                    )
-                }
-            } else {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    providers.forEach { provider ->
-                        MPillButton(
-                            text = provider.name.ifBlank { provider.id },
-                            selected = provider.id == activeProvider?.id,
-                            onClick = { tabProviderId = provider.id },
-                            contentDescription = "查看 ${provider.name} 的模型",
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                activeProvider?.let { provider ->
-                    val models =
-                        v1ModelsForPicker(
-                            provider = provider,
-                            hiddenKeys = hiddenKeys,
-                            selectedModelId = selection.modelId.takeIf { selection.providerId == provider.id },
-                            preserveServerOrder = preserveServerOrder,
-                        )
-                    if (models.isEmpty()) {
-                        Text(
-                            text = "该提供方没有可用模型。",
-                            style = MCode.typography.footnote,
-                            color = colors.textSecondary,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                    } else {
-                        models.forEach { model ->
-                            val selected = provider.id == selection.providerId && model.id == selection.modelId
-                            MListRow(
-                                title = v1ModelDisplayName(model),
-                                subtitle = v1ModelSubtitle(model).takeIf { it.isNotBlank() },
-                                onClick = { onSelectModel(provider.id, model.id) },
-                                trailing =
-                                    if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = "当前模型",
-                                                tint = colors.accent,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (variants.isNotEmpty()) {
-                V1SheetDivider()
-                V1SheetSectionTitle("思考强度")
-                val selectedVariant = state.selectedVariant
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MPillButton(
-                        text = "模型默认",
-                        selected = selectedVariant == null,
-                        onClick = { onSelectVariant(null) },
-                    )
-                    variants.forEach { variant ->
-                        MPillButton(
-                            text = v1ThinkingLevelLabel(variant),
-                            selected = selectedVariant == variant,
-                            onClick = { onSelectVariant(variant) },
-                        )
-                    }
-                }
-            }
-
-            if (state.fastModeAvailable) {
-                V1SheetDivider()
-                V1ToggleRow(
-                    title = "快速模式",
-                    description = state.fastModeDescription?.takeIf { it.isNotBlank() } ?: "使用模型提供的更快速度层级。",
-                    checked = state.fastModeEnabled,
-                    onCheckedChange = onToggleFastMode,
-                )
-            }
-
-            if (supportsPermissions) {
-                V1SheetDivider()
-                V1ToggleRow(
-                    title = "自动允许权限请求",
-                    description = "开启后智能体执行敏感操作时将跳过确认。",
-                    checked = preferences.autoAcceptPermissions,
-                    onCheckedChange = onToggleAutoAccept,
+            V1ExtensionRow(
+                icon = Icons.Rounded.Folder,
+                title = stringResource(R.string.v1_chat_extension_workspace),
+                subtitle = workspaceLabel,
+                onClick = onOpenWorkspace,
+            )
+            if (onAttach != null) {
+                V1ExtensionRow(
+                    icon = Icons.Rounded.Add,
+                    title = stringResource(R.string.v1_chat_extension_attach),
+                    onClick = onAttach,
                 )
             }
         }
@@ -351,179 +310,35 @@ internal fun V1ModelSettingsSheet(
 }
 
 @Composable
-private fun V1RuntimeOptionRow(
-    target: RuntimeTarget,
-    selected: Boolean,
+private fun V1ExtensionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
     onClick: () -> Unit,
+    subtitle: String? = null,
 ) {
     val colors = MCode.colors
-    val runtimeState by target.state.collectAsState()
-    val status =
-        when (val current = runtimeState) {
-            RuntimeState.Disconnected -> "未连接"
-            RuntimeState.Connecting -> "正在连接…"
-            is RuntimeState.Connected -> "已连接 · ${current.version}"
-            is RuntimeState.Unavailable -> current.reason
-            is RuntimeState.Failed -> current.message
-        }
     MListRow(
-        title = v1RuntimeLabel(target),
-        subtitle = status,
+        title = title,
+        subtitle = subtitle?.takeIf { it.isNotBlank() },
         onClick = onClick,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
         leading = {
             MIconTile(
-                icon = Icons.Rounded.Terminal,
-                tint = if (selected) colors.accent else colors.textSecondary,
+                icon = icon,
+                tint = colors.textSecondary,
                 size = 36.dp,
                 iconSize = 20.dp,
             )
         },
-        trailing =
-            if (selected) {
-                {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "当前运行环境",
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            } else {
-                null
-            },
-    )
-}
-
-@Composable
-private fun V1SheetSectionTitle(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = text,
-        style = MCode.typography.title3,
-        color = MCode.colors.textPrimary,
-        modifier = modifier.padding(top = 10.dp, bottom = 6.dp),
-    )
-}
-
-@Composable
-private fun V1SheetDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp)
-            .height(1.dp)
-            .background(MCode.colors.divider),
-    )
-}
-
-@Composable
-private fun V1SheetRefreshAction(
-    text: String,
-    loading: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val colors = MCode.colors
-    Row(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(
-                    enabled = enabled && !loading,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .defaultMinSize(minHeight = 36.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                color = colors.accent,
-                strokeWidth = 2.dp,
-            )
-        } else {
+        trailing = {
             Icon(
-                imageVector = Icons.Rounded.Refresh,
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = if (enabled) colors.accent else colors.textTertiary,
-                modifier = Modifier.size(16.dp),
+                tint = colors.textTertiary,
+                modifier = Modifier.size(18.dp),
             )
-        }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = text,
-            style = MCode.typography.footnote,
-            color = if (enabled) colors.accent else colors.textTertiary,
-        )
-    }
-}
-
-@Composable
-private fun V1SheetLoadingRow(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(16.dp),
-            color = MCode.colors.accent,
-            strokeWidth = 2.dp,
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MCode.typography.footnote,
-            color = MCode.colors.textSecondary,
-        )
-    }
-}
-
-@Composable
-private fun V1ToggleRow(
-    title: String,
-    description: String?,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val colors = MCode.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MCode.typography.bodyStrong,
-                color = colors.textPrimary,
-            )
-            if (!description.isNullOrBlank()) {
-                Text(
-                    text = description,
-                    style = MCode.typography.footnote,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = colors.onAccent,
-                    checkedTrackColor = colors.accent,
-                    checkedBorderColor = colors.accent,
-                    uncheckedThumbColor = colors.textSecondary,
-                    uncheckedTrackColor = colors.surfaceStrong,
-                    uncheckedBorderColor = colors.cardBorder,
-                ),
-        )
-    }
+        },
+    )
 }
 
 @Composable
@@ -587,7 +402,7 @@ internal fun V1WorkspaceSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "当前选择",
-                                tint = colors.accent,
+                                tint = colors.textPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -617,7 +432,7 @@ internal fun V1WorkspaceSheet(
                         leading = {
                             MIconTile(
                                 icon = Icons.Rounded.Folder,
-                                tint = if (selected) colors.accent else colors.textSecondary,
+                                tint = if (selected) colors.textPrimary else colors.textSecondary,
                                 size = 36.dp,
                                 iconSize = 20.dp,
                             )
@@ -628,7 +443,7 @@ internal fun V1WorkspaceSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "当前工作区",
-                                        tint = colors.accent,
+                                        tint = colors.textPrimary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -658,20 +473,75 @@ internal fun V1WorkspaceSheet(
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "管理项目与工作区",
                         style = MCode.typography.footnote,
-                        color = colors.accent,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun V1SheetDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .height(1.dp)
+            .background(MCode.colors.divider),
+    )
+}
+
+@Composable
+private fun V1SheetRefreshAction(
+    text: String,
+    loading: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = MCode.colors
+    Row(
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(
+                    enabled = enabled && !loading,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .defaultMinSize(minHeight = 36.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = colors.textSecondary,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                tint = if (enabled) colors.textSecondary else colors.textTertiary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = text,
+            style = MCode.typography.footnote,
+            color = if (enabled) colors.textSecondary else colors.textTertiary,
+        )
     }
 }
 
