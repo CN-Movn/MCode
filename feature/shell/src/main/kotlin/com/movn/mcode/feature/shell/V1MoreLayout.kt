@@ -29,9 +29,9 @@ internal data class V1MoreGridMetrics(
 )
 
 /**
- * Pure layout rules for the More tab. The target is all 10 destinations visible at once in a
- * 2-column x 5-row grid on a normal portrait phone, with an accessible scroll fallback when the
- * available height (small screens, large display size or large font scale) cannot fit 5 rows.
+ * Pure layout rules for the More tab. The target is all 8 destinations visible at once in a
+ * 2-column x 4-row grid on a normal portrait phone, with an accessible scroll fallback when the
+ * available height (small screens, large display size or large font scale) cannot fit 4 rows.
  */
 internal object V1MoreLayout {
     const val COLUMNS = 2
@@ -46,14 +46,14 @@ internal object V1MoreLayout {
     // Card geometry at 1.0 text scale. Paddings and the icon tile are fixed dp; line heights grow
     // with the effective font scale (system font scale multiplied by the in-app UI font size).
     val CARD_PADDING_HORIZONTAL: Dp = 16.dp
-    val CARD_PADDING_VERTICAL: Dp = 14.dp
+    val CARD_PADDING_VERTICAL: Dp = 16.dp
     val CARD_PADDING_VERTICAL_COMPACT: Dp = 12.dp
-    val ICON_TILE_SIZE: Dp = 44.dp
-    val ICON_TILE_SIZE_COMPACT: Dp = 40.dp
-    val ICON_SIZE: Dp = 22.dp
-    val ICON_SIZE_COMPACT: Dp = 20.dp
-    val ICON_TILE_CORNER: Dp = 14.dp
-    val ICON_TITLE_GAP: Dp = 10.dp
+    val ICON_TILE_SIZE: Dp = 28.dp
+    val ICON_TILE_SIZE_COMPACT: Dp = 24.dp
+    val ICON_SIZE: Dp = 26.dp
+    val ICON_SIZE_COMPACT: Dp = 24.dp
+    val SEARCH_CLEARANCE: Dp = 60.dp
+    val ICON_TITLE_GAP: Dp = 12.dp
     val ICON_TITLE_GAP_COMPACT: Dp = 6.dp
     val STATUS_GAP: Dp = 2.dp
     val STATUS_GAP_COMPACT: Dp = 0.dp
@@ -64,7 +64,7 @@ internal object V1MoreLayout {
     val TITLE_LINE_HEIGHT: Dp = 24.dp
     val STATUS_LINE_HEIGHT: Dp = 18.dp
 
-    /** Natural card height for icon tile + one-line title + one-line status at default scale: 126dp. */
+    /** Natural card height for icon tile + one-line title + one-line status at default scale: 116dp. */
     val COMFORTABLE_ROW_HEIGHT: Dp =
         CARD_PADDING_VERTICAL * 2 +
             ICON_TILE_SIZE +
@@ -73,7 +73,7 @@ internal object V1MoreLayout {
             STATUS_GAP +
             STATUS_LINE_HEIGHT
 
-    /** Dense but complete default-scale card (40dp tile, 12dp padding, 6dp gap): 112dp. */
+    /** Dense but complete default-scale card (24dp tile, 12dp padding, 6dp gap): 96dp. */
     val COMPACT_ROW_HEIGHT: Dp =
         CARD_PADDING_VERTICAL_COMPACT * 2 +
             ICON_TILE_SIZE_COMPACT +
@@ -85,10 +85,10 @@ internal object V1MoreLayout {
     /** Compact cards still fit the tile, title and one status line; below this the grid scrolls. */
     val MIN_ROW_HEIGHT: Dp = COMPACT_ROW_HEIGHT
 
-    /** At or above this height a card uses the comfortable (44dp tile) layout. */
+    /** At or above this height a card uses the comfortable (28dp tile) layout. */
     val COMPACT_BREAKPOINT: Dp = COMFORTABLE_ROW_HEIGHT
 
-    /** Card height that fits a two-line title plus one status line at 1.0 scale: 150dp. */
+    /** Card height that fits a two-line title plus one status line at 1.0 scale: 140dp. */
     val TWO_LINE_MIN_HEIGHT: Dp =
         CARD_PADDING_VERTICAL * 2 +
             ICON_TILE_SIZE +
@@ -105,7 +105,7 @@ internal object V1MoreLayout {
         return (cardCount + columns - 1) / columns
     }
 
-    /** Height of a comfortable card (44dp tile) for the given effective text scale. */
+    /** Height of a comfortable card (28dp tile) for the given effective text scale. */
     fun comfortableRowHeight(fontScale: Float = 1f): Dp {
         val scale = fontScale.coerceAtLeast(1f)
         return CARD_PADDING_VERTICAL * 2 +
@@ -115,7 +115,7 @@ internal object V1MoreLayout {
             (TITLE_LINE_HEIGHT + STATUS_LINE_HEIGHT) * scale
     }
 
-    /** Height of a compact card (40dp tile) for the given effective text scale. */
+    /** Height of a compact card (24dp tile) for the given effective text scale. */
     fun compactRowHeight(fontScale: Float = 1f): Dp {
         val scale = fontScale.coerceAtLeast(1f)
         return CARD_PADDING_VERTICAL_COMPACT * 2 +
@@ -147,7 +147,7 @@ internal object V1MoreLayout {
 
     fun metrics(
         availableHeight: Dp,
-        cardCount: Int = 10,
+        cardCount: Int = V1MoreDestination.entries.size,
         fontScale: Float = 1f,
         gap: Dp = GRID_GAP,
     ): V1MoreGridMetrics {
@@ -159,7 +159,7 @@ internal object V1MoreLayout {
         val compact = compactRowHeight(scale)
         val twoLine = twoLineRowHeight(scale)
         return when {
-            rawRowHeight >= comfortable -> {
+            scale <= 1.25f && rawRowHeight >= comfortable -> {
                 // Content-driven cap: a taller screen leaves breathing room around the centered grid
                 // instead of stretching cards past the height their content can use.
                 val height = rawRowHeight.coerceAtMost(twoLine)

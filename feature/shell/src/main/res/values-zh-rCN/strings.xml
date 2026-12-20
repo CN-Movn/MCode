@@ -67,8 +67,6 @@
     <string name="v1_card_git">Git / Worktree</string>
     <string name="v1_card_schedules">已安排</string>
     <string name="v1_card_mcp">MCP / 技能</string>
-    <string name="v1_card_environment">环境</string>
-    <string name="v1_card_settings">设置</string>
     <string name="v1_no_runtime">未连接运行时</string>
     <string name="v1_no_project">未选择项目</string>
     <string name="v1_no_model">默认模型</string>
@@ -93,7 +91,6 @@
     <string name="v1_model_picker_loading_agents">正在读取智能体列表…</string>
     <string name="v1_model_picker_runtimes_empty">未发现可用的 Agent。</string>
     <string name="v1_model_picker_manage_agents">管理 Agent</string>
-    <string name="v1_model_picker_open_settings">打开设置</string>
     <string name="v1_model_picker_manage_providers">管理提供方</string>
     <string name="v1_model_picker_providers_empty">当前 Agent 未返回可用模型，请连接提供方或刷新。</string>
     <string name="v1_model_picker_provider_models_desc">查看 %1$s 的模型</string>

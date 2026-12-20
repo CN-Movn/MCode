@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -156,6 +157,8 @@ private data class LegalRow(val document: LegalDocument, val icon: ImageVector, 
  */
 @Composable
 fun V1SettingsRoute(
+    environmentSummary: String,
+    onOpenEnvironment: () -> Unit,
     app: AndCodeApplication,
     onBack: () -> Unit,
     onOpenSession: ((runtimeId: String?, sessionId: String, title: String?, directory: String?) -> Unit)? = null,
@@ -180,6 +183,8 @@ fun V1SettingsRoute(
         when (val current = page) {
             SettingsPage.Main -> {
                 V1SettingsMain(
+                    environmentSummary = environmentSummary,
+                    onOpenEnvironment = onOpenEnvironment,
                     app = app,
                     onBack = onBack,
                     onOpenPage = { page = it },
@@ -273,6 +278,8 @@ fun V1SettingsRoute(
 
 @Composable
 private fun V1SettingsMain(
+    environmentSummary: String,
+    onOpenEnvironment: () -> Unit,
     app: AndCodeApplication,
     onBack: () -> Unit,
     onOpenPage: (SettingsPage) -> Unit,
@@ -346,6 +353,18 @@ private fun V1SettingsMain(
                 notice?.let { current ->
                     item(key = "notice") {
                         MInlineBanner(text = current.text, tone = current.tone)
+                    }
+                }
+
+                item(key = "environment") {
+                    V1SettingsSection("运行环境") {
+                        V1SettingsRow(
+                            icon = Icons.Rounded.Dns,
+                            iconTint = colors.textSecondary,
+                            title = "环境管理",
+                            subtitle = environmentSummary,
+                            onClick = onOpenEnvironment,
+                        )
                     }
                 }
 

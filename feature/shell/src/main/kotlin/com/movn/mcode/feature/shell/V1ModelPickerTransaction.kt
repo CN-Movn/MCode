@@ -476,8 +476,7 @@ fun v1ModelPickerDraftSections(
     val showRuntimes =
         state.runtimes.isNotEmpty() ||
             !state.runtimeLabel.isNullOrBlank() ||
-            actions.onManageAgents != null ||
-            actions.onOpenSettings != null
+            actions.onManageAgents != null
     val showPresets =
         catalog != null &&
             (catalog.presets.isNotEmpty() ||

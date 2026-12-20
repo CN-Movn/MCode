@@ -24,7 +24,7 @@
     <string name="v1_onboarding_welcome_feature_accounts_title">账号信息保留在本机</string>
     <string name="v1_onboarding_welcome_feature_accounts_body">提供商密钥保存在本机加密存储中，Agent 登录由官方 CLI 完成。</string>
     <string name="v1_onboarding_welcome_start">开始设置</string>
-    <string name="v1_onboarding_welcome_note">之后可从「更多」重新打开本向导。已有安装会被检测并复用。</string>
+    <string name="v1_onboarding_welcome_note">之后可从「设置 → 环境管理」重新打开本向导。已有安装会被检测并复用。</string>
 
     <string name="v1_onboarding_abi_unsupported_title">本地运行环境不可用</string>
     <string name="v1_onboarding_abi_unsupported_body">本地 Linux 环境需要 arm64-v8a 或 x86_64 设备。之后仍可连接远程运行时。</string>

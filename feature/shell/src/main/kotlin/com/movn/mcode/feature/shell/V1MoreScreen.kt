@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,24 +26,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -93,9 +92,7 @@ internal fun V1MoreScreen(
         Spacer(Modifier.height(V1MoreLayout.HEADER_TOP_PADDING))
         MoreHeader(
             onOpenDrawer = onOpenDrawer,
-            onOpenSearch = onOpenSearch,
             onOpenSettings = actions.onOpenSettings,
-            onVoiceInput = actions.onOpenVoiceInput,
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = V1MoreLayout.GRID_GAP)) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -124,6 +121,16 @@ internal fun V1MoreScreen(
                 )
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(V1MoreLayout.SEARCH_CLEARANCE),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            MoreSearchPill(onClick = onOpenSearch, modifier = Modifier.weight(1f))
+            actions.onOpenVoiceInput?.let { voice ->
+                MoreHeaderIconButton(Icons.Rounded.Mic, stringResource(R.string.v1_more_voice_search), voice)
+            }
+        }
         // Reserve the floating bottom navigation's footprint (plus system insets already applied by the shell).
         Spacer(Modifier.height(bottomInset))
     }
@@ -132,9 +139,7 @@ internal fun V1MoreScreen(
 @Composable
 private fun MoreHeader(
     onOpenDrawer: () -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onVoiceInput: (() -> Unit)?,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = V1MoreLayout.HEADER_HEIGHT),
@@ -146,17 +151,13 @@ private fun MoreHeader(
             contentDescription = stringResource(R.string.v1_menu),
             onClick = onOpenDrawer,
         )
-        MoreSearchPill(
-            onClick = onOpenSearch,
+        Text(
+            text = stringResource(R.string.v1_more_hint),
+            style = MCode.typography.subhead,
+            color = MCode.colors.textSecondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        if (onVoiceInput != null) {
-            MoreHeaderIconButton(
-                icon = Icons.Rounded.Mic,
-                contentDescription = stringResource(R.string.v1_more_voice_search),
-                onClick = onVoiceInput,
-            )
-        }
         MoreHeaderIconButton(
             icon = Icons.Rounded.Settings,
             contentDescription = stringResource(R.string.v1_settings),
@@ -261,42 +262,21 @@ private fun MoreCardsGrid(
     onLongClick: (V1MoreCardState) -> Unit,
     onLongClickLabel: (V1MoreCardState) -> String,
 ) {
-    val rows = cards.chunked(V1MoreLayout.COLUMNS)
-    val columnModifier =
-        if (metrics.scrollable) {
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        } else {
-            Modifier.fillMaxSize()
-        }
-    val arrangement =
-        if (metrics.scrollable) {
-            Arrangement.spacedBy(metrics.gap, Alignment.Top)
-        } else {
-            Arrangement.spacedBy(metrics.gap, Alignment.CenterVertically)
-        }
-    Column(
-        modifier = columnModifier,
-        verticalArrangement = arrangement,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(V1MoreLayout.COLUMNS),
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(metrics.gap),
+        verticalArrangement = Arrangement.spacedBy(metrics.gap),
     ) {
-        rows.forEach { rowCards ->
-            Row(
-                modifier = Modifier.fillMaxWidth().height(metrics.rowHeight),
-                horizontalArrangement = Arrangement.spacedBy(metrics.gap),
-            ) {
-                rowCards.forEach { card ->
-                    MoreCard(
-                        card = card,
-                        metrics = metrics,
-                        onClick = { onClick(card) },
-                        onLongClick = { onLongClick(card) },
-                        onLongClickLabel = onLongClickLabel(card),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (rowCards.size < V1MoreLayout.COLUMNS) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+        items(cards, key = { it.destination.name }) { card ->
+            MoreCard(
+                card = card,
+                metrics = metrics,
+                onClick = { onClick(card) },
+                onLongClick = { onLongClick(card) },
+                onLongClickLabel = onLongClickLabel(card),
+                modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+            )
         }
     }
 }
@@ -333,23 +313,15 @@ private fun MoreCard(
     val containerColor by animateColorAsState(
         targetValue =
             when {
-                pressed -> colors.surfaceMuted
+                pressed -> colors.surfaceStrong
                 !enabled -> colors.surfaceMuted
-                else -> colors.surfaceRaised
+                else -> colors.surfaceMuted
             },
         animationSpec = tween(durationMillis = MCode.motion.fastMillis),
         label = "moreCardContainerColor",
     )
     val shape = RoundedCornerShape(MCode.radii.lg)
     val tileTint = if (enabled) categoryTint else colors.textTertiary
-    val tileContainer =
-        if (enabled) {
-            tileTint.copy(alpha = if (colors.isDark) 0.18f else 0.11f)
-        } else {
-            colors.surfaceStrong
-        }
-    val borderColor = if (enabled) colors.cardBorder else colors.divider
-
     Surface(
         modifier =
             modifier
@@ -362,8 +334,6 @@ private fun MoreCard(
         shape = shape,
         color = containerColor,
         contentColor = colors.textPrimary,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = 1.dp,
     ) {
         Box(
             modifier =
@@ -388,65 +358,44 @@ private fun MoreCard(
                             vertical = metrics.cardPaddingVertical,
                         ),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(metrics.iconTileSize)
-                                .clip(RoundedCornerShape(V1MoreLayout.ICON_TILE_CORNER))
-                                .background(tileContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MCode.typography.title3,
+                        color = if (enabled) colors.textPrimary else colors.textSecondary,
+                        maxLines = metrics.textMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (card.pinned) {
                         Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = tileTint,
-                            modifier = Modifier.size(metrics.iconSize),
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = stringResource(R.string.v1_more_pinned),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(V1MoreLayout.PIN_ICON_SIZE),
                         )
                     }
-                    if (card.pinned) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(V1MoreLayout.PIN_BADGE_SIZE)
-                                    .clip(CircleShape)
-                                    .background(if (enabled) colors.accentSoft else colors.surfaceStrong),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PushPin,
-                                contentDescription = stringResource(R.string.v1_more_pinned),
-                                tint = if (enabled) colors.accent else colors.textTertiary,
-                                modifier = Modifier.size(V1MoreLayout.PIN_ICON_SIZE),
-                            )
-                        }
-                    }
                 }
-                // Content-driven grouping: icon tile, title and optional status stay together with
-                // compact spacing; leftover height stays below the text instead of splitting the card.
-                Spacer(Modifier.height(metrics.iconTitleGap))
-                Text(
-                    text = title,
-                    style = MCode.typography.title3,
-                    color = if (enabled) colors.textPrimary else colors.textSecondary,
-                    maxLines = metrics.textMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (status != null) {
-                    Spacer(Modifier.height(metrics.statusGap))
-                    Text(
-                        text = status,
-                        style = MCode.typography.footnote,
-                        color = if (enabled) colors.textSecondary else colors.textTertiary,
-                        maxLines = metrics.statusMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
+                Spacer(Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tileTint,
+                        modifier = Modifier.size(metrics.iconSize),
                     )
+                    if (status != null) {
+                        Text(
+                            text = status,
+                            style = MCode.typography.footnote,
+                            color = colors.textSecondary,
+                            maxLines = metrics.statusMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -455,26 +404,24 @@ private fun MoreCard(
 
 private fun destinationIcon(destination: V1MoreDestination): ImageVector =
     when (destination) {
-        V1MoreDestination.PROJECTS -> Icons.Rounded.Folder
-        V1MoreDestination.FILES -> Icons.Rounded.FolderOpen
+        V1MoreDestination.PROJECTS -> Icons.Outlined.Folder
+        V1MoreDestination.FILES -> Icons.Outlined.FileCopy
         V1MoreDestination.SUBSCRIPTIONS -> Icons.Rounded.BarChart
-        V1MoreDestination.AGENTS -> Icons.Rounded.SmartToy
+        V1MoreDestination.AGENTS -> Icons.Outlined.SmartToy
         V1MoreDestination.TERMINAL -> Icons.Rounded.Terminal
         V1MoreDestination.GIT -> Icons.AutoMirrored.Rounded.CallSplit
         V1MoreDestination.SCHEDULES -> Icons.Rounded.Schedule
-        V1MoreDestination.MCP -> Icons.Rounded.Extension
-        V1MoreDestination.ENVIRONMENT -> Icons.Rounded.Dns
-        V1MoreDestination.SETTINGS -> Icons.Rounded.Settings
+        V1MoreDestination.MCP -> Icons.Outlined.Extension
     }
 
 @Composable
 private fun destinationTint(destination: V1MoreDestination): Color {
     val colors = MCode.colors
     return when (destination) {
-        V1MoreDestination.PROJECTS, V1MoreDestination.ENVIRONMENT -> colors.categoryProject
+        V1MoreDestination.PROJECTS -> colors.categoryProject
         V1MoreDestination.FILES -> colors.categoryFiles
         V1MoreDestination.SUBSCRIPTIONS -> colors.categorySubscription
-        V1MoreDestination.AGENTS, V1MoreDestination.TERMINAL, V1MoreDestination.SETTINGS -> colors.categoryTerminal
+        V1MoreDestination.AGENTS, V1MoreDestination.TERMINAL -> colors.categoryTerminal
         V1MoreDestination.GIT -> colors.categoryGit
         V1MoreDestination.SCHEDULES -> colors.categoryScheduled
         V1MoreDestination.MCP -> colors.categoryMcp

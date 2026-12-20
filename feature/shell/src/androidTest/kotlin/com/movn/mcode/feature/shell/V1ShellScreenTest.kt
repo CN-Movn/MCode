@@ -288,14 +288,14 @@ class V1ShellScreenTest {
     }
 
     @Test
-    fun moreTabShowsAllTenCardsWithoutScrolling() {
+    fun moreTabShowsAllEightCardsWithoutScrolling() {
         val actions = RecordingActions()
         setShellContent({ baseState() }, actions.shellActions)
         composeRule.onNodeWithContentDescription(string(R.string.v1_tab_more)).performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(string(R.string.v1_more_search)).assertExists()
-        assertEquals(10, V1MoreDestination.entries.size)
+        assertEquals(8, V1MoreDestination.entries.size)
         val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val cardBounds =
             V1MoreDestination.entries.map { destination ->
@@ -307,9 +307,9 @@ class V1ShellScreenTest {
                 )
                 bounds
             }
-        // 2 columns x 5 rows: the five rows are spread across the screen with equal row pitch.
+        // 2 columns x 4 rows: the four rows are spread across the screen with equal row pitch.
         val rowTops = cardBounds.map { it.top }.distinct()
-        assertEquals(5, rowTops.size)
+        assertEquals(4, rowTops.size)
         val rowPitch = rowTops.zipWithNext { a, b -> b - a }
         assertTrue("Rows should have uniform height", rowPitch.max() - rowPitch.min() < 2f)
     }
@@ -369,7 +369,7 @@ class V1ShellScreenTest {
                 shellState.value.copy(
                     moreCards =
                         shellState.value.moreCards.map { card ->
-                            if (card.destination == V1MoreDestination.SETTINGS) {
+                            if (card.destination == V1MoreDestination.MCP) {
                                 card.copy(pinned = true)
                             } else {
                                 card
@@ -382,14 +382,14 @@ class V1ShellScreenTest {
         val pinnedLabel = string(R.string.v1_more_pinned)
         composeRule.onNodeWithContentDescription(pinnedLabel).assertExists()
 
-        val settingsBounds =
-            composeRule.onNodeWithText(string(V1MoreDestination.SETTINGS.titleRes)).fetchSemanticsNode().boundsInRoot
+        val mcpBounds =
+            composeRule.onNodeWithText(string(V1MoreDestination.MCP.titleRes)).fetchSemanticsNode().boundsInRoot
         val projectsBounds =
             composeRule.onNodeWithText(projectsTitle).fetchSemanticsNode().boundsInRoot
         val filesBounds =
             composeRule.onNodeWithText(string(V1MoreDestination.FILES.titleRes)).fetchSemanticsNode().boundsInRoot
-        assertTrue("Pinned card should be placed above unpinned cards", settingsBounds.top < filesBounds.top)
-        assertTrue("Pinned card should occupy the first column", settingsBounds.left < projectsBounds.left)
+        assertTrue("Pinned card should be placed above unpinned cards", mcpBounds.top < filesBounds.top)
+        assertTrue("Pinned card should occupy the first column", mcpBounds.left < projectsBounds.left)
     }
 
     @Test

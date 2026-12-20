@@ -27,8 +27,12 @@ enum class V1MoreDestination(@StringRes val titleRes: Int) {
     GIT(R.string.v1_card_git),
     SCHEDULES(R.string.v1_card_schedules),
     MCP(R.string.v1_card_mcp),
-    ENVIRONMENT(R.string.v1_card_environment),
-    SETTINGS(R.string.v1_card_settings),
+    ;
+
+    companion object {
+        fun restorePins(names: Set<String>): Set<V1MoreDestination> =
+            entries.filterTo(linkedSetOf()) { it.name in names }
+    }
 }
 
 data class V1ProjectOption(

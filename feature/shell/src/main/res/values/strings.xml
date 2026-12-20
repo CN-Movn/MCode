@@ -67,8 +67,6 @@
     <string name="v1_card_git">Git / Worktree</string>
     <string name="v1_card_schedules">Scheduled</string>
     <string name="v1_card_mcp">MCP / Skills</string>
-    <string name="v1_card_environment">Environment</string>
-    <string name="v1_card_settings">Settings</string>
     <string name="v1_no_runtime">No runtime connected</string>
     <string name="v1_no_project">No project</string>
     <string name="v1_no_model">Default model</string>
@@ -93,7 +91,6 @@
     <string name="v1_model_picker_loading_agents">Loading agents…</string>
     <string name="v1_model_picker_runtimes_empty">No agents are available.</string>
     <string name="v1_model_picker_manage_agents">Manage agents</string>
-    <string name="v1_model_picker_open_settings">Open settings</string>
     <string name="v1_model_picker_manage_providers">Manage providers</string>
     <string name="v1_model_picker_providers_empty">This agent returned no models. Connect a provider or refresh.</string>
     <string name="v1_model_picker_provider_models_desc">Show %1$s models</string>

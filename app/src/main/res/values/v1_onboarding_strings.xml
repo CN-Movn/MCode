@@ -24,7 +24,7 @@
     <string name="v1_onboarding_welcome_feature_accounts_title">Accounts stay on this device</string>
     <string name="v1_onboarding_welcome_feature_accounts_body">Provider keys stay in encrypted local storage and agent sign-in is handled by the official CLIs.</string>
     <string name="v1_onboarding_welcome_start">Start setup</string>
-    <string name="v1_onboarding_welcome_note">You can reopen this guide later from More. Existing installations are detected and reused.</string>
+    <string name="v1_onboarding_welcome_note">You can reopen this guide later from Settings → Environment. Existing installations are detected and reused.</string>
 
     <string name="v1_onboarding_abi_unsupported_title">Local runtime unavailable</string>
     <string name="v1_onboarding_abi_unsupported_body">This device needs arm64-v8a or x86_64 to run the local Linux environment. You can still connect to a remote runtime later.</string>
@@ -176,7 +176,7 @@
     <string name="v1_onboarding_model_models_count">%1$d models</string>
 
     <string name="v1_onboarding_summary_title">Setup complete</string>
-    <string name="v1_onboarding_summary_body">Review the real setup result. You can change everything later from More.</string>
+    <string name="v1_onboarding_summary_body">Review the real setup result. You can change everything later from Settings → Environment.</string>
     <string name="v1_onboarding_summary_environment">Linux environment</string>
     <string name="v1_onboarding_summary_agents">Installed agents</string>
     <string name="v1_onboarding_summary_accounts">Accounts</string>

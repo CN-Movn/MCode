@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 
 /**
  * Real-activity smoke test for the v1.0 root UI: MainActivity must start directly into the new shell
- * (no legacy AndCodeApp or debug preview route), with all three tabs and the ten More cards present.
+ * (no legacy AndCodeApp or debug preview route), with all three tabs and the eight More cards present.
  */
 @RunWith(AndroidJUnit4::class)
 class V1ProductSmokeTest {
@@ -34,7 +34,7 @@ class V1ProductSmokeTest {
     }
 
     @Test
-    fun mainActivityStartsInNewOnboardingOrShellWithThreeTabsAndTenMoreCards() {
+    fun mainActivityStartsInNewOnboardingOrShellWithThreeTabsAndEightMoreCards() {
         val onboardingTitle = string(AppR.string.v1_onboarding_title)
         val welcomeTitle = string(AppR.string.v1_onboarding_welcome_title)
         val homeSubtitle = string(ShellR.string.v1_home_subtitle)
@@ -70,7 +70,7 @@ class V1ProductSmokeTest {
         }
         composeRule.onNodeWithText(string(ShellR.string.v1_bots_title)).assertIsDisplayed()
 
-        // More tab exposes all 10 destinations, none marked as coming later.
+        // More tab exposes all 8 destinations, none marked as coming later.
         composeRule.onNodeWithContentDescription(string(ShellR.string.v1_tab_more)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(string(ShellR.string.v1_card_projects)).fetchSemanticsNodes().isNotEmpty()
@@ -85,8 +85,6 @@ class V1ProductSmokeTest {
                 ShellR.string.v1_card_git,
                 ShellR.string.v1_card_schedules,
                 ShellR.string.v1_card_mcp,
-                ShellR.string.v1_card_environment,
-                ShellR.string.v1_card_settings,
             )
         cards.forEach { id ->
             composeRule.onNodeWithText(string(id)).assertExists()

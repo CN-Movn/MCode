@@ -144,7 +144,7 @@ fun V1ChatRoute(
     botId: String? = null,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenEnvironment: () -> Unit,
     onOpenProjects: () -> Unit,
     onOpenBotSettings: (String) -> Unit = {},
     onOpenAgents: (() -> Unit)? = null,
@@ -592,10 +592,6 @@ fun V1ChatRoute(
                     app.catalogRepository.refreshAgents()
                 }
             },
-            onOpenSettings = {
-                sheet = V1ChatSheet.NONE
-                onOpenSettings()
-            },
             onManageAgents =
                 onOpenAgents?.let { open ->
                     {
@@ -769,7 +765,6 @@ fun V1ChatRoute(
                     onOpenDrawer = onOpenDrawer,
                     onOpenWorkspace = openWorkspaceSheet,
                     onOpenBotSettings = { botId?.let(onOpenBotSettings) },
-                    onOpenSettings = onOpenSettings,
                     onOpenProjects = onOpenProjects,
                 )
 
@@ -777,7 +772,7 @@ fun V1ChatRoute(
                     val connectionAction: Pair<String, () -> Unit>? =
                         when {
                             selectedRuntime == null -> "选择运行环境" to openModelSheet
-                            currentRuntime is RuntimeState.Unavailable -> "打开设置" to onOpenSettings
+                            currentRuntime is RuntimeState.Unavailable -> "环境管理" to onOpenEnvironment
                             currentRuntime is RuntimeState.Failed ||
                                 currentRuntime is RuntimeState.Disconnected -> "重试" to retryConnection
                             else -> null
@@ -788,7 +783,8 @@ fun V1ChatRoute(
                         connectionTone = connectionTone,
                         connectionAction = connectionAction,
                         onOpenModelSheet = openModelSheet,
-                        onOpenSettings = onOpenSettings,
+                        onOpenEnvironment = onOpenEnvironment,
+                        onManageAccounts = onOpenSubscriptions ?: openModelSheet,
                         onRetryHistory = chatViewModel::retryHistoryLoad,
                         onRetryReconnect = chatViewModel::retryReconnect,
                         onRecheckStall = chatViewModel::checkForStall,
@@ -938,7 +934,6 @@ private fun V1ChatTopBar(
     onOpenDrawer: () -> Unit,
     onOpenWorkspace: () -> Unit,
     onOpenBotSettings: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenProjects: () -> Unit,
 ) {
     val colors = MCode.colors
@@ -1038,10 +1033,6 @@ private fun V1ChatTopBar(
                         onMoreMenuOpenChange(false)
                         onOpenProjects()
                     }
-                    V1MenuItem("设置", Icons.Rounded.Settings) {
-                        onMoreMenuOpenChange(false)
-                        onOpenSettings()
-                    }
                 }
             }
         }
@@ -1077,7 +1068,8 @@ private fun V1ChatBanners(
     connectionTone: MBannerTone,
     connectionAction: Pair<String, () -> Unit>?,
     onOpenModelSheet: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenEnvironment: () -> Unit,
+    onManageAccounts: () -> Unit,
     onRetryHistory: () -> Unit,
     onRetryReconnect: () -> Unit,
     onRecheckStall: () -> Unit,
@@ -1136,8 +1128,8 @@ private fun V1ChatBanners(
                         title = "认证失败",
                         text = error,
                         tone = MBannerTone.ERROR,
-                        actionLabel = "打开设置",
-                        onAction = onOpenSettings,
+                        actionLabel = "管理账号",
+                        onAction = onManageAccounts,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 ChatErrorKind.RATE_LIMITED ->
@@ -1163,8 +1155,8 @@ private fun V1ChatBanners(
                         title = "运行环境未就绪",
                         text = error,
                         tone = MBannerTone.WARNING,
-                        actionLabel = "打开设置",
-                        onAction = onOpenSettings,
+                        actionLabel = "环境管理",
+                        onAction = onOpenEnvironment,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 ChatErrorKind.SERVER_ERROR,
@@ -1296,7 +1288,7 @@ private fun V1ChatEmptyState(
                 title = "无法发送消息",
                 text = connectionBlockReason,
                 tone = MBannerTone.WARNING,
-                actionLabel = "查看设置",
+                actionLabel = "选择模型",
                 onAction = onOpenModelSheet,
                 modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
             )

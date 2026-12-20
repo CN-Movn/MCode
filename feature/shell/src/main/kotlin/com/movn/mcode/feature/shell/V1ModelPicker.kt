@@ -143,7 +143,6 @@ data class V1ModelPickerActions(
     val onRefreshProviders: (() -> Unit)? = null,
     val onRefreshAgents: (() -> Unit)? = null,
     val onManageAgents: (() -> Unit)? = null,
-    val onOpenSettings: (() -> Unit)? = null,
     val onManageProviders: (() -> Unit)? = null,
     /**
      * Transactional flow only: asks the parent to load (without switching) the target runtime's
@@ -214,8 +213,7 @@ fun v1ModelPickerSections(
     val showRuntimes =
         state.runtimes.isNotEmpty() ||
             !state.runtimeLabel.isNullOrBlank() ||
-            actions.onManageAgents != null ||
-            actions.onOpenSettings != null
+            actions.onManageAgents != null
     val showPresets =
         state.presets.isNotEmpty() ||
             state.presetsLoading ||
@@ -463,15 +461,10 @@ private fun V1LegacyModelPickerSheet(
                         )
                     }
                 }
-                val manageAgents = actions.onManageAgents ?: actions.onOpenSettings
+                val manageAgents = actions.onManageAgents
                 if (manageAgents != null) {
                     V1PickerTextAction(
-                        text =
-                            if (actions.onManageAgents != null) {
-                                stringResource(R.string.v1_model_picker_manage_agents)
-                            } else {
-                                stringResource(R.string.v1_model_picker_open_settings)
-                            },
+                        text = stringResource(R.string.v1_model_picker_manage_agents),
                         onClick = manageAgents,
                     )
                 }
@@ -930,15 +923,10 @@ private fun V1TransactionalModelPickerSheet(
                             )
                         }
                     }
-                    val manageAgents = actions.onManageAgents ?: actions.onOpenSettings
+                    val manageAgents = actions.onManageAgents
                     if (manageAgents != null) {
                         V1PickerTextAction(
-                            text =
-                                if (actions.onManageAgents != null) {
-                                    stringResource(R.string.v1_model_picker_manage_agents)
-                                } else {
-                                    stringResource(R.string.v1_model_picker_open_settings)
-                                },
+                            text = stringResource(R.string.v1_model_picker_manage_agents),
                             enabled = interactive,
                             onClick = manageAgents,
                         )
