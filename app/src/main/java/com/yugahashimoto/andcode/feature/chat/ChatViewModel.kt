@@ -790,6 +790,11 @@ data class ChatUiState(
      * same handoff [partialText] uses for dictation.
      */
     val editDraft: String? = null,
+    /**
+     * Unsent composer text carried in with [ChatViewModel.continueFrom] and restored once into the
+     * composer. One-shot: the screen clears it with [ChatViewModel.consumeRestoredDraft].
+     */
+    val restoredDraft: String? = null,
     /** The diff dialog open on a tapped [ChatPart.Patch] card, or null when none is open. */
     val patchDiff: PatchDiffState? = null,
     /** Finished-turn change and delivery cards, ordered by turn end. */
@@ -823,6 +828,12 @@ data class ChatContinuation(
      * is left behind as a second conversation.
      */
     val supersededSessions: List<SupersededSession> = emptyList(),
+    /** Unsent composer text at the moment of the switch. */
+    val draft: String? = null,
+    /** Composer attachments at the moment of the switch. */
+    val attachments: List<PromptAttachment> = emptyList(),
+    /** Client-only preview thumbnails pairing with image [attachments]. */
+    val imagePreviews: List<Bitmap> = emptyList(),
 )
 
 internal fun continuationSupersededSessions(continuation: ChatContinuation?): List<SupersededSession> {
@@ -950,6 +961,8 @@ class ChatViewModel(
     private val subagentDefaultTitle: String = "Subagent",
     /** Persists the Codex fast-mode choice (null = follow the model default). */
     private val onCodexFastModeChanged: (Boolean?) -> Unit = {},
+    /** Persists the global auto-accept-permissions preference as part of an atomic config change. */
+    private val onAutoAcceptPermissionsChanged: (Boolean) -> Unit = {},
     /** The user's saved Codex fast-mode choice, read when the ViewModel starts. */
     private val initialCodexFastMode: Boolean? = null,
     /** The user's saved send behavior ("interrupt" or "queue"), read when the ViewModel starts. */
@@ -1045,6 +1058,9 @@ class ChatViewModel(
             ),
         )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    /** The runtime this chat sends through, or null for a preview/test ViewModel without a backend. */
+    val runtimeId: String? get() = backend?.id
 
     private val _sendBehavior = MutableStateFlow(initialSendBehavior)
     val sendBehavior: StateFlow<String> = _sendBehavior.asStateFlow()
@@ -1484,6 +1500,206 @@ class ChatViewModel(
         refreshFastMode()
     }
 
+    private data class ResolvedModelConfiguration(
+        val config: V1ChatModelConfig,
+        val model: OpenCodeModel?,
+    )
+
+    /**
+     * Checks that [config] is a complete selection the current runtime's settled catalogue can
+     * accept, without changing any state. A null catalogue (preview/test ViewModel or a refresh
+     * still in flight) only enforces internal consistency.
+     */
+    private fun resolveModelConfiguration(config: V1ChatModelConfig): Result<ResolvedModelConfiguration> {
+        val normalized = config.normalized()
+        if ((normalized.providerId == null) != (normalized.modelId == null)) {
+            return Result.failure(IllegalArgumentException("模型选择不完整：请同时选择服务与模型"))
+        }
+        if (normalized.variant != null && (normalized.providerId == null || normalized.modelId == null)) {
+            return Result.failure(IllegalArgumentException("未选择模型时无法设置思考强度"))
+        }
+        val catalogue = runtimeCatalogue()?.takeIf { it.runtimeId == backend?.id && !it.isRefreshing }
+        val model =
+            if (normalized.providerId != null && normalized.modelId != null && catalogue != null) {
+                val provider = catalogue.providers.all.firstOrNull { it.id == normalized.providerId }
+                val found = provider?.models?.get(normalized.modelId)
+                    ?: return Result.failure(IllegalArgumentException("所选模型不在当前运行环境的模型目录中"))
+                found
+            } else {
+                null
+            }
+        val resolved =
+            normalized.copy(
+                contextLimit =
+                    if (model != null && (model.limit?.context ?: 0L) > 0L) {
+                        model.limit?.context ?: 0L
+                    } else {
+                        normalized.contextLimit
+                    },
+                fastServiceTier = if (model != null) model.codexFastServiceTier else normalized.fastServiceTier,
+                fastByDefault = if (model != null) model.codexFastByDefault == true else normalized.fastByDefault,
+                fastDescription = if (model != null) model.codexFastDescription else normalized.fastDescription,
+            )
+        if (resolved.variant != null && model != null) {
+            val variants = model.variants.keys
+            if (variants.isEmpty()) {
+                return Result.failure(IllegalArgumentException("所选模型不支持思考强度"))
+            }
+            if (resolved.variant !in variants) {
+                return Result.failure(IllegalArgumentException("所选模型不支持该思考强度"))
+            }
+        }
+        if (resolved.fastMode == true && resolved.fastServiceTier.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("所选模型不支持快速模式"))
+        }
+        return Result.success(ResolvedModelConfiguration(resolved, model))
+    }
+
+    /** Pure validation counterpart of [applyModelConfiguration]; never mutates state. */
+    fun validateModelConfiguration(config: V1ChatModelConfig): Result<Unit> =
+        resolveModelConfiguration(config).map { }
+
+    /**
+     * Atomically applies a complete provider/model/agent/variant/fast-mode/auto-accept
+     * configuration to this chat.
+     *
+     * A reply in flight is never altered, aborted or moved to another session: changing the
+     * configuration while [ChatUiState.isRunning] fails outright. Every mutation (chat state,
+     * session effort, runtime selection memory, persisted fast-mode and auto-accept preferences)
+     * is rolled back if validation or any persistence step fails.
+     */
+    fun applyModelConfiguration(config: V1ChatModelConfig): Result<Unit> {
+        val current = _uiState.value
+        if (current.isRunning) {
+            return Result.failure(IllegalStateException(MODEL_SWITCH_WHILE_RUNNING_MESSAGE))
+        }
+        if (current.isReadOnly) {
+            return Result.failure(IllegalStateException("只读会话无法切换模型"))
+        }
+        val resolved =
+            resolveModelConfiguration(config).getOrElse { error ->
+                return Result.failure(error)
+            }
+        val next = resolved.config
+        val previousState = current
+        val previousPreferred = preferredConfiguration
+        val previousRevision = selectionRevision
+        val previousContextLimit = contextLimit
+        val previousFastServiceTier = selectedFastServiceTier
+        val previousFastByDefault = selectedFastByDefault
+        val previousCodexFastMode = codexFastMode
+        val runtimeId = backend?.id
+        val previousAutoAccept = shouldAutoAccept()
+        val previousSessionId = previousState.sessionId
+        val previousSessionEffort =
+            if (runtimeId != null && previousSessionId != null) effortStore.load(runtimeId, previousSessionId) else null
+        val previousRuntimeMemory = runtimeId?.let { effortStore.loadRuntime(it) }
+        var fastCallbackInvoked = false
+        var autoAcceptCallbackInvoked = false
+        val nextEffort =
+            if (next.providerId != null && next.modelId != null) {
+                SessionEffort(next.providerId, next.modelId, next.variant)
+            } else {
+                null
+            }
+        try {
+            preferredConfiguration =
+                ModelConfiguration(
+                    providerId = next.providerId,
+                    modelId = next.modelId,
+                    agentId = next.agentId,
+                    contextLimit = next.contextLimit,
+                    fastServiceTier = next.fastServiceTier,
+                    fastByDefault = next.fastByDefault,
+                    fastDescription = next.fastDescription,
+                )
+            selectionRevision++
+            contextLimit = next.contextLimit
+            selectedFastServiceTier = next.fastServiceTier
+            selectedFastByDefault = next.fastByDefault
+            codexFastMode = next.fastMode
+            val fastAvailable = next.fastServiceTier != null
+            _uiState.update {
+                it.copy(
+                    selectedProviderId = next.providerId,
+                    selectedModelId = next.modelId,
+                    selectedAgentId = next.agentId,
+                    effort = nextEffort,
+                    fastModeAvailable = fastAvailable,
+                    fastModeEnabled = fastAvailable && (next.fastMode ?: next.fastByDefault),
+                    fastModeDescription = next.fastDescription,
+                )
+            }
+            if (runtimeId != null) {
+                if (previousSessionId != null) {
+                    if (nextEffort != null) {
+                        effortStore.save(runtimeId, previousSessionId, nextEffort)
+                    } else {
+                        effortStore.clear(runtimeId, previousSessionId)
+                    }
+                }
+                effortStore.saveRuntime(
+                    runtimeId,
+                    RuntimeSelectionMemory(
+                        providerId = next.providerId,
+                        modelId = next.modelId,
+                        variant = next.variant,
+                        fastMode = next.fastMode,
+                    ),
+                )
+            }
+            if (next.fastMode != previousCodexFastMode) {
+                fastCallbackInvoked = true
+                onCodexFastModeChanged(next.fastMode)
+            }
+            val nextAutoAccept = next.autoAcceptPermissions
+            if (nextAutoAccept != null && nextAutoAccept != previousAutoAccept) {
+                autoAcceptCallbackInvoked = true
+                onAutoAcceptPermissionsChanged(nextAutoAccept)
+            }
+            return Result.success(Unit)
+        } catch (error: Throwable) {
+            preferredConfiguration = previousPreferred
+            selectionRevision = previousRevision
+            contextLimit = previousContextLimit
+            selectedFastServiceTier = previousFastServiceTier
+            selectedFastByDefault = previousFastByDefault
+            codexFastMode = previousCodexFastMode
+            _uiState.value = previousState
+            if (runtimeId != null) {
+                if (previousSessionId != null) {
+                    runCatching {
+                        if (previousSessionEffort != null) {
+                            effortStore.save(runtimeId, previousSessionId, previousSessionEffort)
+                        } else {
+                            effortStore.clear(runtimeId, previousSessionId)
+                        }
+                    }
+                }
+                runCatching {
+                    if (previousRuntimeMemory != null) {
+                        effortStore.saveRuntime(runtimeId, previousRuntimeMemory)
+                    } else {
+                        effortStore.clearRuntime(runtimeId)
+                    }
+                }
+            }
+            if (fastCallbackInvoked && next.fastMode != previousCodexFastMode) {
+                runCatching { onCodexFastModeChanged(previousCodexFastMode) }
+            }
+            val nextAutoAccept = next.autoAcceptPermissions
+            if (autoAcceptCallbackInvoked && nextAutoAccept != null && nextAutoAccept != previousAutoAccept) {
+                runCatching { onAutoAcceptPermissionsChanged(previousAutoAccept) }
+            }
+            return Result.failure(
+                IllegalStateException(
+                    error.message?.takeIf { it.isNotBlank() } ?: "切换模型失败，已恢复原配置",
+                    error,
+                ),
+            )
+        }
+    }
+
     /**
      * Derives the three fast-mode fields from the model and the user's choice. Fast mode exists only
      * for a model that lists a fast tier, so every other model reads as unavailable.
@@ -1870,6 +2086,7 @@ class ChatViewModel(
                 isThinking = if (switchingSession) alreadyRunning else it.isThinking,
                 dismissedTodoBarId = null,
                 editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
+                restoredDraft = null,
                 error = null,
                 turnArtifacts = if (switchingSession) emptyList() else it.turnArtifacts,
             )
@@ -2251,6 +2468,7 @@ class ChatViewModel(
                 partialText = "",
                 imagePreviews = emptyList(),
                 dismissedTodoBarId = null,
+                restoredDraft = null,
                 error = null,
                 isLoadingHistory = false,
                 historyLoadFailed = false,
@@ -2347,14 +2565,15 @@ class ChatViewModel(
                 isListening = false,
                 isSpeechProcessing = false,
                 partialText = "",
-                attachments = emptyList(),
-                imagePreviews = emptyList(),
+                attachments = continuation.attachments,
+                imagePreviews = continuation.imagePreviews,
                 dismissedTodoBarId = null,
                 stall = null,
                 retry = null,
                 error = null,
                 reconnectStalled = false,
                 editDraft = null,
+                restoredDraft = continuation.draft?.takeIf { it.isNotBlank() },
                 patchDiff = null,
                 isLoadingHistory = false,
                 historyLoadFailed = false,
@@ -2715,6 +2934,11 @@ class ChatViewModel(
         _uiState.update { it.copy(editDraft = null) }
     }
 
+    /** Clears [ChatUiState.restoredDraft] once the composer has copied it into its own input state. */
+    fun consumeRestoredDraft() {
+        _uiState.update { it.copy(restoredDraft = null) }
+    }
+
     /**
      * The inline parts of a prompt for [providerId]/[modelId]. A file that model's catalogue entry
      * says it cannot take (a PDF on a text+image model, issue #644) is left out when it has a
@@ -3007,6 +3231,7 @@ class ChatViewModel(
                         attachment.url.takeUnless { url ->
                             url.startsWith("data:") && url.length > MAX_CONTINUITY_URL_CHARS
                         }.orEmpty(),
+                    workspacePath = attachment.workspacePath,
                 )
             }
         if (text.isBlank() && attachments.isEmpty()) return null
@@ -3021,7 +3246,8 @@ class ChatViewModel(
     }
 
     private fun fromContinuityMessage(stored: ContinuityMessage): ChatMessage? {
-        val attachments = stored.attachments.map { PromptAttachment(it.filename, it.mime, it.url) }
+        val attachments =
+            stored.attachments.map { PromptAttachment(it.filename, it.mime, it.url, it.workspacePath) }
         if (stored.text.isBlank() && attachments.isEmpty()) return null
         return ChatMessage(
             id = stored.id,
@@ -3327,6 +3553,7 @@ class ChatViewModel(
                 messages = if (prompt.drawn) it.messages else it.messages + userMessage,
                 attachments = if (prompt.preserveComposer) it.attachments else emptyList(),
                 imagePreviews = if (prompt.preserveComposer) it.imagePreviews else emptyList(),
+                restoredDraft = null,
                 isRunning = true,
                 processingStartedAt = startedAt,
                 isThinking = true,
