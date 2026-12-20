@@ -107,4 +107,5 @@
     <string name="v1_bot_group_chat_delete_confirm_text">Group "%1$s" and its local transcript will be permanently removed. Bot private memory and individual chats are not changed.</string>
     <string name="v1_bot_group_chat_deleted">Group deleted</string>
     <string name="v1_bot_group_chat_edit_group">Edit group</string>
+    <string name="v1_bot_group_chat_details">Execution details</string>
 </resources>

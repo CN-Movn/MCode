@@ -399,7 +399,6 @@ private fun BotGroupEditorScreen(
                                         )
                                     } else {
                                         GroupMissingMemberRow(
-                                            botId = botId,
                                             index = index,
                                             canMoveUp = index > 0,
                                             canMoveDown = index < form.memberIds.lastIndex,
@@ -690,7 +689,6 @@ private fun GroupSelectedMemberRow(
 
 @Composable
 private fun GroupMissingMemberRow(
-    botId: String,
     index: Int,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -731,14 +729,6 @@ private fun GroupMissingMemberRow(
                 color = colors.error,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = botId,
-                style = MCode.typography.caption,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 1.dp),
             )
         }
         GroupIconAction(

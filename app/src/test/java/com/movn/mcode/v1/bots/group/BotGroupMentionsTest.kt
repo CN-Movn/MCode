@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BotGroupMentionsTest {
+    @Test
+    fun `ids stay in routing and never become visible mention labels`() {
+        val id = "5d4ae02e-db08-42f5-adae-953468899ecd"
+        val refs = listOf(BotGroupMemberRef(id, "Code Review"))
+        val targets = BotGroupMentions.parseMentionedBotIds("@Code Review please", refs)
+        assertEquals(listOf(id), targets)
+        assertEquals("@Code Review", BotGroupMentions.labels(targets, mapOf(id to "Code Review"), "Unknown"))
+        assertEquals("@Reviewer", BotGroupMentions.labels(targets, mapOf(id to "Reviewer"), "Unknown"))
+        assertEquals("@Unknown", BotGroupMentions.labels(targets, emptyMap(), "Unknown"))
+        assertEquals("@Unknown", BotGroupMentions.labels(targets, mapOf(id to id), "Unknown"))
+        assertTrue(BotGroupMentions.parseMentionedBotIds("@$id", refs).isEmpty())
+    }
+
     private val members =
         listOf(
             BotGroupMemberRef("code", "Code"),

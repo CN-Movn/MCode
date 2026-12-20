@@ -107,4 +107,5 @@
     <string name="v1_bot_group_chat_delete_confirm_text">将永久删除群聊「%1$s」及其本地记录，不影响 Bot 的独立记忆与个人会话。</string>
     <string name="v1_bot_group_chat_deleted">群聊已删除</string>
     <string name="v1_bot_group_chat_edit_group">编辑群聊</string>
+    <string name="v1_bot_group_chat_details">执行详情</string>
 </resources>

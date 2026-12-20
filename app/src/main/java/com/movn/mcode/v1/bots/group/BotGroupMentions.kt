@@ -40,6 +40,15 @@ data class BotGroupRecipientPlan(
  *   members as a broadcast so a plain group message never goes unanswered.
  */
 object BotGroupMentions {
+    /** Persist ids for dispatch. Resolve labels at the presentation boundary, even for old records. */
+    fun labels(
+        ids: List<String>,
+        names: Map<String, String>,
+        unknown: String,
+    ): String = ids.distinct().joinToString(" ") { id ->
+        "@" + (names[id]?.trim()?.takeUnless { it.isEmpty() || it == id } ?: unknown)
+    }
+
     private val BROADCAST_ALIASES =
         listOf(
             "全体成员",

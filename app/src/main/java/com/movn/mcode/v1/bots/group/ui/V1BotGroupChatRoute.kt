@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -36,6 +37,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
@@ -53,7 +56,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,6 +195,8 @@ private fun BotGroupChatScreen(
             group?.memberBotIds?.mapNotNull { id -> allBots.firstOrNull { it.id == id } }.orEmpty()
         }
     val memberRefs = remember(members) { members.map { BotGroupMemberRef(it.id, it.name) } }
+    val memberNames = remember(members) { members.associate { it.id to it.name } }
+    val unknown = stringResource(R.string.v1_bot_group_bot_unknown)
     val botsById = remember(allBots) { allBots.associateBy { it.id } }
 
     var input by rememberSaveable(groupId, stateSaver = TextFieldValue.Saver) {
@@ -208,7 +212,7 @@ private fun BotGroupChatScreen(
     }
 
     val mentionQuery =
-        remember(input.text) {
+        remember(input.text, memberRefs) {
             if (memberRefs.isEmpty()) null else BotGroupMentions.mentionQueryAtEnd(input.text)
         }
     val mentionCandidates =
@@ -219,7 +223,6 @@ private fun BotGroupChatScreen(
                 BotGroupMentions.filterMentionMembers(memberRefs, mentionQuery)
             }
         }
-    val mentionBotsById = remember(members) { members.associateBy { it.id } }
 
     val canSend = !isRunning && input.text.isNotBlank() && members.size >= 2
     fun sendCurrent() {
@@ -380,35 +383,13 @@ private fun BotGroupChatScreen(
                 )
             } else {
                 val listState = rememberLazyListState()
-                val atBottom by remember {
-                    derivedStateOf {
-                        val info = listState.layoutInfo
-                        val last = info.visibleItemsInfo.lastOrNull()
-                        last == null ||
-                            (
-                                last.index >= info.totalItemsCount - 1 &&
-                                    last.offset + last.size <= info.viewportEndOffset + 48
-                            )
-                    }
-                }
-                var initialScrollDone by remember(groupId) { mutableStateOf(false) }
-                LaunchedEffect(groupId, messages.size) {
-                    if (messages.isEmpty()) {
-                        initialScrollDone = false
-                        return@LaunchedEffect
-                    }
-                    val firstRun = !initialScrollDone
-                    initialScrollDone = true
-                    val last = messages.last()
-                    val shouldFollow =
-                        firstRun || last.role == BotGroupMessageRole.USER || atBottom
-                    if (shouldFollow) {
-                        if (firstRun) {
-                            listState.scrollToItem(messages.lastIndex)
-                        } else {
-                            listState.animateScrollToItem(messages.lastIndex)
-                        }
-                    }
+                // Anchor the newest item at the viewport bottom. Lazy keys preserve a reader's
+                // position when another member starts or streaming changes the height below it.
+                val lastUserId = messages.lastOrNull { it.role == BotGroupMessageRole.USER }?.id
+                var lastSeen by rememberSaveable(groupId) { mutableStateOf(lastUserId) }
+                LaunchedEffect(lastUserId) {
+                    if (lastUserId != null && lastSeen != lastUserId) listState.animateScrollToItem(0)
+                    lastSeen = lastUserId
                 }
                 if (messages.isEmpty()) {
                     MEmptyState(
@@ -422,30 +403,34 @@ private fun BotGroupChatScreen(
                         state = listState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        reverseLayout = true,
+                        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Top),
                     ) {
-                        items(messages, key = { it.id }) { message ->
-                            when (message.role) {
-                                BotGroupMessageRole.USER ->
-                                    GroupUserMessageCard(message = message)
-                                BotGroupMessageRole.BOT ->
-                                    GroupBotMessageCard(
-                                        app = app,
-                                        message = message,
-                                        senderBot = message.senderBotId?.let { botsById[it] },
-                                        isGroupRunning = isRunning,
-                                        onRetry = {
-                                            if (!service.retryMessage(groupId, message.id)) {
-                                                notify(context.getString(R.string.v1_bot_group_chat_retry_unavailable))
-                                            }
-                                        },
-                                    )
-                                BotGroupMessageRole.SYSTEM,
-                                BotGroupMessageRole.TASK ->
-                                    GroupSystemMessageCard(
-                                        message = message,
-                                        label = stringResource(R.string.v1_bot_group_chat_system_sender),
-                                    )
+                        items(messages.asReversed(), key = { it.id }) { message ->
+                            Column(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
+                                when (message.role) {
+                                    BotGroupMessageRole.USER ->
+                                        GroupUserMessageCard(message = message)
+                                    BotGroupMessageRole.BOT ->
+                                        GroupBotMessageCard(
+                                            app = app,
+                                            message = message,
+                                            memberNames = memberNames,
+                                            senderBot = message.senderBotId?.let { botsById[it] },
+                                            isGroupRunning = isRunning,
+                                            onRetry = {
+                                                if (!service.retryMessage(groupId, message.id)) {
+                                                    notify(context.getString(R.string.v1_bot_group_chat_retry_unavailable))
+                                                }
+                                            },
+                                        )
+                                    BotGroupMessageRole.SYSTEM,
+                                    BotGroupMessageRole.TASK ->
+                                        GroupSystemMessageCard(
+                                            message = message,
+                                            label = stringResource(R.string.v1_bot_group_chat_system_sender),
+                                        )
+                                }
                             }
                         }
                     }
@@ -463,7 +448,7 @@ private fun BotGroupChatScreen(
                         BotGroupRunStateRow(
                             state = runState,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                            nameForBot = { id -> botsById[id]?.name ?: id },
+                            nameForBot = { id -> memberNames[id] ?: unknown },
                         )
                     }
                     AnimatedVisibility(
@@ -477,7 +462,7 @@ private fun BotGroupChatScreen(
                     ) {
                         GroupMentionPicker(
                             app = app,
-                            candidates = mentionCandidates.mapNotNull { ref -> mentionBotsById[ref.botId] },
+                            candidates = mentionCandidates.mapNotNull { ref -> botsById[ref.botId] },
                             onSelect = { bot -> insertMention(bot.name) },
                         )
                     }
@@ -657,7 +642,7 @@ private fun GroupUserMessageCard(message: BotGroupMessage) {
     val colors = MCode.colors
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.86f),
+            modifier = Modifier.fillMaxWidth(0.86f).wrapContentWidth(Alignment.End),
             shape =
                 RoundedCornerShape(
                     topStart = 18.dp,
@@ -692,6 +677,7 @@ private fun GroupUserMessageCard(message: BotGroupMessage) {
 private fun GroupBotMessageCard(
     app: AndCodeApplication,
     message: BotGroupMessage,
+    memberNames: Map<String, String>,
     senderBot: Bot?,
     isGroupRunning: Boolean,
     onRetry: () -> Unit,
@@ -731,159 +717,118 @@ private fun GroupBotMessageCard(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Surface(
+        var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+        Column(
             modifier = Modifier.weight(1f),
-            shape =
-                RoundedCornerShape(
-                    topStart = 6.dp,
-                    topEnd = 18.dp,
-                    bottomStart = 18.dp,
-                    bottomEnd = 18.dp,
-                ),
-            color = colors.assistantBubble,
-            contentColor = colors.textPrimary,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            tonalElevation = 0.dp,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = message.senderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.v1_bot_group_bot_unknown),
-                            style = MCode.typography.bodyStrong,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text =
-                                listOfNotNull(
-                                    message.senderAgent?.takeIf { it.isNotBlank() },
-                                    message.senderModel?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.v1_bot_group_default_model),
-                                    groupTimestampLabel(message.timestampMillis),
-                                ).joinToString(" · "),
-                            style = MCode.typography.caption,
-                            color = colors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    message.durationMillis?.takeIf { it > 0 }?.let { ms ->
-                        Text(
-                            text = String.format(Locale.US, "%.1fs", ms / 1000.0),
-                            style = MCode.typography.caption,
-                            color = colors.textTertiary,
-                        )
-                    }
+                Text(
+                    text = message.senderName?.takeIf { it.isNotBlank() } ?: senderBot?.name
+                        ?: stringResource(R.string.v1_bot_group_bot_unknown),
+                    style = MCode.typography.bodyStrong,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (message.status != BotGroupMessageStatus.COMPLETED) {
                     GroupMessageStatusBadge(status = message.status)
+                } else {
+                    Text(groupTimestampLabel(message.timestampMillis), style = MCode.typography.caption, color = colors.textSecondary)
                 }
-                if (message.round > 0 || message.mentions.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (message.round > 0) {
-                            MBadge(
-                                text = stringResource(R.string.v1_bot_group_chat_followup_badge, message.round),
-                                tint = colors.categorySubscription,
-                                container = colors.surfaceStrong,
-                            )
-                        }
-                        if (message.mentions.isNotEmpty()) {
-                            Text(
-                                text = message.mentions.joinToString(" ") { "@$it" },
-                                style = MCode.typography.caption,
-                                color = colors.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                if (message.text.isNotBlank()) {
+                Icon(
+                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.v1_bot_group_chat_details),
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(MCode.motion.standardMillis)) + fadeIn(tween(MCode.motion.fastMillis)),
+                exit = shrinkVertically(tween(MCode.motion.fastMillis)) + fadeOut(tween(MCode.motion.fastMillis)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = message.text,
-                        style = MCode.typography.body,
-                        color = colors.textPrimary,
-                    )
-                } else if (
-                    message.status == BotGroupMessageStatus.QUEUED ||
-                    message.status == BotGroupMessageStatus.RUNNING
-                ) {
-                    Text(
-                        text = groupMessageStatusLabel(message.status),
-                        style = MCode.typography.callout,
+                        text = listOfNotNull(
+                            message.senderAgent,
+                            message.senderModel ?: stringResource(R.string.v1_bot_group_default_model),
+                            groupMessageStatusLabel(message.status),
+                            message.durationMillis?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1fs", it / 1000.0) },
+                            if (message.round > 0) stringResource(R.string.v1_bot_group_chat_followup_badge, message.round) else null,
+                        ).joinToString(" · "),
+                        style = MCode.typography.caption,
                         color = colors.textSecondary,
                     )
-                }
-                if (message.toolSummary.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (message.mentions.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.v1_bot_group_chat_tools_title),
-                            style = MCode.typography.caption,
+                            text = BotGroupMentions.labels(message.mentions, memberNames, stringResource(R.string.v1_bot_group_bot_unknown)),
+                            style = MCode.typography.footnote,
                             color = colors.textSecondary,
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            message.toolSummary.take(3).forEach { tool ->
-                                MBadge(
-                                    text = listOfNotNull(tool.name, tool.status.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                    tint = colors.textSecondary,
-                                    container = colors.surfaceStrong,
-                                )
-                            }
-                            if (message.toolSummary.size > 3) {
-                                MBadge(
-                                    text = stringResource(R.string.v1_bot_group_chat_tools_more, message.toolSummary.size - 3),
-                                    tint = colors.textTertiary,
-                                    container = colors.surfaceMuted,
-                                )
+                    }
+                    if (message.toolSummary.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.v1_bot_group_chat_tools_title),
+                                style = MCode.typography.caption,
+                                color = colors.textSecondary,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                message.toolSummary.forEach { tool ->
+                                    MBadge(
+                                        text = listOfNotNull(tool.name, tool.status.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                        tint = colors.textSecondary,
+                                        container = colors.surfaceStrong,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                val errorText = message.error
-                if (errorText != null && errorText.isNotBlank()) {
-                    val tone =
-                        when (message.status) {
-                            BotGroupMessageStatus.FAILED -> MBannerTone.ERROR
-                            BotGroupMessageStatus.PENDING_APPROVAL -> MBannerTone.WARNING
-                            else -> MBannerTone.INFO
-                        }
-                    MInlineBanner(
-                        text = errorText,
-                        tone = tone,
+            }
+            if (message.text.isNotBlank()) {
+                Text(message.text, style = MCode.typography.body, color = colors.textPrimary)
+            }
+            val errorText = message.error
+            if (errorText != null && errorText.isNotBlank()) {
+                val tone =
+                    when (message.status) {
+                        BotGroupMessageStatus.FAILED -> MBannerTone.ERROR
+                        BotGroupMessageStatus.PENDING_APPROVAL -> MBannerTone.WARNING
+                        else -> MBannerTone.INFO
+                    }
+                MInlineBanner(
+                    text = errorText,
+                    tone = tone,
+                )
+            }
+            if (retryable) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MPillButton(
+                        text = stringResource(R.string.v1_bot_group_chat_retry),
+                        onClick = onRetry,
+                        enabled = !isGroupRunning,
+                        leadingIcon = Icons.Rounded.Refresh,
+                        contentDescription =
+                            stringResource(
+                                R.string.v1_bot_group_chat_retry_cd,
+                                message.senderName ?: stringResource(R.string.v1_bot_group_bot_unknown),
+                            ),
                     )
-                }
-                if (retryable) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MPillButton(
-                            text = stringResource(R.string.v1_bot_group_chat_retry),
-                            onClick = onRetry,
-                            enabled = !isGroupRunning,
-                            leadingIcon = Icons.Rounded.Refresh,
-                            contentDescription =
-                                stringResource(
-                                    R.string.v1_bot_group_chat_retry_cd,
-                                    message.senderName ?: stringResource(R.string.v1_bot_group_bot_unknown),
-                                ),
-                        )
-                    }
                 }
             }
         }

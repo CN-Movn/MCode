@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -56,18 +57,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.component.MBotAvatar
-import com.movn.mcode.core.designsystem.component.MCard
-import com.movn.mcode.core.designsystem.component.MDivider
 import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
-import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.designsystem.theme.mPressScale
 
 /**
  * Bots tab: one top-right "+" opens the only creation entry (Create Bot / Create group chat).
  * Existing Bot rows keep their open/settings behavior; multi-Bot groups are listed in their own
- * section below the Bots card. There is no duplicate create row or empty-state action button.
+ * section below the Bots list. There is no duplicate create row or empty-state action button.
  */
 @Composable
 internal fun V1BotsScreen(
@@ -79,6 +77,7 @@ internal fun V1BotsScreen(
 ) {
     val colors = MCode.colors
     val bots = state.bots
+    val ordered = remember(bots) { bots.sortedByDescending { it.pinned } }
     val groups = state.botGroups
     var plusMenuOpen by remember { mutableStateOf(false) }
     val hasCreateAction = actions.onCreateBot != null || actions.onCreateBotGroup != null
@@ -191,26 +190,15 @@ internal fun V1BotsScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (bots.isNotEmpty()) {
-                    item(key = "bots-card") {
-                        val ordered = bots.sortedByDescending { it.pinned }
-                        MCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        ) {
-                            Column {
-                                ordered.forEachIndexed { index, bot ->
-                                    BotRow(
-                                        bot = bot,
-                                        onClick = { actions.onOpenBot(bot.id) },
-                                        onSettings = { actions.onOpenBotSettings(bot.id) },
-                                    )
-                                    if (index != ordered.lastIndex) MDivider()
-                                }
-                            }
-                        }
+                items(ordered, key = { "bot-${it.id}" }, contentType = { "bot" }) { bot ->
+                    Box(Modifier.animateItem()) {
+                        BotRow(
+                            bot = bot,
+                            onClick = { actions.onOpenBot(bot.id) },
+                            onSettings = { actions.onOpenBotSettings(bot.id) },
+                        )
                     }
                 }
                 if (groups.isNotEmpty()) {
@@ -219,23 +207,15 @@ internal fun V1BotsScreen(
                             text = stringResource(R.string.v1_bots_groups_section),
                             style = MCode.typography.subhead,
                             color = colors.textSecondary,
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                            modifier = Modifier.padding(start = 4.dp, top = 16.dp),
                         )
                     }
-                    item(key = "groups-card") {
-                        MCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        ) {
-                            Column {
-                                groups.forEachIndexed { index, group ->
-                                    BotGroupRow(
-                                        group = group,
-                                        onClick = { actions.onOpenBotGroup(group.id) },
-                                    )
-                                    if (index != groups.lastIndex) MDivider()
-                                }
-                            }
+                    items(groups, key = { "group-${it.id}" }, contentType = { "group" }) { group ->
+                        Box(Modifier.animateItem()) {
+                            BotGroupRow(
+                                group = group,
+                                onClick = { actions.onOpenBotGroup(group.id) },
+                            )
                         }
                     }
                 }
@@ -273,7 +253,7 @@ private fun BotRow(
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MBotAvatar(
@@ -296,7 +276,7 @@ private fun BotRow(
                 }
                 Text(
                     text = bot.name,
-                    style = MCode.typography.title3,
+                    style = MCode.typography.bodyStrong,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -323,15 +303,8 @@ private fun BotRow(
         Icon(
             imageVector = Icons.Rounded.MoreVert,
             contentDescription = stringResource(R.string.v1_settings),
-            tint = colors.textTertiary,
-            modifier = Modifier.size(20.dp).clickable(role = Role.Button, onClick = onSettings),
-        )
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = colors.textTertiary,
-            modifier = Modifier.size(20.dp),
+            tint = colors.textSecondary,
+            modifier = Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = bot.name, onClick = onSettings).padding(13.dp),
         )
     }
 }
@@ -363,19 +336,20 @@ private fun BotGroupRow(
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MIconTile(
+        MBotAvatar(
             icon = Icons.Rounded.Groups,
-            tint = colors.accent,
+            containerColor = colors.surfaceMuted,
+            contentColor = colors.textPrimary,
             contentDescription = stringResource(R.string.v1_bots_group_avatar_cd),
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = group.name,
-                style = MCode.typography.title3,
+                style = MCode.typography.bodyStrong,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

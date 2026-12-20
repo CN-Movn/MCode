@@ -118,6 +118,7 @@ class BotGroupOrchestrator(
         val status: BotGroupMessageStatus,
         val text: String,
         val error: String?,
+        val mentions: List<String> = emptyList(),
     )
 
     fun sendUserMessage(
@@ -489,13 +490,10 @@ class BotGroupOrchestrator(
                     }
 
                 val followUps = LinkedHashMap<String, PendingTurn>()
-                val memberIdSet = group.memberBotIds.toSet()
                 for (outcome in outcomes) {
                     if (outcome.status != BotGroupMessageStatus.COMPLETED) continue
-                    val mentioned =
-                        BotGroupMentions.parseMentionedBotIds(outcome.text, memberRefs)
-                            .filter { it != outcome.botId && it in memberIdSet }
-                    for (targetId in mentioned) {
+                    // Dispatch the same resolved ids saved on the message, never reparse display text.
+                    for (targetId in outcome.mentions) {
                         if (targetId !in followUps) {
                             followUps[targetId] =
                                 PendingTurn(
@@ -723,7 +721,7 @@ class BotGroupOrchestrator(
             }
             return TurnOutcome(
                 botId = botId,
-                botName = placeholder.senderName ?: botId,
+                botName = placeholder.senderName ?: "Bot",
                 messageId = failed?.id ?: placeholder.id,
                 status = BotGroupMessageStatus.FAILED,
                 text = failed?.text.orEmpty(),
@@ -984,6 +982,7 @@ class BotGroupOrchestrator(
             status = normalizedStatus,
             text = finalText,
             error = finalError,
+            mentions = outputMentions,
         )
     }
 
@@ -1064,7 +1063,7 @@ class BotGroupOrchestrator(
 
     private fun mentionNames(turns: List<PendingTurn>): String =
         turns.joinToString("、") { turn ->
-            val name = bots.blob(turn.botId)?.name ?: turn.botId
+            val name = bots.blob(turn.botId)?.name ?: "Bot"
             "@$name"
         }
 

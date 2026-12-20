@@ -168,7 +168,7 @@ object BotGroupPromptComposer {
     ): String {
         val names =
             memberNames.entries.mapNotNull { (botId, rawName) ->
-                val name = rawName.trim().take(MAX_MEMBER_NAME_CHARS).takeIf { it.isNotEmpty() }
+                val name = oneLine(rawName, MAX_MEMBER_NAME_CHARS).takeIf { it.isNotEmpty() && it != botId }
                     ?: return@mapNotNull null
                 if (botId == selfBotId) "@$name (you)" else "@$name"
             }.distinct()
@@ -178,7 +178,7 @@ object BotGroupPromptComposer {
             append("Group members (exact @names): ").append(names.joinToString("、")).append(".\n")
             append("To mention a member, write @ followed by their exact name from this list")
             if (example != null) append(" (for example ").append(example).append(")")
-            append("; never invent, translate or abbreviate a member name. Use a mention only when that member should follow up.\n")
+            append("; never use IDs, invent, translate or abbreviate a member name. Use a mention only when that member should follow up.\n")
         }
     }
 
