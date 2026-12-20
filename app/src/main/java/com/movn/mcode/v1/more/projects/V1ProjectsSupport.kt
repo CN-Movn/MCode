@@ -798,5 +798,3 @@ private fun FolderPickerRow(
 
 internal fun formatWorkspaceName(path: String): String =
     WorkspaceFolders.displayName(WorkspaceFolders.canonicalGuestPath(path))
-
-

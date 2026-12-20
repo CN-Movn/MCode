@@ -1,7 +1,7 @@
 # 04 · MCode UI 2.0 设计体系与页面交互规范
 
-> 参考：用户提供的 ChatGPT Mobile 风格截图（主页 / 侧边栏 / Bots 会话 / 更多 / 功能映射）。  
-> 原则：参考其**布局、视觉层级、留白与交互逻辑**，不复制 ChatGPT 品牌资产；产品命名、占位文案、图标与标识使用 MCode 自有品牌。  
+> 参考：用户提供的 ChatGPT Mobile 风格截图（主页 / 侧边栏 / Bots 会话 / 更多 / 功能映射）。
+> 原则：参考其**布局、视觉层级、留白与交互逻辑**，不复制 ChatGPT 品牌资产；产品命名、占位文案、图标与标识使用 MCode 自有品牌。
 > 实现：Kotlin + Jetpack Compose，组件沉淀到 `:core:designsystem`，页面按 [03-v1-architecture.md](03-v1-architecture.md) 的 `:feature:*` 拆分。
 
 ## 1. 设计原则

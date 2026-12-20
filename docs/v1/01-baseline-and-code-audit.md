@@ -1,7 +1,7 @@
 # 01 · 基线冻结与现有源码审查
 
-> 审查对象：本地仓库 `CN-Movn/develop/v1.0`，HEAD `fea57f85d5cfc3c801b6f760559336200fa3afd6`（tag `v0.1.6`，2026-12-20）。  
-> 对照上游：AndCode `e3c2f9c`（2026-12-20 抓取）；Orca Runtime 集成路线已按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止，相关研究只保留在 Git 历史（调整前基线 `6fbab60`）中，不再作为当前架构前提。  
+> 审查对象：本地仓库 `CN-Movn/develop/v1.0`，HEAD `fea57f85d5cfc3c801b6f760559336200fa3afd6`（tag `v0.1.6`，2026-12-20）。
+> 对照上游：AndCode `e3c2f9c`（2026-12-20 抓取）；Orca Runtime 集成路线已按 [ADR-0006](adr/0006-native-runtime-only.md) 正式终止，相关研究只保留在 Git 历史（调整前基线 `6fbab60`）中，不再作为当前架构前提。
 > 方法：逐目录阅读 `app/` 源码、构建脚本、manifest、测试与现有文档，并实际执行基线构建/单测（结果见文档 08）。
 
 ## 1. 基线事实

@@ -589,4 +589,3 @@ private fun agentInstalledVersion(
             antigravityUi.version
                 ?: (antigravityUi.install as? AntigravityInstallStatus.Ready)?.version
     }?.takeIf(String::isNotBlank)
-

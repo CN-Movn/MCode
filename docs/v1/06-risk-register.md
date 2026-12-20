@@ -1,6 +1,6 @@
 # 06 · 技术风险清单（v1.0）
 
-> 评分：概率/影响 高/中/低；风险状态随阶段更新。证据列区分“已实测”“源码/文档核实”“推断/未验证”。  
+> 评分：概率/影响 高/中/低；风险状态随阶段更新。证据列区分“已实测”“源码/文档核实”“推断/未验证”。
 > 本清单按 [ADR-0006](adr/0006-native-runtime-only.md) 以原生 Runtime 为唯一正式架构维护；原 Orca 集成路线风险与 R1 门槛已移除。验收门见 [07-roadmap-and-task-board.md](07-roadmap-and-task-board.md) 与 [08-test-and-verification-report.md](08-test-and-verification-report.md)。
 
 ## 1. 风险总表

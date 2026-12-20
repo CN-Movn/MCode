@@ -1,6 +1,6 @@
 # 03 · MCode v1.0 总体架构设计
 
-> 状态：**已确认（2026-12-20）**；已按 [ADR-0006](adr/0006-native-runtime-only.md) 修订为**原生 Runtime 唯一正式架构**（Orca Runtime 集成路线正式终止、不再推进 R1，相关模块/模型/文档已清理）。更多页 10 个卡片、仅浅色/深色/跟随系统主题保持不变。  
+> 状态：**已确认（2026-12-20）**；已按 [ADR-0006](adr/0006-native-runtime-only.md) 修订为**原生 Runtime 唯一正式架构**（Orca Runtime 集成路线正式终止、不再推进 R1，相关模块/模型/文档已清理）。更多页 10 个卡片、仅浅色/深色/跟随系统主题保持不变。
 > 设计目标：在不牺牲 Android 本地运行能力、稳定性与性能的前提下，建立可独立演进的 **Compose 原生前端 / MCode App Core / 原生 Runtime 适配器 / Android PRoot 运行环境** 四层架构；所有正式能力由原生三 Agent（OpenCode、Codex、Antigravity）与远程 OpenCode 承载。
 
 ## 1. 设计原则
