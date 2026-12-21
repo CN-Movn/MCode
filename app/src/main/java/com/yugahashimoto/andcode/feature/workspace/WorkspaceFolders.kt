@@ -56,6 +56,17 @@ object WorkspaceFolders {
         return WorkspaceRef(id = normalized, name = name, path = normalized)
     }
 
+    /** Removes [path] (and its shared-storage alias) from the hidden-project list. */
+    fun withoutHiddenPath(
+        hidden: List<String>,
+        path: String,
+    ): List<String> {
+        val canonical = canonicalGuestPath(path)
+        return hidden.filterNot { hiddenPath ->
+            hiddenPath == path || canonicalGuestPath(hiddenPath) == canonical
+        }
+    }
+
     /** Leading slash, no trailing slash, no empty segments — `/` stays `/`. */
     fun normalize(path: String): String {
         val segments = path.trim().split('/').filter { it.isNotEmpty() && it != "." }

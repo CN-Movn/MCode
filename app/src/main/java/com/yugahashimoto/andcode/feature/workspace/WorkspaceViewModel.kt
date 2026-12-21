@@ -189,11 +189,7 @@ class WorkspaceViewModel(
         // it belongs back on the list even if they had hidden it earlier.
         val canonical = WorkspaceFolders.canonicalGuestPath(serverPath)
         if (!WorkspaceFolders.isPhoneStoragePath(canonical)) return
-        settings.hiddenWorkspacePaths =
-            settings.hiddenWorkspacePaths.filterNot { hidden ->
-                val hiddenCanonical = WorkspaceFolders.canonicalGuestPath(hidden)
-                hiddenCanonical != canonical && hidden != serverPath
-            }
+        settings.hiddenWorkspacePaths = WorkspaceFolders.withoutHiddenPath(settings.hiddenWorkspacePaths, serverPath)
         val current = settings.projectPaths.toMutableList()
         if (current.none { WorkspaceFolders.canonicalGuestPath(it) == canonical }) {
             current += canonical

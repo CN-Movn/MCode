@@ -176,6 +176,23 @@ class WorkspaceFoldersTest {
     }
 
     @Test
+    fun `registering a workspace again clears hidden removals including canonical aliases`() {
+        val remaining =
+            WorkspaceFolders.withoutHiddenPath(
+                hidden =
+                    listOf(
+                        "/sdcard/Download",
+                        "/storage/emulated/0/Documents",
+                        "/sdcard/Notes",
+                        "/sdcard/Documents",
+                    ),
+                path = "/sdcard/Documents",
+            )
+
+        assertEquals(listOf("/sdcard/Download", "/sdcard/Notes"), remaining)
+    }
+
+    @Test
     fun `hidden paths match their canonical shared-storage alias`() {
         val visible =
             WorkspaceFolders.visibleWorkspaces(
