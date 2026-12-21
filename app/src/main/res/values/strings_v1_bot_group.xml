@@ -22,6 +22,7 @@
     <string name="v1_bot_group_members_error_min">Select at least 2 different Bots</string>
     <string name="v1_bot_group_members_error_max">At most %1$d Bots can join a group</string>
     <string name="v1_bot_group_no_bots">No Bots yet. Create a Bot from the + menu first.</string>
+    <string name="v1_bot_group_all_bots_added">All Bots are already in this group.</string>
     <string name="v1_bot_group_selected_title">Speaking order</string>
     <string name="v1_bot_group_selected_empty">No Bot selected yet</string>
     <string name="v1_bot_group_move_up">Move up</string>

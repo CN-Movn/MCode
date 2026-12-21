@@ -354,6 +354,9 @@ class LocalRuntimeTarget(
 
     override suspend fun deleteSession(sessionId: String): Boolean = backend.deleteSession(sessionId)
 
+    override suspend fun deleteSessions(sessionIds: Collection<String>): Set<String> =
+        backend.deleteSessions(sessionIds)
+
     override suspend fun forgetDeletedSession(sessionId: String) {
         backend.forgetDeletedSession(sessionId)
     }

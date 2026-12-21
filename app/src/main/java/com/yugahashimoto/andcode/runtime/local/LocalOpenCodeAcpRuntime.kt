@@ -1126,6 +1126,96 @@ class LocalOpenCodeAcpRuntime(
             if (error.statusCode == HTTP_NOT_FOUND) RemoteDeleteResult.NOT_FOUND else throw error
         }
 
+    /**
+     * Deletes a batch of sessions. When ACP supports `session/delete`, it is reused for every id;
+     * otherwise all remaining ids share one ephemeral HTTP server instead of spawning one server
+     * per session (which made deleting a project with many chats take minutes).
+     */
+    suspend fun deleteSessions(sessionIds: Collection<String>): Set<String> =
+        withContext(Dispatchers.IO) {
+            val ids = sessionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (ids.isEmpty()) return@withContext emptySet()
+            val active = activeProcess?.takeIf { it.isUsable() }
+            if (active == null || active.supportsSessionDelete == false) {
+                return@withContext deleteSessionsViaHttp(ids)
+            }
+            val client = active.client
+            val deleted = LinkedHashSet<String>()
+            val pendingHttp = mutableListOf<String>()
+            var switchedToHttp = false
+            ids.forEachIndexed { index, sessionId ->
+                if (switchedToHttp) return@forEachIndexed
+                try {
+                    client.deleteSession(sessionId)
+                    clearLocalSessionState(sessionId)
+                    deleted += sessionId
+                } catch (rpc: AcpRpcException) {
+                    when {
+                        rpc.isMethodNotFound -> {
+                            active.supportsSessionDelete = false
+                            switchedToHttp = true
+                            pendingHttp += ids.drop(index)
+                        }
+                        rpc.isSessionNotFound() -> {
+                            clearLocalSessionState(sessionId)
+                            deleted += sessionId
+                        }
+                        else -> Unit
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // One failed id must not prevent the rest of the batch from being removed.
+                }
+            }
+            if (pendingHttp.isNotEmpty()) {
+                deleted += deleteSessionsViaHttp(pendingHttp)
+            }
+            deleted
+        }
+
+    private suspend fun deleteSessionsViaHttp(sessionIds: Collection<String>): Set<String> {
+        val ids = sessionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return emptySet()
+        return try {
+            ephemeralHttp.withClient { api ->
+                val deleted = LinkedHashSet<String>()
+                ids.forEach { sessionId ->
+                    val result =
+                        try {
+                            if (api.deleteSession(sessionId, sessionDirectories[sessionId])) {
+                                RemoteDeleteResult.DELETED
+                            } else {
+                                RemoteDeleteResult.FAILED
+                            }
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (error: OpenCodeApiException) {
+                            if (error.statusCode == HTTP_NOT_FOUND) {
+                                RemoteDeleteResult.NOT_FOUND
+                            } else {
+                                RemoteDeleteResult.FAILED
+                            }
+                        } catch (_: Exception) {
+                            RemoteDeleteResult.FAILED
+                        }
+                    when (result) {
+                        RemoteDeleteResult.DELETED, RemoteDeleteResult.NOT_FOUND -> {
+                            clearLocalSessionState(sessionId)
+                            deleted += sessionId
+                        }
+                        RemoteDeleteResult.FAILED -> Unit
+                    }
+                }
+                deleted
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
     /** Drops cached transcript/state for a deleted session without contacting the server. */
     fun forgetDeletedSession(sessionId: String) {
         clearLocalSessionState(sessionId)

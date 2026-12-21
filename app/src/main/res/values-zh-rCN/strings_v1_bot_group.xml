@@ -22,6 +22,7 @@
     <string name="v1_bot_group_members_error_min">至少选择 2 个不同的 Bot</string>
     <string name="v1_bot_group_members_error_max">群聊最多支持 %1$d 个 Bot</string>
     <string name="v1_bot_group_no_bots">还没有 Bot，请先通过右上角 + 创建 Bot。</string>
+    <string name="v1_bot_group_all_bots_added">所有 Bot 都已加入群聊。</string>
     <string name="v1_bot_group_selected_title">发言顺序</string>
     <string name="v1_bot_group_selected_empty">尚未选择 Bot</string>
     <string name="v1_bot_group_move_up">上移</string>

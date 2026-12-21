@@ -26,6 +26,7 @@ import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -245,6 +246,26 @@ interface OpenCodeBackend {
     ): OpenCodeSession = unsupported("session rename")
 
     suspend fun deleteSession(sessionId: String): Boolean = unsupported("session delete")
+
+    /**
+     * Deletes several sessions, returning the ids whose deletion succeeded (or were already gone).
+     * Backends can override this to batch a process/server startup across the whole list.
+     */
+    suspend fun deleteSessions(sessionIds: Collection<String>): Set<String> {
+        val deleted = LinkedHashSet<String>()
+        sessionIds.forEach { sessionId ->
+            val ok =
+                try {
+                    deleteSession(sessionId)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    false
+                }
+            if (ok) deleted += sessionId
+        }
+        return deleted
+    }
 
     /**
      * Drops any on-device cache for a session that is being permanently deleted, even when the

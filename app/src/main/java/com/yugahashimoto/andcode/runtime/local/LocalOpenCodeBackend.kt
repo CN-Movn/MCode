@@ -249,6 +249,9 @@ class LocalOpenCodeBackend(
 
     override suspend fun deleteSession(sessionId: String): Boolean = acpRuntime.deleteSession(sessionId)
 
+    override suspend fun deleteSessions(sessionIds: Collection<String>): Set<String> =
+        acpRuntime.deleteSessions(sessionIds)
+
     override suspend fun forgetDeletedSession(sessionId: String) {
         acpRuntime.forgetDeletedSession(sessionId)
     }

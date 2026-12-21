@@ -3196,6 +3196,66 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `deleteSessions batches every session through one ephemeral HTTP client`() =
+        runBlocking {
+            val acpDeleteCalls = AtomicInteger(0)
+            val httpClientCalls = AtomicInteger(0)
+            val server = MockWebServer()
+            repeat(4) { server.enqueue(MockResponse().setResponseCode(200).setBody("true")) }
+            server.start()
+            try {
+                val api =
+                    OpenCodeApiClient(
+                        profile = ConnectionProfile(name = "test", baseUrl = server.url("/").toString()),
+                    )
+                val bridge =
+                    object : EphemeralOpenCodeHttpBridge {
+                        override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T {
+                            httpClientCalls.incrementAndGet()
+                            return block(api)
+                        }
+
+                        override suspend fun <T> beginAuthSession(block: suspend (OpenCodeApi) -> T): T = error("unused")
+
+                        override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T = error("unused")
+
+                        override suspend fun resetAuthSession() = Unit
+
+                        override fun close() = Unit
+                    }
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        when (method) {
+                            "initialize" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            put("protocolVersion", 1)
+                                        },
+                                    ),
+                                )
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_one") }))
+                            "session/delete" -> {
+                                acpDeleteCalls.incrementAndGet()
+                                send(rpcError(id, -32601, "Method not found"))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "One", directory = "/workspace/app")
+                val deleted = backend.deleteSessions(listOf("ses_one", "ses_two", "ses_three", "ses_four"))
+
+                assertEquals(setOf("ses_one", "ses_two", "ses_three", "ses_four"), deleted)
+                assertEquals(1, acpDeleteCalls.get())
+                assertEquals(1, httpClientCalls.get())
+                assertEquals(4, server.requestCount)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
     fun `deleteSession handles ACP session not found by local state and propagates server errors`() =
         runBlocking {
             val (backend, runtime) =

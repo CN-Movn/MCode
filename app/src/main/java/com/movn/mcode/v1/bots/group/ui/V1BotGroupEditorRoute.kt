@@ -214,7 +214,10 @@ private fun BotGroupEditorScreen(
             else -> null
         }
     val mentionTokens = form.memberIds.mapNotNull { id -> allBots.firstOrNull { it.id == id } }.map { "@${it.name.trim()}" }
-    val availableBots = allBots.sortedWith(compareBy<Bot> { it.archived }.thenBy { it.name.lowercase() })
+    val availableBots =
+        allBots
+            .filterNot { it.id in form.memberIds }
+            .sortedWith(compareBy<Bot> { it.archived }.thenBy { it.name.lowercase() })
 
     fun saveCurrent(): BotGroup? {
         validationAttempted = true
@@ -438,17 +441,23 @@ private fun BotGroupEditorScreen(
                             color = colors.textSecondary,
                         )
                         if (availableBots.isEmpty()) {
-                            BotEmptyHint(stringResource(R.string.v1_bot_group_no_bots))
+                            BotEmptyHint(
+                                stringResource(
+                                    if (allBots.isEmpty()) {
+                                        R.string.v1_bot_group_no_bots
+                                    } else {
+                                        R.string.v1_bot_group_all_bots_added
+                                    },
+                                ),
+                            )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 availableBots.forEach { bot ->
-                                    val selected = bot.id in form.memberIds
                                     GroupAvailableMemberRow(
                                         app = app,
                                         bot = bot,
-                                        selected = selected,
-                                        canAdd = selected || form.memberIds.size < BotGroupOrchestration.MAX_MEMBERS,
-                                        onToggle = { form.toggleMember(bot.id) },
+                                        canAdd = form.memberIds.size < BotGroupOrchestration.MAX_MEMBERS,
+                                        onAdd = { form.toggleMember(bot.id) },
                                     )
                                 }
                             }
@@ -756,9 +765,8 @@ private fun GroupMissingMemberRow(
 private fun GroupAvailableMemberRow(
     app: AndCodeApplication,
     bot: Bot,
-    selected: Boolean,
     canAdd: Boolean,
-    onToggle: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val colors = MCode.colors
     val shape = RoundedCornerShape(MCode.radii.md)
@@ -767,9 +775,9 @@ private fun GroupAvailableMemberRow(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(if (selected) colors.accentSoft else Color.Transparent)
-                .border(1.dp, if (selected) colors.accent else colors.cardBorder, shape)
-                .clickable(enabled = selected || canAdd, onClick = onToggle)
+                .background(Color.Transparent)
+                .border(1.dp, colors.cardBorder, shape)
+                .clickable(enabled = canAdd, onClick = onAdd)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -793,14 +801,11 @@ private fun GroupAvailableMemberRow(
             )
         }
         GroupIconAction(
-            icon = if (selected) Icons.Rounded.Close else Icons.Rounded.Add,
-            contentDescription =
-                stringResource(
-                    if (selected) R.string.v1_bot_group_remove_member else R.string.v1_bot_group_add_member,
-                ),
-            onClick = onToggle,
-            enabled = selected || canAdd,
-            tint = if (selected) colors.error else colors.accent,
+            icon = Icons.Rounded.Add,
+            contentDescription = stringResource(R.string.v1_bot_group_add_member),
+            onClick = onAdd,
+            enabled = canAdd,
+            tint = colors.accent,
         )
     }
 }

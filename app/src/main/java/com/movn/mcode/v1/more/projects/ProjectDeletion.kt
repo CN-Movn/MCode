@@ -7,6 +7,11 @@ import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.feature.archive.listArchivedChats
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class ProjectSessionTarget(
     val runtimeId: String?,
@@ -153,9 +158,20 @@ internal suspend fun deleteProjectContent(
             knownProjects
         }
     val runtimeTargets = app.runtimeRegistry.targets.value
+    // Archived lists can start a slow runtime backend; never hold the whole deletion hostage to
+    // one, but still include whatever answers promptly.
     val archivedSessions =
-        runCatching { listArchivedChats(runtimeTargets) }
-            .getOrDefault(emptyList())
+        (
+            withTimeoutOrNull(2_500L) {
+                try {
+                    listArchivedChats(runtimeTargets)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } ?: emptyList()
+            )
             .map { RuntimeSessionRef(it.runtimeId, it.agent, it.session) }
     val allSessions =
         (app.catalogRepository.allSessions.value + archivedSessions)
@@ -227,24 +243,64 @@ internal suspend fun deleteProjectContent(
     }
 
     val targetsById = runtimeTargets.associateBy { it.id }
-    val deletedSessionIds = LinkedHashSet<String>()
-    val failedSessionIds = LinkedHashSet<String>()
+    val sessionsByRuntime = LinkedHashMap<String?, MutableList<ProjectSessionTarget>>()
     sessionTargets.values.forEach { session ->
         val runtimeId = session.runtimeId?.trim()?.takeIf { it.isNotEmpty() }
-        val runtimeTarget = runtimeId?.let(targetsById::get)
-        val deleted =
-            when {
-                runtimeTarget != null -> runCatching { runtimeTarget.deleteSession(session.sessionId) }.getOrDefault(false)
-                runtimeId == null ->
-                    runtimeTargets.any { runtime ->
-                        runCatching { runtime.deleteSession(session.sessionId) }.getOrDefault(false)
+        sessionsByRuntime.getOrPut(runtimeId) { mutableListOf() } += session
+    }
+    val deletedSessionIds = LinkedHashSet<String>()
+    val failedSessionIds = LinkedHashSet<String>()
+    val sessionOutcomes =
+        coroutineScope {
+            sessionsByRuntime
+                .map { (runtimeId, sessions) ->
+                    async {
+                        val ids = sessions.map { it.sessionId }
+                        val deleted =
+                            if (runtimeId != null) {
+                                val target = targetsById[runtimeId]
+                                if (target == null) {
+                                    emptySet()
+                                } else {
+                                    try {
+                                        target.deleteSessions(ids)
+                                    } catch (cancellation: CancellationException) {
+                                        throw cancellation
+                                    } catch (_: Exception) {
+                                        emptySet()
+                                    }
+                                }
+                            } else {
+                                val remaining = ids.toMutableList()
+                                val found = LinkedHashSet<String>()
+                                runtimeTargets.forEach { target ->
+                                    if (remaining.isEmpty()) return@forEach
+                                    val result =
+                                        try {
+                                            target.deleteSessions(remaining)
+                                        } catch (cancellation: CancellationException) {
+                                            throw cancellation
+                                        } catch (_: Exception) {
+                                            emptySet()
+                                        }
+                                    found += result
+                                    remaining.removeAll(result)
+                                }
+                                found
+                            }
+                        deleted to ids
                     }
-                else -> false
+                }
+                .awaitAll()
+        }
+    sessionOutcomes.forEach { (deleted, ids) ->
+        val done = deleted.toSet()
+        ids.forEach { id ->
+            if (id in done) {
+                deletedSessionIds += id
+            } else {
+                failedSessionIds += id
             }
-        if (deleted) {
-            deletedSessionIds += session.sessionId
-        } else {
-            failedSessionIds += session.sessionId
         }
     }
     if (deletedSessionIds.isNotEmpty()) {
