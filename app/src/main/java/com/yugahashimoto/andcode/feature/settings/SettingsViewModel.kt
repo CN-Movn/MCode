@@ -398,7 +398,13 @@ class SettingsViewModel(
             state.value.availableProviders
                 .firstOrNull { it.id == providerId }
                 ?.name
-                ?: providerId
+                ?.takeIf { it.isNotBlank() }
+                ?: if (providerId == OPENCODE_GO_PROVIDER_ID) "OpenCode Go" else providerId
+        // OpenCode Go is connected with a single API key; skip the extra method picker step.
+        val directApiKey =
+            providerId == OPENCODE_GO_PROVIDER_ID &&
+                effectiveMethods.size == 1 &&
+                effectiveMethods.single().type == "api"
         oauthState.update {
             it.copy(
                 dialog =
@@ -406,6 +412,7 @@ class SettingsViewModel(
                         providerId = providerId,
                         providerName = providerName,
                         methods = effectiveMethods,
+                        methodIndex = if (directApiKey) 0 else null,
                     ),
                 notice = null,
                 message = null,

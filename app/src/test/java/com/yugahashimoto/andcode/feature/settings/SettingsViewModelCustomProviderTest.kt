@@ -94,6 +94,31 @@ class SettingsViewModelCustomProviderTest {
         }
 
     @Test
+    fun `opening OpenCode Go sign in with a single api method shows the key field directly`() =
+        runTest(dispatcher) {
+            val target =
+                FakeProviderTarget.localV2().apply {
+                    authMethods =
+                        mapOf(
+                            OPENCODE_GO_ID to listOf(ProviderAuthMethod(type = "api", label = "API key")),
+                        )
+                }
+            val f = fixture(target = target)
+            advanceUntilIdle()
+
+            f.viewModel.refreshProviderAuth()
+            advanceUntilIdle()
+            f.viewModel.openProviderAuth(OPENCODE_GO_ID)
+            advanceUntilIdle()
+
+            val dialog = requireNotNull(f.viewModel.state.value.providerAuthDialog)
+            assertEquals(OPENCODE_GO_ID, dialog.providerId)
+            assertEquals("OpenCode Go", dialog.providerName)
+            assertEquals(0, dialog.methodIndex)
+            assertEquals("api", dialog.selectedMethod?.type)
+        }
+
+    @Test
     fun `disconnecting another provider on a local target hides it without restarting the runtime`() =
         runTest(dispatcher) {
             val target = FakeProviderTarget.localV2().apply { providers = ProviderCatalog(connected = listOf(PROVIDER_ID)) }
@@ -304,6 +329,8 @@ class SettingsViewModelCustomProviderTest {
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = emptyList()
 
         var providers = ProviderCatalog()
+        var authMethods: Map<String, List<ProviderAuthMethod>> =
+            mapOf(PROVIDER_ID to listOf(ProviderAuthMethod(type = "api", label = "API key")))
 
         override suspend fun listProviders(): ProviderCatalog = providers
 
@@ -311,8 +338,7 @@ class SettingsViewModelCustomProviderTest {
 
         override suspend fun listWorkspaces(): List<WorkspaceRef> = emptyList()
 
-        override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> =
-            mapOf(PROVIDER_ID to listOf(ProviderAuthMethod(type = "api", label = "API key")))
+        override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = authMethods
 
         override suspend fun removeProviderAuth(providerId: String): Boolean {
             removedAuthIds += providerId

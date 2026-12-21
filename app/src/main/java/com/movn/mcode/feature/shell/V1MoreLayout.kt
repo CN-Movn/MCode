@@ -44,14 +44,14 @@ internal object V1MoreLayout {
     // Card geometry at 1.0 text scale. Paddings and the icon tile are fixed dp; line heights grow
     // with the effective font scale (system font scale multiplied by the in-app UI font size).
     val CARD_PADDING_HORIZONTAL: Dp = 16.dp
-    val CARD_PADDING_VERTICAL: Dp = 14.dp
+    val CARD_PADDING_VERTICAL: Dp = 24.dp
     val CARD_PADDING_VERTICAL_COMPACT: Dp = 10.dp
     val ICON_TILE_SIZE: Dp = 28.dp
     val ICON_TILE_SIZE_COMPACT: Dp = 24.dp
     val ICON_SIZE: Dp = 26.dp
     val ICON_SIZE_COMPACT: Dp = 24.dp
     val SEARCH_CLEARANCE: Dp = 60.dp
-    val ICON_TITLE_GAP: Dp = 16.dp
+    val ICON_TITLE_GAP: Dp = 24.dp
     val ICON_TITLE_GAP_COMPACT: Dp = 12.dp
     val PIN_ICON_SIZE: Dp = 14.dp
 

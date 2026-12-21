@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,7 @@ import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
 import com.yugahashimoto.andcode.feature.settings.CodexSignInViewModel
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialogState
+import com.yugahashimoto.andcode.feature.settings.SettingsUiState
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
 import com.yugahashimoto.andcode.R as AppR
 import com.yugahashimoto.andcode.feature.usage.ChatUsageRow
@@ -118,6 +120,7 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityControllerState
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexUiState
+import com.yugahashimoto.andcode.runtime.local.OPENCODE_GO_PROVIDER_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -220,7 +223,6 @@ private fun V1SubscriptionsScreen(
                         ) as T
                 },
         )
-    settingsViewModel.onProviderAuthCompleted = { app.catalogRepository.refreshProvidersOnly() }
 
     val codexSignInViewModel: CodexSignInViewModel =
         viewModel(
@@ -236,11 +238,26 @@ private fun V1SubscriptionsScreen(
                 },
         )
     val codexSignInDialog by codexSignInViewModel.dialog.collectAsState()
+    val settingsState by settingsViewModel.state.collectAsState()
 
     var refreshingAll by remember { mutableStateOf(false) }
     var refreshingIds by remember { mutableStateOf(emptySet<String>()) }
     var refreshToken by remember { mutableStateOf(0) }
     val refreshFeedback = remember { mutableStateMapOf<String, TargetRefreshFeedback>() }
+
+    settingsViewModel.onProviderAuthCompleted = {
+        refreshToken++
+        app.catalogRepository.refreshProvidersOnly()
+        scope.launch {
+            app.runtimeRegistry.targetFor(LocalAgent.OPEN_CODE)?.refreshRateLimits()
+        }
+    }
+    settingsViewModel.onLocalRuntimeRestartNeeded = {
+        scope.launch {
+            app.localRuntimeManager.restart()
+            app.catalogRepository.refreshProvidersOnly()
+        }
+    }
 
     val storedCredentialIds by
         produceState<Set<String>>(
@@ -257,6 +274,7 @@ private fun V1SubscriptionsScreen(
     LaunchedEffect(Unit) {
         app.codexController.refresh()
         app.antigravityController.refresh()
+        settingsViewModel.refreshProviderAuth()
     }
     val sessionCount = allSessions.size
     LaunchedEffect(sessionCount) {
@@ -287,6 +305,7 @@ private fun V1SubscriptionsScreen(
         app.codexController.refresh()
         app.antigravityController.refresh()
         app.catalogRepository.refreshProvidersOnly()
+        settingsViewModel.refreshProviderAuth()
         usageViewModel.reload()
         val frames =
             app.runtimeRegistry.targets.value.filter {
@@ -449,9 +468,13 @@ private fun V1SubscriptionsScreen(
                         app = app,
                         target = target,
                         catalogState = catalogState,
+                        settingsState = settingsState,
                         isSelected = selectedTarget?.id == target.id,
                         storedCredentialIds = storedCredentialIds,
                         refreshToken = refreshToken,
+                        onOpenLogin = { settingsViewModel.openProviderAuth(OPENCODE_GO_PROVIDER_ID) },
+                        onDisconnect = { settingsViewModel.disconnectProvider(OPENCODE_GO_PROVIDER_ID) },
+                        onRefreshAuth = settingsViewModel::refreshProviderAuth,
                     )
                 }
             }
@@ -567,6 +590,18 @@ private fun V1SubscriptionsScreen(
             onApiKeyChange = codexSignInViewModel::updateApiKey,
             onSubmit = codexSignInViewModel::submit,
             onDismiss = codexSignInViewModel::dismiss,
+        )
+    }
+
+    settingsState.providerAuthDialog?.let { dialog ->
+        V1ProviderAuthDialog(
+            state = dialog,
+            onSelectMethod = settingsViewModel::selectProviderAuthMethod,
+            onInputChange = settingsViewModel::updateProviderAuthInput,
+            onApiKeyChange = settingsViewModel::updateProviderApiKey,
+            onSubmit = settingsViewModel::submitProviderAuth,
+            onCompleteCode = settingsViewModel::completeProviderOAuth,
+            onDismiss = settingsViewModel::dismissProviderAuth,
         )
     }
 }
@@ -851,6 +886,104 @@ private fun QuotaGroupBlock(group: RateLimitGroup) {
     }
 }
 
+private data class AccountStatusBadge(
+    val text: String,
+    val tint: Color,
+    val container: Color,
+)
+
+private data class AccountPrimaryAction(
+    val text: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val loading: Boolean = false,
+)
+
+@Composable
+private fun AccountCardShell(
+    agent: LocalAgent?,
+    fallbackIcon: ImageVector,
+    title: String,
+    subtitle: String,
+    badge: AccountStatusBadge,
+    primaryAction: AccountPrimaryAction,
+    refreshEnabled: Boolean,
+    onRefresh: () -> Unit,
+    footer: String,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MCode.colors
+    MCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (agent != null) {
+                    AgentBrandBadge(
+                        agent = agent,
+                        contentDescription = title,
+                        size = 40.dp,
+                    )
+                } else {
+                    MIconTile(icon = fallbackIcon, tint = colors.categoryMcp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MCode.typography.title3,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MCode.typography.footnote,
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                MBadge(
+                    text = badge.text,
+                    tint = badge.tint,
+                    container = badge.container,
+                )
+            }
+            content()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MPrimaryButton(
+                    text = primaryAction.text,
+                    onClick = primaryAction.onClick,
+                    enabled = primaryAction.enabled && !primaryAction.loading,
+                    loading = primaryAction.loading,
+                    modifier = Modifier.weight(1f),
+                )
+                MPillButton(
+                    text = "刷新状态",
+                    onClick = onRefresh,
+                    enabled = refreshEnabled,
+                    leadingIcon = Icons.Rounded.Refresh,
+                    horizontalPadding = 10.dp,
+                    height = MCode.sizes.touchTarget,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            extraContent?.invoke(this)
+            Text(
+                text = footer,
+                style = MCode.typography.footnote,
+                color = colors.textTertiary,
+            )
+        }
+    }
+}
+
 @Composable
 private fun CodexAccountCard(
     codex: CodexUiState,
@@ -864,128 +997,96 @@ private fun CodexAccountCard(
     val failed = install as? CodexInstallStatus.Failed
     val badge =
         when {
-            installing != null -> "安装中" to (colors.warning to colors.warningSoft)
-            failed != null -> "安装失败" to (colors.error to colors.errorSoft)
-            !codex.installed -> "未安装" to (colors.textSecondary to colors.surfaceStrong)
-            codex.signedIn -> "已登录" to (colors.success to colors.successSoft)
-            else -> "未登录" to (colors.warning to colors.warningSoft)
+            installing != null -> AccountStatusBadge("安装中", colors.warning, colors.warningSoft)
+            failed != null -> AccountStatusBadge("安装失败", colors.error, colors.errorSoft)
+            !codex.installed -> AccountStatusBadge("未安装", colors.textSecondary, colors.surfaceStrong)
+            codex.signedIn -> AccountStatusBadge("已登录", colors.success, colors.successSoft)
+            else -> AccountStatusBadge("未登录", colors.warning, colors.warningSoft)
+        }
+    val primaryAction =
+        if (codex.signedIn) {
+            AccountPrimaryAction(
+                text = "退出登录",
+                onClick = onSignOut,
+                enabled = installing == null,
+            )
+        } else {
+            AccountPrimaryAction(
+                text = "登录",
+                onClick = onSignIn,
+                enabled = codex.installed && installing == null,
+            )
         }
 
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AgentBrandBadge(
-                    agent = LocalAgent.CODEX,
-                    contentDescription = "Codex",
-                    size = 40.dp,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Codex",
-                        style = MCode.typography.title3,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = "OpenAI Codex 本地 Agent",
-                        style = MCode.typography.footnote,
-                        color = colors.textSecondary,
-                    )
-                }
-                MBadge(
-                    text = badge.first,
-                    tint = badge.second.first,
-                    container = badge.second.second,
-                )
-            }
-
-            when {
-                installing != null -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (installing.progress == null) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = colors.accent,
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = "正在安装 Codex…",
-                                style = MCode.typography.callout,
-                                color = colors.textPrimary,
+    AccountCardShell(
+        agent = LocalAgent.CODEX,
+        fallbackIcon = Icons.Rounded.Refresh,
+        title = "Codex",
+        subtitle = "OpenAI Codex 本地 Agent",
+        badge = badge,
+        primaryAction = primaryAction,
+        refreshEnabled = installing == null,
+        onRefresh = onRefresh,
+        footer = "登录通过 Codex 官方登录方式完成；应用仅转交浏览器链接或保存本机 API 密钥。",
+    ) {
+        when {
+            installing != null -> {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (installing.progress == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = colors.accent,
+                                strokeWidth = 2.dp,
                             )
+                            Spacer(Modifier.width(8.dp))
                         }
-                        installing.progress?.let { progress ->
-                            MProgressBar(
-                                fraction = progress,
-                                tone = MProgressTone.ACCENT,
-                                contentDescription = "Codex 安装进度",
-                            )
-                        }
-                        installing.step?.takeIf { it.isNotBlank() }?.let { step ->
-                            Text(
-                                text = step,
-                                style = MCode.typography.footnote,
-                                color = colors.textTertiary,
-                            )
-                        }
+                        Text(
+                            text = "正在安装 Codex…",
+                            style = MCode.typography.callout,
+                            color = colors.textPrimary,
+                        )
                     }
-                }
-                failed != null -> {
-                    MInlineBanner(
-                        text = "安装失败：${failed.message?.takeIf(String::isNotBlank) ?: "未知原因"}",
-                        tone = MBannerTone.ERROR,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                !codex.installed -> {
-                    Text(
-                        text = "Codex 尚未安装，无法登录。请先在环境或 Agent 设置中安装。",
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                    )
-                }
-                else -> {
-                    codex.version?.takeIf { it.isNotBlank() }?.let { version ->
-                        KeyValueRow(label = "版本", value = version)
+                    installing.progress?.let { progress ->
+                        MProgressBar(
+                            fraction = progress,
+                            tone = MProgressTone.ACCENT,
+                            contentDescription = "Codex 安装进度",
+                        )
                     }
-                    Text(
-                        text = if (codex.signedIn) "已登录 Codex 账号。" else "尚未登录 Codex。登录后可获取 Codex 额度与模型。",
-                        style = MCode.typography.callout,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (codex.installed && installing == null) {
-                    if (codex.signedIn) {
-                        MPillButton(text = "退出登录", onClick = onSignOut)
-                    } else {
-                        MPrimaryButton(
-                            text = "登录 Codex",
-                            onClick = onSignIn,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                    installing.step?.takeIf { it.isNotBlank() }?.let { step ->
+                        Text(
+                            text = step,
+                            style = MCode.typography.footnote,
+                            color = colors.textTertiary,
                         )
                     }
                 }
-                MPillButton(
-                    text = "刷新状态",
-                    onClick = onRefresh,
-                    enabled = installing == null,
-                    leadingIcon = Icons.Rounded.Refresh,
+            }
+            failed != null -> {
+                MInlineBanner(
+                    text = "安装失败：${failed.message?.takeIf(String::isNotBlank) ?: "未知原因"}",
+                    tone = MBannerTone.ERROR,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Text(
-                text = "登录通过 Codex 官方登录方式完成；应用仅转交浏览器链接或保存本机 API 密钥。",
-                style = MCode.typography.footnote,
-                color = colors.textTertiary,
-            )
+            !codex.installed -> {
+                Text(
+                    text = "Codex 尚未安装，无法登录。请先在环境或 Agent 设置中安装。",
+                    style = MCode.typography.callout,
+                    color = colors.textSecondary,
+                )
+            }
+            else -> {
+                codex.version?.takeIf { it.isNotBlank() }?.let { version ->
+                    KeyValueRow(label = "版本", value = version)
+                }
+                Text(
+                    text = if (codex.signedIn) "已登录 OpenAI Codex 账号。" else "尚未登录 Codex，登录后可获取额度与模型。",
+                    style = MCode.typography.callout,
+                    color = colors.textSecondary,
+                )
+            }
         }
     }
 }
@@ -1006,229 +1107,201 @@ private fun AntigravityAccountCard(
     val installed = antigravity.installed || installReady != null
     val version = antigravity.version ?: installReady?.version
     val auth = antigravity.auth
+    val authInProgress =
+        auth is AntigravityAuthCoordinator.State.Starting ||
+            auth is AntigravityAuthCoordinator.State.AwaitingBrowser ||
+            auth is AntigravityAuthCoordinator.State.Verifying
     val badge =
         when {
-            installing != null -> "安装中" to (colors.warning to colors.warningSoft)
-            installFailed != null -> "安装失败" to (colors.error to colors.errorSoft)
-            !installed -> "未安装" to (colors.textSecondary to colors.surfaceStrong)
-            auth is AntigravityAuthCoordinator.State.SignedIn -> "已登录" to (colors.success to colors.successSoft)
-            auth is AntigravityAuthCoordinator.State.Starting ||
-                auth is AntigravityAuthCoordinator.State.AwaitingBrowser ||
-                auth is AntigravityAuthCoordinator.State.Verifying -> "登录中" to (colors.accent to colors.accentSoft)
-            auth is AntigravityAuthCoordinator.State.Failed -> "登录失败" to (colors.error to colors.errorSoft)
-            else -> "未登录" to (colors.warning to colors.warningSoft)
+            installing != null -> AccountStatusBadge("安装中", colors.warning, colors.warningSoft)
+            installFailed != null -> AccountStatusBadge("安装失败", colors.error, colors.errorSoft)
+            !installed -> AccountStatusBadge("未安装", colors.textSecondary, colors.surfaceStrong)
+            auth is AntigravityAuthCoordinator.State.SignedIn -> AccountStatusBadge("已登录", colors.success, colors.successSoft)
+            authInProgress -> AccountStatusBadge("登录中", colors.accent, colors.accentSoft)
+            auth is AntigravityAuthCoordinator.State.Failed -> AccountStatusBadge("登录失败", colors.error, colors.errorSoft)
+            else -> AccountStatusBadge("未登录", colors.warning, colors.warningSoft)
+        }
+    val primaryAction =
+        when {
+            auth is AntigravityAuthCoordinator.State.SignedIn ->
+                AccountPrimaryAction(
+                    text = "退出登录",
+                    onClick = onLogout,
+                    enabled = installing == null,
+                )
+            authInProgress ->
+                AccountPrimaryAction(
+                    text = "登录中…",
+                    onClick = {},
+                    enabled = false,
+                    loading = true,
+                )
+            else ->
+                AccountPrimaryAction(
+                    text = "登录",
+                    onClick = onBeginAuth,
+                    enabled = installed && installing == null,
+                )
         }
 
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AgentBrandBadge(
-                    agent = LocalAgent.ANTIGRAVITY,
-                    contentDescription = "Antigravity",
-                    size = 40.dp,
+    AccountCardShell(
+        agent = LocalAgent.ANTIGRAVITY,
+        fallbackIcon = Icons.Rounded.Refresh,
+        title = "Antigravity",
+        subtitle = "Antigravity 本地 Agent",
+        badge = badge,
+        primaryAction = primaryAction,
+        refreshEnabled = installing == null,
+        onRefresh = onRefresh,
+        footer = "登录通过 Antigravity 官方 CLI 完成；应用仅转交浏览器链接与授权码，不代理账号凭据。",
+    ) {
+        when {
+            installing != null -> {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (installing.progress == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = colors.accent,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = "正在安装 Antigravity…",
+                            style = MCode.typography.callout,
+                            color = colors.textPrimary,
+                        )
+                    }
+                    installing.progress?.let { progress ->
+                        MProgressBar(
+                            fraction = progress,
+                            tone = MProgressTone.ACCENT,
+                            contentDescription = "Antigravity 安装进度",
+                        )
+                    }
+                    if (installing.step.isNotBlank()) {
+                        Text(
+                            text = installing.step,
+                            style = MCode.typography.footnote,
+                            color = colors.textTertiary,
+                        )
+                    }
+                }
+            }
+            installFailed != null -> {
+                MInlineBanner(
+                    text = "安装失败：${installFailed.message}",
+                    tone = MBannerTone.ERROR,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+            }
+        }
+
+        if (installing == null) {
+            if (!installed) {
+                if (installFailed == null) {
                     Text(
-                        text = "Antigravity",
-                        style = MCode.typography.title3,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = "Antigravity 本地 Agent",
-                        style = MCode.typography.footnote,
+                        text = "Antigravity 尚未安装，无法登录。请先在环境设置中安装。",
+                        style = MCode.typography.callout,
                         color = colors.textSecondary,
                     )
                 }
-                MBadge(
-                    text = badge.first,
-                    tint = badge.second.first,
-                    container = badge.second.second,
-                )
-            }
-
-            when {
-                installing != null -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (installing.progress == null) {
+            } else {
+                version?.takeIf { it.isNotBlank() }?.let { value ->
+                    KeyValueRow(label = "版本", value = value)
+                }
+                when (auth) {
+                    AntigravityAuthCoordinator.State.Idle -> {
+                        Text(
+                            text = "尚未登录 Antigravity，登录后可获取额度与模型。",
+                            style = MCode.typography.callout,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    AntigravityAuthCoordinator.State.Starting -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     color = colors.accent,
                                     strokeWidth = 2.dp,
                                 )
                                 Spacer(Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = "正在安装 Antigravity…",
-                                style = MCode.typography.callout,
-                                color = colors.textPrimary,
-                            )
-                        }
-                        installing.progress?.let { progress ->
-                            MProgressBar(
-                                fraction = progress,
-                                tone = MProgressTone.ACCENT,
-                                contentDescription = "Antigravity 安装进度",
-                            )
-                        }
-                        if (installing.step.isNotBlank()) {
-                            Text(
-                                text = installing.step,
-                                style = MCode.typography.footnote,
-                                color = colors.textTertiary,
-                            )
-                        }
-                    }
-                }
-                installFailed != null -> {
-                    MInlineBanner(
-                        text = "安装失败：${installFailed.message}",
-                        tone = MBannerTone.ERROR,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            if (installing == null) {
-                if (!installed) {
-                    if (installFailed == null) {
-                        Text(
-                            text = "Antigravity 尚未安装，无法登录。请先在环境设置中安装。",
-                            style = MCode.typography.callout,
-                            color = colors.textSecondary,
-                        )
-                    }
-                } else {
-                    version?.takeIf { it.isNotBlank() }?.let { value ->
-                        KeyValueRow(label = "版本", value = value)
-                    }
-                    when (auth) {
-                        AntigravityAuthCoordinator.State.Idle -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = "登录状态：未登录",
-                                    style = MCode.typography.callout,
-                                    color = colors.textSecondary,
-                                )
-                                MPrimaryButton(
-                                    text = "登录 Antigravity",
-                                    onClick = onBeginAuth,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        AntigravityAuthCoordinator.State.Starting -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = colors.accent,
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "正在启动 Antigravity 登录…",
-                                        style = MCode.typography.callout,
-                                        color = colors.textPrimary,
-                                    )
-                                }
-                                MPillButton(text = "取消登录", onClick = onCancelAuth)
-                            }
-                        }
-                        is AntigravityAuthCoordinator.State.AwaitingBrowser -> {
-                            AntigravityBrowserStep(
-                                auth = auth,
-                                onSubmitCode = onSubmitCode,
-                                onCancelAuth = onCancelAuth,
-                            )
-                        }
-                        AntigravityAuthCoordinator.State.Verifying -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = colors.accent,
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "正在验证授权码…",
-                                        style = MCode.typography.callout,
-                                        color = colors.textPrimary,
-                                    )
-                                }
-                                MPillButton(text = "取消登录", onClick = onCancelAuth)
-                            }
-                        }
-                        is AntigravityAuthCoordinator.State.Failed -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MInlineBanner(
-                                    text = "登录失败：${auth.message}",
-                                    tone = MBannerTone.ERROR,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (auth.transcript.isNotBlank()) {
-                                    Text(
-                                        text = "CLI 输出（已脱敏）",
-                                        style = MCode.typography.caption,
-                                        color = colors.textTertiary,
-                                    )
-                                    SelectionContainer {
-                                        Text(
-                                            text = auth.transcript,
-                                            style = MCode.typography.mono,
-                                            color = colors.textSecondary,
-                                            maxLines = 8,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(MCode.radii.sm))
-                                                    .background(colors.surfaceMuted)
-                                                    .padding(10.dp),
-                                        )
-                                    }
-                                }
-                                MPrimaryButton(
-                                    text = "重新登录",
-                                    onClick = onBeginAuth,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        is AntigravityAuthCoordinator.State.SignedIn -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "已登录（${auth.detail}）",
+                                    text = "正在启动 Antigravity 登录…",
                                     style = MCode.typography.callout,
                                     color = colors.textPrimary,
                                 )
-                                MPillButton(text = "退出登录", onClick = onLogout)
+                            }
+                            MPillButton(text = "取消登录", onClick = onCancelAuth)
+                        }
+                    }
+                    is AntigravityAuthCoordinator.State.AwaitingBrowser -> {
+                        AntigravityBrowserStep(
+                            auth = auth,
+                            onSubmitCode = onSubmitCode,
+                            onCancelAuth = onCancelAuth,
+                        )
+                    }
+                    AntigravityAuthCoordinator.State.Verifying -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = colors.accent,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "登录凭据保存在本机 Antigravity 运行环境中。",
-                                    style = MCode.typography.footnote,
+                                    text = "正在验证授权码…",
+                                    style = MCode.typography.callout,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                            MPillButton(text = "取消登录", onClick = onCancelAuth)
+                        }
+                    }
+                    is AntigravityAuthCoordinator.State.Failed -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MInlineBanner(
+                                text = "登录失败：${auth.message}",
+                                tone = MBannerTone.ERROR,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (auth.transcript.isNotBlank()) {
+                                Text(
+                                    text = "CLI 输出（已脱敏）",
+                                    style = MCode.typography.caption,
                                     color = colors.textTertiary,
                                 )
+                                SelectionContainer {
+                                    Text(
+                                        text = auth.transcript,
+                                        style = MCode.typography.mono,
+                                        color = colors.textSecondary,
+                                        maxLines = 8,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(MCode.radii.sm))
+                                                .background(colors.surfaceMuted)
+                                                .padding(10.dp),
+                                    )
+                                }
                             }
                         }
                     }
+                    is AntigravityAuthCoordinator.State.SignedIn -> {
+                        Text(
+                            text = "已登录（${auth.detail}）",
+                            style = MCode.typography.callout,
+                            color = colors.textPrimary,
+                        )
+                    }
                 }
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MPillButton(
-                    text = "刷新状态",
-                    onClick = onRefresh,
-                    enabled = installing == null,
-                    leadingIcon = Icons.Rounded.Refresh,
-                )
-            }
-            Text(
-                text = "登录通过 Antigravity 官方 CLI 完成；应用仅转交浏览器链接与授权码，不代理账号凭据。",
-                style = MCode.typography.footnote,
-                color = colors.textTertiary,
-            )
         }
     }
 }
@@ -1300,9 +1373,13 @@ private fun ProviderAccountCard(
     app: AndCodeApplication,
     target: RuntimeTarget,
     catalogState: RuntimeCatalogState,
+    settingsState: SettingsUiState,
     isSelected: Boolean,
     storedCredentialIds: Set<String>,
     refreshToken: Int,
+    onOpenLogin: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRefreshAuth: () -> Unit,
 ) {
     val colors = MCode.colors
     val scope = rememberCoroutineScope()
@@ -1312,6 +1389,12 @@ private fun ProviderAccountCard(
     var manualUpdatedAt by remember(target) { mutableStateOf<Long?>(null) }
     var manualError by remember(target) { mutableStateOf<String?>(null) }
     var refreshing by remember(target) { mutableStateOf(false) }
+
+    LaunchedEffect(refreshToken) {
+        manualCatalog = null
+        manualUpdatedAt = null
+        manualError = null
+    }
 
     val cachedCatalog by
         produceState<ProviderCatalog?>(
@@ -1374,57 +1457,60 @@ private fun ProviderAccountCard(
                 hasLocalCredential = id in localKeys,
             )
         }
+    val openCodeGoConnected =
+        OPENCODE_GO_PROVIDER_ID in connectedIds ||
+            OPENCODE_GO_PROVIDER_ID in localKeys ||
+            OPENCODE_GO_PROVIDER_ID in settingsState.connectedProviderIds
+    val version =
+        catalogState.health
+            ?.takeIf { catalogState.runtime?.id == target.id }
+            ?.version
+            ?.takeIf { it.isNotBlank() }
+            ?: settingsState.openCodeVersion?.takeIf { it.isNotBlank() }
+    val badge =
+        when {
+            state is RuntimeState.Unavailable -> AccountStatusBadge("不可用", colors.error, colors.errorSoft)
+            state is RuntimeState.Failed -> AccountStatusBadge("连接失败", colors.error, colors.errorSoft)
+            state !is RuntimeState.Connected -> AccountStatusBadge(runtimeStateLabel(state), colors.warning, colors.warningSoft)
+            openCodeGoConnected -> AccountStatusBadge("已登录", colors.success, colors.successSoft)
+            else -> AccountStatusBadge("未登录", colors.warning, colors.warningSoft)
+        }
+    val primaryAction =
+        if (openCodeGoConnected) {
+            AccountPrimaryAction(
+                text = "退出登录",
+                onClick = onDisconnect,
+                enabled = state !is RuntimeState.Unavailable && !refreshing,
+            )
+        } else {
+            AccountPrimaryAction(
+                text = "登录",
+                onClick = onOpenLogin,
+                enabled = state !is RuntimeState.Unavailable && !refreshing,
+            )
+        }
+    val subtitle =
+        listOfNotNull(
+            agentDisplayName(target.agent?.id.orEmpty()).takeIf { it.isNotBlank() },
+            if (target.type == RuntimeType.LOCAL) "本地" else "远程",
+            runtimeStateLabel(state),
+            if (isSelected) "当前默认" else null,
+        ).joinToString(" · ")
 
-    MCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val agent = target.agent
-                if (agent != null) {
-                    AgentBrandBadge(
-                        agent = agent,
-                        contentDescription = agentDisplayName(agent.id),
-                        size = 40.dp,
-                    )
-                } else {
-                    MIconTile(
-                        icon = Icons.Rounded.Dns,
-                        tint = colors.categoryMcp,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = target.displayName,
-                            style = MCode.typography.title3,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isSelected) {
-                            Spacer(Modifier.width(6.dp))
-                            MBadge(
-                                text = "当前默认",
-                                tint = colors.accent,
-                                container = colors.accentSoft,
-                            )
-                        }
-                    }
-                    Text(
-                        text =
-                            listOf(
-                                agentDisplayName(target.agent?.id.orEmpty()),
-                                if (target.type == RuntimeType.LOCAL) "本地" else "远程",
-                                runtimeStateLabel(state),
-                            ).joinToString(" · "),
-                        style = MCode.typography.footnote,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-
+    AccountCardShell(
+        agent = target.agent,
+        fallbackIcon = Icons.Rounded.Dns,
+        title = target.displayName,
+        subtitle = subtitle,
+        badge = badge,
+        primaryAction = primaryAction,
+        refreshEnabled = !refreshing,
+        onRefresh = {
+            refreshProviders()
+            onRefreshAuth()
+        },
+        footer = "OpenCode Go 使用 API Key 连接；密钥仅保存在本机并同步到运行环境。登录后会自动刷新套餐额度与模型目录。",
+        content = {
             when (val current = state) {
                 is RuntimeState.Unavailable -> {
                     MInlineBanner(
@@ -1442,21 +1528,19 @@ private fun ProviderAccountCard(
                 }
                 else -> Unit
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "提供商目录",
-                    style = MCode.typography.bodyStrong,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                MPillButton(
-                    text = "刷新提供商",
-                    onClick = { refreshProviders() },
-                    enabled = !refreshing,
-                    leadingIcon = Icons.Rounded.Refresh,
-                )
+            version?.let { value ->
+                KeyValueRow(label = "版本", value = value)
             }
+            Text(
+                text =
+                    if (openCodeGoConnected) {
+                        "已连接 OpenCode Go，可获取套餐额度与模型。"
+                    } else {
+                        "尚未登录 OpenCode Go，登录后可获取套餐额度与模型。"
+                    },
+                style = MCode.typography.callout,
+                color = colors.textSecondary,
+            )
             if (refreshing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(
@@ -1479,6 +1563,20 @@ private fun ProviderAccountCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            settingsState.oauthMessage?.takeIf { it.isNotBlank() }?.let { message ->
+                Text(
+                    text = message,
+                    style = MCode.typography.footnote,
+                    color = colors.textSecondary,
+                )
+            }
+        },
+        extraContent = {
+            Text(
+                text = "提供商目录",
+                style = MCode.typography.bodyStrong,
+                color = colors.textPrimary,
+            )
             sourceNote?.let { note ->
                 Text(
                     text = note,
@@ -1486,7 +1584,6 @@ private fun ProviderAccountCard(
                     color = colors.textTertiary,
                 )
             }
-
             if (providerRows.isEmpty()) {
                 Text(
                     text = "尚未获取到提供商目录。",
@@ -1514,13 +1611,8 @@ private fun ProviderAccountCard(
                     ProviderRow(row = row)
                 }
             }
-            Text(
-                text = "显示当前运行环境中的模型目录与连接状态。",
-                style = MCode.typography.footnote,
-                color = colors.textTertiary,
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable

@@ -43,6 +43,7 @@ import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialogState
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthNotice
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
+import com.yugahashimoto.andcode.runtime.local.OPENCODE_GO_PROVIDER_ID
 import com.yugahashimoto.andcode.runtime.LocalAgent
 
 /** Real OpenCode provider connect/disconnect UI driving [SettingsViewModel]'s provider auth flow. */
@@ -233,7 +234,7 @@ internal fun V1OpenCodeProviderConnectCard(
 }
 
 @Composable
-private fun V1ProviderAuthDialog(
+internal fun V1ProviderAuthDialog(
     state: ProviderAuthDialogState,
     onSelectMethod: (Int) -> Unit,
     onInputChange: (String, String) -> Unit,
@@ -257,7 +258,12 @@ private fun V1ProviderAuthDialog(
         containerColor = colors.surfaceRaised,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        title = { Text("连接 ${state.providerName}", style = MCode.typography.title2) },
+        title = {
+            Text(
+                if (state.providerId == OPENCODE_GO_PROVIDER_ID) "登录 ${state.providerName}" else "连接 ${state.providerName}",
+                style = MCode.typography.title2,
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -344,6 +350,13 @@ private fun V1ProviderAuthDialog(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            if (state.providerId == OPENCODE_GO_PROVIDER_ID) {
+                                Text(
+                                    text = "在 OpenCode 控制台获取 API Key 后填入；密钥仅保存在本机并同步到 OpenCode 运行时。",
+                                    style = MCode.typography.footnote,
+                                    color = colors.textTertiary,
+                                )
+                            }
                         }
                     }
                 }
@@ -375,7 +388,7 @@ private fun V1ProviderAuthDialog(
                 authorization != null -> Unit
                 state.methodIndex != null ->
                     MPillButton(
-                        text = "继续",
+                        text = if (state.providerId == OPENCODE_GO_PROVIDER_ID) "登录" else "继续",
                         onClick = onSubmit,
                         enabled =
                             state.promptsComplete &&

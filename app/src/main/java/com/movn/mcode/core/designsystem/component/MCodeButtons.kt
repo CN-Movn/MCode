@@ -169,6 +169,7 @@ fun MPillButton(
     trailingIcon: ImageVector? = null,
     contentDescription: String? = null,
     horizontalPadding: Dp = 12.dp,
+    height: Dp = MCode.sizes.chipHeight,
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
@@ -192,7 +193,7 @@ fun MPillButton(
         )
     Surface(
         modifier = modifier
-            .height(MCode.sizes.chipHeight)
+            .height(height)
             .mPressScale(interaction, enabled = enabled, pressedScale = 0.95f)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(MCode.radii.full))
