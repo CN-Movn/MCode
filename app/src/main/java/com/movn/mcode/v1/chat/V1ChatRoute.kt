@@ -58,12 +58,14 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -119,6 +121,7 @@ import com.yugahashimoto.andcode.feature.chat.TimelineEntry
 import com.yugahashimoto.andcode.feature.chat.V1ChatModelConfig
 import com.yugahashimoto.andcode.feature.chat.classifyChatError
 import com.yugahashimoto.andcode.feature.chat.groupConversationTimeline
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.movn.mcode.v1.components.AgentBrandIcon
 import com.movn.mcode.v1.more.files.DeliverableEntry
 import com.movn.mcode.v1.more.files.DeliverablePayload
@@ -127,6 +130,7 @@ import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -759,13 +763,32 @@ fun V1ChatRoute(
             }
         }
 
+    var showStorageAccessDialog by remember { mutableStateOf(false) }
+    val openStorageAccessSettings: () -> Unit = {
+        runCatching { context.startActivity(app.deviceStorageAccess.settingsIntent()) }
+            .onFailure {
+                runCatching { context.startActivity(app.deviceStorageAccess.settingsFallbackIntent()) }
+            }
+    }
     val sendCurrentInput: () -> Unit = {
         if (canSend) {
-            val text = input.trim()
-            val sessionIdBefore = chatState.sessionId
-            chatViewModel.sendMessage(text)
-            input = ""
-            sessionIdBefore?.let(chatViewModel::clearDraft)
+            val requiresStorageAccess =
+                selectedRuntime?.type == RuntimeType.LOCAL &&
+                    currentPath != null &&
+                    WorkspaceFolders.isPhoneStoragePath(currentPath) &&
+                    !app.deviceStorageAccess.isGranted()
+            if (requiresStorageAccess) {
+                // Sending from an existing/reopened phone-storage chat must not spawn the sandbox
+                // without /sdcard mounted: OpenCode's shell and its MCP delivery bridge would fail
+                // while the prompt still appears sent.
+                showStorageAccessDialog = true
+            } else {
+                val text = input.trim()
+                val sessionIdBefore = chatState.sessionId
+                chatViewModel.sendMessage(text)
+                input = ""
+                sessionIdBefore?.let(chatViewModel::clearDraft)
+            }
         }
     }
     BackHandler(
@@ -983,6 +1006,29 @@ fun V1ChatRoute(
                 }
             }
         }
+    }
+    if (showStorageAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showStorageAccessDialog = false },
+            containerColor = colors.surfaceRaised,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = { Text(stringResource(R.string.v1_shell_storage_title), style = MCode.typography.title2) },
+            text = { Text(stringResource(R.string.v1_chat_storage_desc), style = MCode.typography.callout) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showStorageAccessDialog = false
+                        openStorageAccessSettings()
+                    },
+                ) { Text(stringResource(R.string.v1_shell_grant), color = colors.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStorageAccessDialog = false }) {
+                    Text(stringResource(R.string.v1_shell_cancel), color = colors.textSecondary)
+                }
+            },
+        )
     }
 }
 

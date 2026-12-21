@@ -64,4 +64,5 @@
     <string name="v1_shell_interrupted_count">Chats interrupted: %1$d.</string>
     <string name="v1_shell_review">\nOpen each chat to review saved content before resending.</string>
     <string name="v1_shell_ok">Got it</string>
+    <string name="v1_chat_storage_desc">This chat\'s workspace is on phone storage. Grant file access, then return and send again so the sandbox can mount it.</string>
 </resources>

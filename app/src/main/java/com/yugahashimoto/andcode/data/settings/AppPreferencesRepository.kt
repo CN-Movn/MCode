@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.data.settings
 
+import com.yugahashimoto.andcode.core.api.OPENCODE_ZEN_PROVIDER_ID
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.defaultAgentName
@@ -530,7 +531,10 @@ internal fun reconcileModelSelection(
     // A restart often reports only the default provider as connected before NVIDIA / Copilot /
     // DeepSeek credentials are applied. Overwriting the saved pick with that default is what made
     // configuration appear to reset after every restart.
-    if (!currentProviderId.isNullOrBlank() && !currentModelId.isNullOrBlank()) {
+    // The legacy pay-as-you-go `opencode` provider is gone; migrate an old selection instead of
+    // treating it as a temporarily missing provider during a partial catalog refresh.
+    val removedProvider = currentProviderId == OPENCODE_ZEN_PROVIDER_ID
+    if (!removedProvider && !currentProviderId.isNullOrBlank() && !currentModelId.isNullOrBlank()) {
         return null
     }
 

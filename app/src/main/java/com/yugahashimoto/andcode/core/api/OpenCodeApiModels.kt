@@ -236,6 +236,30 @@ data class ProviderCatalog(
     val connected: List<String> = emptyList(),
 )
 
+/** OpenCode Zen's pay-as-you-go provider id; MCode offers only the OpenCode Go subscription. */
+const val OPENCODE_ZEN_PROVIDER_ID = "opencode"
+
+/**
+ * Drops the legacy OpenCode Zen provider from every list this app exposes.
+ *
+ * MCode is distributed with OpenCode Go as its only OpenCode subscription; Zen's provider id is
+ * still reported by the runtime and may remain in older provider caches. Hiding it here keeps the
+ * provider settings, chat model picker and cached catalogues consistent.
+ */
+fun ProviderCatalog.withoutOpenCodeZen(): ProviderCatalog {
+    if (all.none { it.id == OPENCODE_ZEN_PROVIDER_ID } &&
+        OPENCODE_ZEN_PROVIDER_ID !in connected &&
+        OPENCODE_ZEN_PROVIDER_ID !in default
+    ) {
+        return this
+    }
+    return copy(
+        all = all.filterNot { it.id == OPENCODE_ZEN_PROVIDER_ID },
+        default = default.filterKeys { it != OPENCODE_ZEN_PROVIDER_ID },
+        connected = connected.filterNot { it == OPENCODE_ZEN_PROVIDER_ID },
+    )
+}
+
 /**
  * True when at least one provider the server considers connected offers a model, i.e. the chat
  * picker has something for the user to choose.

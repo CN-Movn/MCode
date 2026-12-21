@@ -262,7 +262,8 @@ internal fun V1Sidebar(
                 Text(stringResource(R.string.v1_card_projects), style = MCode.typography.title3,
                     color = colors.textPrimary, modifier = Modifier.weight(1f))
                 SidebarActionIcon(Icons.Rounded.Add, stringResource(R.string.v1_add_project), onClick = {
-                    onClose()
+                    // Keep the drawer open in the shell's saved state so Back from the add-project
+                    // flow returns to the sidebar the user opened it from.
                     actions.onAddProject()
                 })
             }

@@ -645,21 +645,6 @@ class LocalRuntimeInstaller(
         }
     }
 
-    private fun builtInMcpEntry(
-        agent: String,
-        bin: String,
-        timeoutMillis: Int,
-    ): JSONObject =
-        when (agent) {
-            "antigravity" -> JSONObject().put("command", bin)
-            else ->
-                JSONObject()
-                    .put("type", "local")
-                    .put("command", JSONArray(listOf(bin)))
-                    .put("enabled", true)
-                    .put("timeout", timeoutMillis)
-        }
-
     private fun mergeJsonConfig(
         file: File,
         mutate: (JSONObject) -> Unit,
@@ -709,6 +694,26 @@ class LocalRuntimeInstaller(
     }
 
     internal companion object {
+        internal fun builtInMcpEntry(
+            agent: String,
+            bin: String,
+            timeoutMillis: Int,
+        ): JSONObject =
+            when (agent) {
+                "antigravity" -> JSONObject().put("command", bin)
+                else ->
+                    JSONObject()
+                        .put("type", "local")
+                        .put("command", JSONArray(listOf(bin)))
+                        // Pin built-in servers to the always-mounted workspace: OpenCode otherwise
+                        // spawns them with the session directory as cwd, so a session in phone storage
+                        // whose /sdcard mount is not visible makes every MCP server—including the
+                        // delivery bridge—fail to start.
+                        .put("cwd", "/workspace")
+                        .put("enabled", true)
+                        .put("timeout", timeoutMillis)
+            }
+
         private const val METADATA_FILE = "metadata.json"
         private const val BROWSER_MCP_NAME = "and-code-browser"
         private const val BROWSER_MCP_BIN = "/usr/local/bin/andcode-browser-mcp.py"

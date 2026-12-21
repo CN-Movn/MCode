@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.withoutOpenCodeZen
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -25,7 +26,7 @@ class ProviderCatalogCache(
     fun read(
         runtimeId: String,
         version: String,
-    ): ProviderCatalog? = entry(runtimeId)?.takeIf { it.version == version }?.catalog
+    ): ProviderCatalog? = entry(runtimeId)?.takeIf { it.version == version }?.catalog?.withoutOpenCodeZen()
 
     /**
      * The stored catalogue whatever version wrote it.
@@ -34,7 +35,7 @@ class ProviderCatalogCache(
      * known yet, and a slightly stale list beats an empty one for the seconds the runtime takes to
      * start. The verified copy replaces it as soon as the fetch lands.
      */
-    fun readAny(runtimeId: String): ProviderCatalog? = entry(runtimeId)?.catalog
+    fun readAny(runtimeId: String): ProviderCatalog? = entry(runtimeId)?.catalog?.withoutOpenCodeZen()
 
     private fun entry(runtimeId: String): Entry? = runCatching { json.decodeFromString<Entry>(file(runtimeId).readText()) }.getOrNull()
 
@@ -80,10 +81,11 @@ class ProviderCatalogCache(
     private fun file(runtimeId: String) = File(directory, "providers-${runtimeId.replace(Regex("[^A-Za-z0-9._-]"), "_")}.json")
 
     private fun trim(catalog: ProviderCatalog): ProviderCatalog {
-        val connected = catalog.connected.toSet()
-        return catalog.copy(
+        val hidden = catalog.withoutOpenCodeZen()
+        val connected = hidden.connected.toSet()
+        return hidden.copy(
             all =
-                catalog.all.map { provider ->
+                hidden.all.map { provider ->
                     if (provider.id in connected) provider else OpenCodeProvider(provider.id, provider.name)
                 },
         )

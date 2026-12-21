@@ -13,6 +13,7 @@ import com.yugahashimoto.andcode.core.api.McpAuthRemoval
 import com.yugahashimoto.andcode.core.api.McpAuthStart
 import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
+import com.yugahashimoto.andcode.core.api.OPENCODE_ZEN_PROVIDER_ID
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
@@ -1370,20 +1371,22 @@ class LocalOpenCodeAcpRuntime(
             providerNames[OPENCODE_GO_PROVIDER_ID] = OPENCODE_GO_DISPLAY_NAME
 
             val allProviders =
-                mergedProviders.entries.map { (providerId, models) ->
-                    OpenCodeProvider(
-                        id = providerId,
-                        name = providerNames[providerId] ?: defaultProviderDisplayName(providerId),
-                        models = models,
-                    )
-                }
+                mergedProviders.entries
+                    .filter { (providerId, _) -> providerId != OPENCODE_ZEN_PROVIDER_ID }
+                    .map { (providerId, models) ->
+                        OpenCodeProvider(
+                            id = providerId,
+                            name = providerNames[providerId] ?: defaultProviderDisplayName(providerId),
+                            models = models,
+                        )
+                    }
             val connected =
                 buildSet {
                     addAll(connectedFromAuth)
                     httpCatalog?.let { addAll(it.connected) }
                     if (hasOpenCodeGoKey) add(OPENCODE_GO_PROVIDER_ID)
                     customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
-                }.toList()
+                }.filterNot { it == OPENCODE_ZEN_PROVIDER_ID }
 
             val rawDefaults =
                 latestConfigOptions
@@ -1397,7 +1400,11 @@ class LocalOpenCodeAcpRuntime(
                     }
                     ?: httpCatalog?.default.orEmpty()
 
-            ProviderCatalog(all = allProviders, default = rawDefaults, connected = connected)
+            ProviderCatalog(
+                all = allProviders,
+                default = rawDefaults.filterKeys { it != OPENCODE_ZEN_PROVIDER_ID },
+                connected = connected,
+            )
         }
 
     /** Whether the installed OpenCode is 2.x, whose HTTP API, CLI and credential store differ from 1.x. */
@@ -1455,6 +1462,7 @@ class LocalOpenCodeAcpRuntime(
             val fromHttp =
                 runCatching { ephemeralHttp.withClient { it.providerAuthMethods() } }
                     .getOrNull()
+                    ?.filterKeys { it != OPENCODE_ZEN_PROVIDER_ID }
                     ?.takeIf { it.isNotEmpty() }
             if (fromHttp != null) return@withContext fromHttp
             val catalog = runCatching { listProviders() }.getOrDefault(ProviderCatalog())
@@ -1491,6 +1499,7 @@ class LocalOpenCodeAcpRuntime(
         apiKey: String,
     ): Boolean =
         withContext(Dispatchers.IO) {
+            if (providerId == OPENCODE_ZEN_PROVIDER_ID) return@withContext false
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
             val isOpenCodeGo = providerId == OPENCODE_GO_PROVIDER_ID
             val custom = customProviders?.isCustom(providerId) == true
@@ -1651,8 +1660,8 @@ class LocalOpenCodeAcpRuntime(
                     }
                 return
             }
-            is AcpSessionUpdate.ToolCall -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
-            is AcpSessionUpdate.ToolCallUpdate -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+            is AcpSessionUpdate.ToolCall -> recordTodosFromToolUpdate(update.sessionId, update.rawInput)
+            is AcpSessionUpdate.ToolCallUpdate -> recordTodosFromToolUpdate(update.sessionId, update.rawInput)
             else -> Unit
         }
 
@@ -1686,21 +1695,27 @@ class LocalOpenCodeAcpRuntime(
 
     private fun recordTodosFromToolUpdate(
         sessionId: String,
-        title: String?,
         rawInput: JsonElement?,
     ) {
-        val isTodoTool = title?.equals(TOOL_TODOWRITE, ignoreCase = true) == true
-        val parsed = extractTodosFromInput(rawInput, requireTodoKey = !isTodoTool)
-        if (parsed != null) {
-            todosBySession[sessionId] = parsed
-        }
+        // OpenCode's ACP tool title becomes "N todos" when a todowrite call completes, so identify
+        // the tool by its structured `todos` input rather than relying on the title.
+        val obj = rawInput as? JsonObject ?: return
+        if ("todos" !in obj) return
+        val parsed = extractTodosFromInput(rawInput, requireTodoKey = false) ?: return
+        todosBySession[sessionId] = parsed
     }
 
     private fun extractTodosFromMessages(messages: List<OpenCodeMessage>): List<OpenCodeTodo> =
         messages
             .asSequence()
             .flatMap { it.parts.asSequence() }
-            .filter { it.type == "tool" && it.tool.equals(TOOL_TODOWRITE, ignoreCase = true) }
+            .filter { part ->
+                part.type == "tool" &&
+                    (
+                        part.tool.equals(TOOL_TODOWRITE, ignoreCase = true) ||
+                            (part.state?.get("input") as? JsonObject)?.containsKey("todos") == true
+                    )
+            }
             .mapNotNull { extractTodosFromInput(it.state?.get("input"), requireTodoKey = false) }
             .lastOrNull()
             .orEmpty()
@@ -1906,11 +1921,24 @@ class LocalOpenCodeAcpRuntime(
                     }
                     is AcpSessionUpdate.ToolCall -> {
                         val msg = currentMessage(role = ROLE_ASSISTANT)
-                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                        msg.upsertTool(
+                            update.toolCallId,
+                            update.title,
+                            update.status,
+                            update.rawInput,
+                            update.rawOutput,
+                            update.kind,
+                        )
                     }
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         val msg = currentMessage(role = ROLE_ASSISTANT)
-                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                        msg.upsertTool(
+                            update.toolCallId,
+                            update.title,
+                            update.status,
+                            update.rawInput,
+                            update.rawOutput,
+                        )
                     }
                     else -> Unit
                 }
@@ -1969,6 +1997,7 @@ class LocalOpenCodeAcpRuntime(
                 status: String?,
                 rawInput: JsonElement?,
                 rawOutput: JsonElement?,
+                toolKind: String? = null,
             ) {
                 val existing = toolsById[toolCallId]
                 if (existing != null) {
@@ -1976,6 +2005,7 @@ class LocalOpenCodeAcpRuntime(
                     if (!status.isNullOrBlank()) existing.status = status
                     if (rawInput != null) existing.rawInput = rawInput
                     if (rawOutput != null) existing.rawOutput = rawOutput
+                    if (!toolKind.isNullOrBlank()) existing.toolKind = toolKind
                 } else {
                     val created =
                         MutablePart.Tool(
@@ -1984,6 +2014,7 @@ class LocalOpenCodeAcpRuntime(
                             status = status ?: STATUS_COMPLETED,
                             rawInput = rawInput,
                             rawOutput = rawOutput,
+                            toolKind = toolKind?.takeIf(String::isNotBlank),
                         )
                     toolsById[toolCallId] = created
                     parts += created
@@ -2014,6 +2045,7 @@ class LocalOpenCodeAcpRuntime(
                                     put("status", JsonPrimitive(normalizedStatus))
                                     part.rawInput?.let { put("input", it) }
                                     part.rawOutput?.let { put("output", it) }
+                                    part.toolKind?.takeIf(String::isNotBlank)?.let { put("toolKind", JsonPrimitive(it)) }
                                 }
                             OpenCodePart(
                                 id = "$id:tool:${part.toolCallId}",
@@ -2037,6 +2069,7 @@ class LocalOpenCodeAcpRuntime(
                     var status: String,
                     var rawInput: JsonElement?,
                     var rawOutput: JsonElement?,
+                    var toolKind: String? = null,
                 ) : MutablePart
             }
         }

@@ -1120,8 +1120,10 @@ class LocalOpenCodeBackendTest {
                         """{"all":[""" +
                             """{"id":"anthropic","name":"Anthropic","models":""" +
                             """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}},""" +
+                            """{"id":"opencode","name":"OpenCode Zen","models":""" +
+                            """{"big-pickle":{"id":"big-pickle","providerID":"opencode","name":"Big Pickle"}}},""" +
                             """{"id":"openai","name":"OpenAI","models":{}}],""" +
-                            """"default":{"anthropic":"claude"},"connected":["anthropic"]}""",
+                            """"default":{"anthropic":"claude"},"connected":["anthropic","opencode"]}""",
                     ),
                 )
 
@@ -1134,6 +1136,7 @@ class LocalOpenCodeBackendTest {
                 assertEquals("OpenAI", catalog.all.single { it.id == "openai" }.name)
                 assertEquals("Claude", catalog.all.single { it.id == "anthropic" }.models["claude"]?.name)
                 assertTrue("anthropic" in catalog.connected)
+                assertFalse("opencode" in catalog.connected)
                 assertFalse("openai" in catalog.connected)
                 assertEquals(mapOf("anthropic" to "claude"), catalog.default)
 
@@ -2259,7 +2262,10 @@ class LocalOpenCodeBackendTest {
                                             putJsonObject("update") {
                                                 put("sessionUpdate", "tool_call")
                                                 put("toolCallId", "tc_todo")
-                                                put("title", "todowrite")
+                                                // OpenCode replaces the tool name with a title like
+                                                // "2 todos" on completion/replay; input still
+                                                // identifies the todowrite call.
+                                                put("title", "2 todos")
                                                 put("status", "completed")
                                                 putJsonObject("rawInput") {
                                                     putJsonArray("todos") {

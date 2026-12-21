@@ -17,7 +17,9 @@ import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
+import com.yugahashimoto.andcode.core.api.OPENCODE_ZEN_PROVIDER_ID
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.withoutOpenCodeZen
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
@@ -160,11 +162,12 @@ class RemoteRuntimeTarget(
         messageId: String?,
     ): OpenCodeSession = backend.forkSession(sessionId, messageId)
 
-    override suspend fun listProviders(): ProviderCatalog = backend.listProviders()
+    override suspend fun listProviders(): ProviderCatalog = backend.listProviders().withoutOpenCodeZen()
 
     override suspend fun listAgents(): List<OpenCodeAgent> = backend.listAgents()
 
-    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = backend.providerAuthMethods()
+    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> =
+        backend.providerAuthMethods().filterKeys { it != OPENCODE_ZEN_PROVIDER_ID }
 
     override suspend fun authorizeProvider(
         providerId: String,

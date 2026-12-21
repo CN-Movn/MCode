@@ -85,6 +85,28 @@ class AppPreferencesRepositoryTest {
     }
 
     @Test
+    fun `migrates a saved OpenCode Zen selection to OpenCode Go`() {
+        val result =
+            reconcileModelSelection(
+                currentProviderId = "opencode",
+                currentModelId = "big-pickle",
+                catalog =
+                    catalog(
+                        connected = listOf("opencode-go"),
+                        providers =
+                            listOf(
+                                provider("opencode", "big-pickle"),
+                                provider("opencode-go", "glm-5"),
+                            ),
+                        default = mapOf("opencode" to "big-pickle"),
+                    ),
+                recentModelKeys = listOf("opencode/big-pickle"),
+            )
+
+        assertEquals(ReconciledModelSelection("opencode-go", "glm-5"), result)
+    }
+
+    @Test
     fun `does not invent a selection against an empty catalogue`() {
         assertNull(
             reconcileModelSelection(

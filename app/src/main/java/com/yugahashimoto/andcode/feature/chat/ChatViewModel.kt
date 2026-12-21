@@ -497,8 +497,8 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
             val inputText = formatToolInput(stateMap["input"])
             val rawOutput = stateMap["output"]?.jsonPrimitiveOrNull()
             val truncated = rawOutput != null && rawOutput.length > MAX_TOOL_OUTPUT_CHARS
-            val toolName = tool ?: "tool"
-            val parsedTodos = if (toolName == "todowrite") parseTodosFromInput(stateMap["input"]) else emptyList()
+            val toolName = canonicalToolName(tool ?: "tool", stateMap)
+            val parsedTodos = parseTodosFromInput(stateMap["input"])
             val status = parseToolStatus(stateMap["status"]?.jsonPrimitiveOrNull())
             val boundedOutput = if (truncated) rawOutput?.takeLast(MAX_TOOL_OUTPUT_CHARS) else rawOutput
             val errorText = stateMap["error"]?.jsonPrimitiveOrNull()
@@ -645,6 +645,39 @@ private fun formatToolInput(input: JsonElement?): String? {
         }
     }
     return obj.entries.joinToString("\n") { (key, value) -> "$key: ${value.jsonPrimitiveOrNull() ?: value}" }
+}
+
+/**
+ * Recovers the canonical tool name when an ACP runtime replaces the tool call title with a
+ * human-readable label (OpenCode reports a `todowrite` call as "2 todos", `write`/`edit` as the
+ * file path, and shell commands as the command text). The ACP tool kind and structured input still
+ * identify the operation, so activity categories, todo cards and subagent parsing stay reliable
+ * after completion and across history reloads.
+ */
+private fun canonicalToolName(
+    rawName: String,
+    state: Map<String, JsonElement>,
+): String {
+    val input = state["input"] as? JsonObject
+    if (input != null && input.containsKey("todos")) return "todowrite"
+    val kind = state["toolKind"]?.jsonPrimitiveOrNull()?.trim()?.lowercase() ?: return rawName
+    val lower = rawName.lowercase()
+    return when (kind) {
+        "execute" -> if (lower == "bash" || lower == "shell") rawName else "bash"
+        "edit" ->
+            when {
+                lower in setOf("edit", "write", "patch", "apply_patch", "multiedit") -> rawName
+                input != null &&
+                    ("oldString" in input || "old_string" in input || "oldText" in input) -> "edit"
+                input != null &&
+                    ("content" in input || "newString" in input || "new_string" in input) -> "write"
+                else -> rawName
+            }
+        "read" -> if (lower in setOf("read", "glob", "grep", "list")) rawName else "read"
+        "search" -> if (input != null && input.containsKey("pattern")) "grep" else rawName
+        "fetch" -> "webfetch"
+        else -> rawName
+    }
 }
 
 private fun parseTodosFromInput(input: JsonElement?): List<TodoItem> {

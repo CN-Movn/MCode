@@ -49,6 +49,22 @@ class ProviderCatalogCacheTest {
     }
 
     @Test
+    fun `drops the legacy OpenCode Zen provider from stored catalogues`() {
+        val withZen =
+            catalog.copy(
+                all = catalog.all + provider("opencode", "big-pickle"),
+                connected = listOf("anthropic", "opencode"),
+                default = mapOf("opencode" to "big-pickle"),
+            )
+        cache.write("local", "1.0.0", withZen)
+
+        val stored = requireNotNull(cache.read("local", "1.0.0"))
+        assertEquals(listOf("anthropic", "openai"), stored.all.map { it.id })
+        assertEquals(listOf("anthropic"), stored.connected)
+        assertEquals(emptyMap<String, String>(), stored.default)
+    }
+
+    @Test
     fun `discards what an older runtime version wrote`() {
         cache.write("local", "1.0.0", catalog)
 

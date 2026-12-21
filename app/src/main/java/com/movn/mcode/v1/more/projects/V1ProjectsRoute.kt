@@ -97,7 +97,13 @@ fun V1ProjectsRoute(
                         ProjectFeedback(MBannerTone.ERROR, "无法选择该文件夹")
                     }
             },
-            onDismiss = workspaceViewModel::dismissFolderPicker,
+            onDismiss = {
+                workspaceViewModel.dismissFolderPicker()
+                // The add-project destination opened directly from the sidebar only hosts the
+                // folder picker; cancelling it returns to the previous screen instead of leaving
+                // the user on the workspace management page.
+                if (addImmediately) onBack()
+            },
             onOpenDeviceStorage = { workspaceViewModel.browseFolder(WorkspaceFolders.DEVICE_STORAGE_PATH) },
             onDeviceStorageAccessChanged = workspaceViewModel::onDeviceStorageAccessChanged,
         )

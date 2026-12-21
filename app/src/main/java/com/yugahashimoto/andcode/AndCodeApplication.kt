@@ -360,6 +360,7 @@ class AndCodeApplication : Application() {
                 openCodeApiKey = openCodeApiKeyProvider,
                 isMeteredNetwork = { isActiveNetworkMetered(this) },
                 beforeStart = { installed ->
+                    runCatching { installer.provisionGuestCapabilitiesForExistingInstall() }
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
                     runCatching { customProviders.syncToRuntime(installed.rootfs) }
                     runCatching {

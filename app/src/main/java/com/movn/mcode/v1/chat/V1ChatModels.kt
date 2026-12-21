@@ -110,7 +110,7 @@ internal fun v1ToolCategory(name: String): V1ToolCategory =
     when (name.lowercase()) {
         "bash", "shell" -> V1ToolCategory.COMMAND
         "read", "glob", "grep", "list", "webfetch" -> V1ToolCategory.READ
-        "edit", "write", "patch", "multiedit" -> V1ToolCategory.EDIT
+        "edit", "write", "patch", "apply_patch", "multiedit" -> V1ToolCategory.EDIT
         "task", "agent", "subagentactivity", "collabagenttoolcall", "invoke_subagent" -> V1ToolCategory.SUBAGENT
         else -> V1ToolCategory.OTHER
     }
