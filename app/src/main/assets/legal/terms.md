@@ -66,9 +66,9 @@ guarantee that a given agent or provider integration will keep working.
 
 ## 6. Scope of the licenses
 
-From v1.0.12, new original CN-Movn contributions are available under the
-[MIT-NC terms](LICENSE). Commercial use requires prior written permission.
-AndCode and earlier MIT grants retain their original terms. MIT-NC does **not** extend to, relicense,
+Original material licensed by CN-Movn in this revision uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE).
+Commercial use is permitted subject to its terms, including the exclusions in Section 2.
+AndCode retains its MIT license. Earlier grants remain valid. MITNC-1.0 does **not** extend to, relicense,
 or grant any rights to the third-party CLIs, binaries, runtimes, or packages MCode installs or
 launches (Claude Code, Google Antigravity, OpenCode, PRoot, Alpine/Debian packages, and others),
 each of which remains subject to its own upstream license and terms. See

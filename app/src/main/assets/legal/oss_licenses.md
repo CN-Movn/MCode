@@ -2,7 +2,7 @@
 
 MCode includes, depends on, or downloads and runs the third-party software listed below. **This
 license inventory covers those third-party components only — it is separate from, and not covered
-by, the [MIT-NC terms](LICENSE) for original CN-Movn contributions. AndCode retains its MIT license.** See [TRADEMARKS.md](TRADEMARKS.md) for trademark notices.
+by, the [MITNC-1.0 terms](LICENSE) for original CN-Movn contributions. AndCode retains its MIT license.** See [TRADEMARKS.md](TRADEMARKS.md) for trademark notices.
 
 ## Bundled native runtime components (PRoot / Termux-derived)
 

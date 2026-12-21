@@ -35,7 +35,7 @@ MCodeの端末内またはリモートのエージェント機能は、このプ
 
 ## 6. ライセンスの適用範囲
 
-v1.0.12以降のCN-Movnによる新規の独自部分には[MIT-NC](LICENSE)が適用され、商用利用には事前の書面による許可が必要です。AndCodeおよび以前のMIT許諾は引き続き有効です。MCodeがインストールまたは起動する第三者製CLI、バイナリ、ランタイム、パッケージ（Claude Code、Google Antigravity、OpenCode、PRoot、Alpine／Debianパッケージなど）には、このライセンスは**適用されず**、再ライセンスされることもなく、これらに対する権利を付与するものでもありません。それぞれ独自の配布元ライセンスおよび規約に従います。詳細は[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)および[TRADEMARKS.md](TRADEMARKS.md)を参照してください。
+この版でCN-Movnが許諾する独自部分には[MIT + NO CLAUDE（MITNC-1.0）](LICENSE)が適用されます。第2条の除外規定を含む条件に従い商用利用が可能です。AndCodeのMITライセンスと以前の許諾は引き続き有効です。MCodeがインストールまたは起動する第三者製CLI、バイナリ、ランタイム、パッケージ（Claude Code、Google Antigravity、OpenCode、PRoot、Alpine／Debianパッケージなど）には、このライセンスは**適用されず**、再ライセンスされることもなく、これらに対する権利を付与するものでもありません。それぞれ独自の配布元ライセンスおよび規約に従います。詳細は[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)および[TRADEMARKS.md](TRADEMARKS.md)を参照してください。
 
 ## 7. 本規約の変更
 

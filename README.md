@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/CN-Movn/MCode/releases/latest"><img src="https://img.shields.io/github/v/release/CN-Movn/MCode" alt="Release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT--NC%20%2B%20MIT-blue" alt="License: MIT-NC + MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0%20%2B%20MIT-blue" alt="License: MITNC-1.0 + MIT" /></a>
   <a href="https://github.com/CN-Movn/MCode/releases/latest"><img src="https://img.shields.io/github/downloads/CN-Movn/MCode/total" alt="Downloads" /></a>
   <a href="https://github.com/CN-Movn/MCode/issues"><img src="https://img.shields.io/github/issues/CN-Movn/MCode" alt="Issues" /></a>
 </p>
@@ -129,7 +129,7 @@ THIRD_PARTY_LICENSES/ 第三方许可证原文与 NOTICE 汇总
 
 - **上游项目**：[AndCode](https://github.com/yuga-hashimoto/and-code)
 - **上游 AndCode**（MIT licensed），原始版权声明保留在 [LICENSE](LICENSE)（`Copyright (c) 2026 AndCode contributors`）
-- **衍生说明**：MCode 在上游代码基础上修改了应用名称、包名（`com.movn.mcode`）、图标与功能；自 v1.0.12 起，CN-Movn 有权授权且首次按新条款发布的原创部分采用自定义 MIT-NC，仅限非商业使用，商业使用须事先取得书面许可。此前按 MIT 发布的代码仍可按原许可使用，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **衍生说明**：MCode 在上游代码基础上修改了应用名称、包名（`com.movn.mcode`）、图标与功能；当前分支中 CN-Movn 有权授权的原创部分采用 MIT + NO CLAUDE（MITNC-1.0），允许符合条款的商业使用，并排除第 2 条规定的 Anthropic 等主体。历史版本的既有授权仍然有效。详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **非关联声明**：MCode is not affiliated with OpenCode, Anthropic, Google, OpenAI, or the AndCode maintainers.
 - 第三方 CLI、运行时及其下载组件适用各自许可证与条款，详见 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)、[TRADEMARKS.md](TRADEMARKS.md)、[PRIVACY.md](PRIVACY.md) 与 [TERMS.md](TERMS.md)。
 

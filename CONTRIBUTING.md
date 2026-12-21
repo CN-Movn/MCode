@@ -87,4 +87,4 @@ Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDU
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT-NC terms in [LICENSE](LICENSE) for new original contributions. Retain all upstream license notices.
+By contributing, you agree that your contributions will be licensed under the MITNC-1.0 terms in [LICENSE](LICENSE) for new original contributions. Retain all upstream license notices.
