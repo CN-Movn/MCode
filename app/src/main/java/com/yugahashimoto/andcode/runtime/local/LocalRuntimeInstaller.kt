@@ -401,6 +401,24 @@ class LocalRuntimeInstaller(
         }
     }
 
+    /** Ensures the PTY helper `/usr/bin/script` exists in an already installed runtime. */
+    fun ensureTerminalSupport() {
+        val rootfs = File(runtimeDirectory, "environment/rootfs")
+        if (!rootfs.isDirectory || File(rootfs, "usr/bin/script").isFile) return
+        accessCoordinator.write {
+            if (!rootfs.isDirectory || File(rootfs, "usr/bin/script").isFile) return@write
+            val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
+            try {
+                installPackages(rootfs, suite, listOf(TERMINAL_RUNTIME_PACKAGE))
+            } catch (failure: Exception) {
+                error(
+                    "Unable to install terminal support ($TERMINAL_RUNTIME_PACKAGE): " +
+                        failure.message?.lineSequence()?.firstOrNull().orEmpty(),
+                )
+            }
+        }
+    }
+
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
         withContext(Dispatchers.IO) {
@@ -712,6 +730,7 @@ class LocalRuntimeInstaller(
             }
 
         private const val METADATA_FILE = "metadata.json"
+        private const val TERMINAL_RUNTIME_PACKAGE = "util-linux-misc"
         private const val BROWSER_MCP_NAME = "and-code-browser"
         private const val BROWSER_MCP_BIN = "/usr/local/bin/andcode-browser-mcp.py"
 
@@ -746,6 +765,7 @@ class LocalRuntimeInstaller(
                 "android-tools",
                 "python3",
                 "py3-pillow",
+                TERMINAL_RUNTIME_PACKAGE,
             )
 
         /** Project-specific compilers, language SDKs, editors, and convenience utilities. */
@@ -774,7 +794,6 @@ class LocalRuntimeInstaller(
                 "sqlite",
                 "go",
                 "gcompat",
-                "util-linux",
             )
     }
 }

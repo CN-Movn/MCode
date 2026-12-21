@@ -37,11 +37,13 @@ class V1MoreLayoutTest {
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
         assertFalse(metrics.compact)
-        assertEquals(2, metrics.textMaxLines)
+        assertEquals(1, metrics.textMaxLines)
         assertEquals(1, metrics.statusMaxLines)
-        // 4 uniform rows + 3 gaps fill the available height without overflow.
+        // Four compact rows stay well inside the available height instead of stretching to fill it.
         val used = metrics.rowHeight * 4 + metrics.gap * 3
-        assertTrue("Grid should fit available height: used=$used available=$gridAvailable", used <= gridAvailable + 0.05.dp)
+        assertEquals(V1MoreLayout.COMFORTABLE_ROW_HEIGHT, metrics.rowHeight)
+        assertEquals(420.dp, used)
+        assertTrue("Grid should leave breathing room: used=$used available=$gridAvailable", used < gridAvailable)
         assertTrue("Row height should stay comfortably above the 48dp touch target", metrics.rowHeight >= 48.dp)
         assertTrue(metrics.rowHeight >= V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
         assertTrue(metrics.rowHeight <= V1MoreLayout.MAX_ROW_HEIGHT)
@@ -49,12 +51,13 @@ class V1MoreLayoutTest {
         assertEquals(28.dp, metrics.iconTileSize)
         assertEquals(V1MoreLayout.ICON_SIZE, metrics.iconSize)
         assertEquals(V1MoreLayout.CARD_PADDING_HORIZONTAL, metrics.cardPaddingHorizontal)
-        // The card comfortably holds padding, icon tile, gap, title and one status line.
+        // The card comfortably holds padding, icon tile, gap and one title/status line.
         val contentWithStatus =
             metrics.cardPaddingVertical * 2 +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT +
                 maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT)
+        assertEquals(96.dp, contentWithStatus)
         assertTrue("Expected $contentWithStatus <= ${metrics.rowHeight}", metrics.rowHeight >= contentWithStatus)
         assertEquals(8, V1MoreDestination.entries.size)
         assertEquals(4, V1MoreLayout.rowCount(V1MoreDestination.entries.size))
@@ -68,16 +71,16 @@ class V1MoreLayoutTest {
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
         assertFalse(metrics.compact)
-        assertEquals(2, metrics.textMaxLines)
+        assertEquals(1, metrics.textMaxLines)
         assertTrue(metrics.rowHeight >= V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
         assertTrue(metrics.rowHeight * 4 + metrics.gap * 3 <= available + 0.05.dp)
     }
 
     @Test
     fun mediumPhoneUsesCompactCardsThatStillFitTitleAndStatus() {
-        // A shorter portrait phone leaves ~460dp for the grid: dense cards (24dp tile, 12dp
-        // vertical padding, 6dp icon/title gap) keep all 8 destinations visible without scrolling.
-        val available = 460.dp
+        // A shorter portrait phone leaves ~400dp for the grid: dense cards (24dp tile, 10dp
+        // vertical padding, 12dp icon/title gap) keep all 8 destinations visible without scrolling.
+        val available = 400.dp
         val metrics = V1MoreLayout.metrics(availableHeight = available, cardCount = 8, fontScale = 1f)
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
@@ -87,14 +90,14 @@ class V1MoreLayoutTest {
         assertTrue(metrics.rowHeight >= V1MoreLayout.COMPACT_ROW_HEIGHT)
         assertTrue(metrics.rowHeight < V1MoreLayout.COMPACT_BREAKPOINT)
         assertEquals(24.dp, metrics.iconTileSize)
-        assertEquals(12.dp, metrics.cardPaddingVertical)
-        assertEquals(16.dp, metrics.iconTitleGap)
+        assertEquals(10.dp, metrics.cardPaddingVertical)
+        assertEquals(12.dp, metrics.iconTitleGap)
         val contentWithStatus =
             metrics.cardPaddingVertical * 2 +
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT +
                 maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT)
-        assertEquals(88.dp, contentWithStatus)
+        assertEquals(80.dp, contentWithStatus)
         assertTrue(metrics.rowHeight >= contentWithStatus)
         assertTrue(metrics.rowHeight >= 48.dp)
         assertDpEquals(available, metrics.rowHeight * 4 + metrics.gap * 3)
@@ -102,8 +105,8 @@ class V1MoreLayoutTest {
 
     @Test
     fun shortScreenFallsBackToAccessibleScrollingWithTallerCards() {
-        // A 624dp-tall device with a three-button nav bar cannot fit four readable rows.
-        val available = 380.dp
+        // A very short device cannot fit four readable rows even at compact height.
+        val available = 340.dp
         val metrics = V1MoreLayout.metrics(availableHeight = available, cardCount = 8, fontScale = 1f)
         assertEquals(4, metrics.rows)
         assertTrue(metrics.scrollable)
@@ -120,7 +123,7 @@ class V1MoreLayoutTest {
                 metrics.iconTitleGap +
                 V1MoreLayout.TITLE_LINE_HEIGHT * 2 +
                 maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT * 2)
-        assertEquals(142.dp, content)
+        assertEquals(130.dp, content)
         assertTrue(metrics.rowHeight >= content)
         val used = metrics.rowHeight * metrics.rows + metrics.gap * (metrics.rows - 1)
         assertTrue("Fallback grid should overflow and scroll: used=$used available=$available", used > available)
@@ -150,21 +153,21 @@ class V1MoreLayoutTest {
     }
 
     @Test
-    fun largeFontOnTallScreenFitsWithoutClippingAndAllowsTwoTitleLines() {
+    fun largeFontOnTallScreenFitsWithoutClipping() {
         val available = 900.dp
         val scale = 1.15f
         val metrics = V1MoreLayout.metrics(availableHeight = available, cardCount = 8, fontScale = scale)
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
         assertFalse(metrics.compact)
-        assertEquals(2, metrics.textMaxLines)
+        assertEquals(1, metrics.textMaxLines)
         assertEquals(1, metrics.statusMaxLines)
-        assertDpEquals(V1MoreLayout.twoLineRowHeight(scale), metrics.rowHeight)
+        assertDpEquals(V1MoreLayout.comfortableRowHeight(scale), metrics.rowHeight)
         assertTrue(metrics.rowHeight * 4 + metrics.gap * 3 <= available)
         val content =
             metrics.cardPaddingVertical * 2 +
                 metrics.iconTitleGap +
-                V1MoreLayout.TITLE_LINE_HEIGHT * 2 * scale +
+                V1MoreLayout.TITLE_LINE_HEIGHT * scale +
                 maxOf(metrics.iconTileSize, V1MoreLayout.STATUS_LINE_HEIGHT * scale)
         assertTrue("Expected $content <= ${metrics.rowHeight}", metrics.rowHeight >= content)
     }
@@ -175,20 +178,20 @@ class V1MoreLayoutTest {
         assertFalse(metrics.scrollable)
         assertFalse(metrics.compact)
         assertEquals(V1MoreLayout.MAX_ROW_HEIGHT, metrics.rowHeight)
-        assertEquals(132.dp, metrics.rowHeight)
-        assertEquals(2, metrics.textMaxLines)
+        assertEquals(96.dp, metrics.rowHeight)
+        assertEquals(1, metrics.textMaxLines)
         assertEquals(1, metrics.statusMaxLines)
     }
 
     @Test
     fun cardGeometryConstantsMatchContentDrivenDesign() {
-        assertEquals(108.dp, V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
-        assertEquals(88.dp, V1MoreLayout.COMPACT_ROW_HEIGHT)
+        assertEquals(96.dp, V1MoreLayout.COMFORTABLE_ROW_HEIGHT)
+        assertEquals(80.dp, V1MoreLayout.COMPACT_ROW_HEIGHT)
         assertEquals(V1MoreLayout.COMPACT_ROW_HEIGHT, V1MoreLayout.MIN_ROW_HEIGHT)
         assertEquals(V1MoreLayout.COMFORTABLE_ROW_HEIGHT, V1MoreLayout.COMPACT_BREAKPOINT)
-        assertEquals(132.dp, V1MoreLayout.TWO_LINE_MIN_HEIGHT)
-        assertEquals(132.dp, V1MoreLayout.MAX_ROW_HEIGHT)
-        assertEquals(142.dp, V1MoreLayout.accessibleRowHeight(1f))
+        assertEquals(120.dp, V1MoreLayout.TWO_LINE_MIN_HEIGHT)
+        assertEquals(96.dp, V1MoreLayout.MAX_ROW_HEIGHT)
+        assertEquals(130.dp, V1MoreLayout.accessibleRowHeight(1f))
         assertTrue("Icon tile should stay in the 24-28dp range", V1MoreLayout.ICON_TILE_SIZE_COMPACT >= 24.dp)
         assertTrue(V1MoreLayout.ICON_TILE_SIZE in 24.dp..28.dp)
         assertTrue("Card padding should stay in the 14-16dp range", V1MoreLayout.CARD_PADDING_VERTICAL in 14.dp..16.dp)
@@ -214,9 +217,10 @@ class V1MoreLayoutTest {
         assertTrue(rows.all { it.size == 2 })
         assertEquals(4, metrics.rows)
         assertFalse(metrics.scrollable)
-        // All rows use metrics.rowHeight; total fills the available grid area.
-        assertDpEquals(550.dp, metrics.rowHeight * 4 + metrics.gap * 3)
-        assertTrue(metrics.rowHeight < V1MoreLayout.MAX_ROW_HEIGHT)
+        // All rows use the same content-driven compact height; the grid no longer stretches to fill.
+        assertEquals(V1MoreLayout.COMFORTABLE_ROW_HEIGHT, metrics.rowHeight)
+        assertTrue(metrics.rowHeight * 4 + metrics.gap * 3 < 550.dp)
+        assertEquals(metrics.rowHeight, V1MoreLayout.MAX_ROW_HEIGHT)
     }
 
     @Test

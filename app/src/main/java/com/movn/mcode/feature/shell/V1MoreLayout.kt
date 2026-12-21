@@ -44,15 +44,15 @@ internal object V1MoreLayout {
     // Card geometry at 1.0 text scale. Paddings and the icon tile are fixed dp; line heights grow
     // with the effective font scale (system font scale multiplied by the in-app UI font size).
     val CARD_PADDING_HORIZONTAL: Dp = 16.dp
-    val CARD_PADDING_VERTICAL: Dp = 16.dp
-    val CARD_PADDING_VERTICAL_COMPACT: Dp = 12.dp
+    val CARD_PADDING_VERTICAL: Dp = 14.dp
+    val CARD_PADDING_VERTICAL_COMPACT: Dp = 10.dp
     val ICON_TILE_SIZE: Dp = 28.dp
     val ICON_TILE_SIZE_COMPACT: Dp = 24.dp
     val ICON_SIZE: Dp = 26.dp
     val ICON_SIZE_COMPACT: Dp = 24.dp
     val SEARCH_CLEARANCE: Dp = 60.dp
-    val ICON_TITLE_GAP: Dp = 24.dp
-    val ICON_TITLE_GAP_COMPACT: Dp = 16.dp
+    val ICON_TITLE_GAP: Dp = 16.dp
+    val ICON_TITLE_GAP_COMPACT: Dp = 12.dp
     val PIN_ICON_SIZE: Dp = 14.dp
 
     // Default line heights for title3 (17sp/24sp) and footnote (13sp/19sp) at 16dp UI font size.
@@ -80,7 +80,7 @@ internal object V1MoreLayout {
     val MIN_ROW_HEIGHT = COMPACT_ROW_HEIGHT
     val COMPACT_BREAKPOINT = COMFORTABLE_ROW_HEIGHT
     val TWO_LINE_MIN_HEIGHT = twoLineRowHeight()
-    val MAX_ROW_HEIGHT = TWO_LINE_MIN_HEIGHT
+    val MAX_ROW_HEIGHT = COMFORTABLE_ROW_HEIGHT
 
     fun rowCount(cardCount: Int, columns: Int = COLUMNS): Int {
         if (cardCount <= 0) return 0
@@ -99,19 +99,17 @@ internal object V1MoreLayout {
         val rawRowHeight = (availableHeight - totalGap) / rows.toFloat()
         val comfortable = comfortableRowHeight(scale)
         val compact = compactRowHeight(scale)
-        val twoLine = twoLineRowHeight(scale)
         return when {
             scale <= 1.25f && rawRowHeight >= comfortable -> {
-                // Content-driven cap: a taller screen leaves breathing room around the centered grid
-                // instead of stretching cards past the height their content can use.
-                val height = rawRowHeight.coerceAtMost(twoLine)
+                // Cards keep a single compact row height; a taller screen leaves breathing room
+                // instead of stretching cards and pushing the footer away from the title.
                 V1MoreGridMetrics(
                     rows = rows,
-                    rowHeight = height,
+                    rowHeight = comfortable,
                     gap = gap,
                     scrollable = false,
                     compact = false,
-                    textMaxLines = if (height >= twoLine) 2 else 1,
+                    textMaxLines = 1,
                     statusMaxLines = 1,
                 )
             }

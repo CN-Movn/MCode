@@ -379,7 +379,13 @@ class AndCodeApplication : Application() {
                 messages = AndroidLocalRuntimeMessages(this),
                 openCodeApiKey = openCodeApiKeyProvider,
             )
-        terminalSessions = LocalTerminalSessionFactory(runtimeDirectory, installer::installedRuntime, accessCoordinator)
+        terminalSessions =
+            LocalTerminalSessionFactory(
+                runtimeDirectory,
+                installer::installedRuntime,
+                accessCoordinator,
+                installer::ensureTerminalSupport,
+            )
         projectActionRunner =
             ProjectActionRunner(
                 runtimeDirectory = runtimeDirectory,

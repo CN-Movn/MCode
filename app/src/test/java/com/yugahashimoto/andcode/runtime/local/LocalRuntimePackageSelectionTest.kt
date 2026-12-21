@@ -7,8 +7,9 @@ import org.junit.Test
 class LocalRuntimePackageSelectionTest {
     @Test
     fun `Alpine default excludes heavy development packages`() {
-        assertTrue(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES.containsAll(listOf("git", "android-tools", "python3")))
+        assertTrue(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES.containsAll(listOf("git", "android-tools", "python3", "util-linux-misc")))
         assertFalse(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES.any { it in listOf("openjdk17", "gradle", "nodejs", "gcc", "go") })
+        assertFalse("util-linux-misc" in LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES)
         assertTrue(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.containsAll(listOf("openjdk17", "gradle", "nodejs", "gcc", "go")))
         assertTrue(
             LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES

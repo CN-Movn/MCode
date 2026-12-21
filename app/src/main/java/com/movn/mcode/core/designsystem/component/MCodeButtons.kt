@@ -168,6 +168,7 @@ fun MPillButton(
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     contentDescription: String? = null,
+    horizontalPadding: Dp = 12.dp,
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
@@ -212,7 +213,7 @@ fun MPillButton(
         contentColor = foreground,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {

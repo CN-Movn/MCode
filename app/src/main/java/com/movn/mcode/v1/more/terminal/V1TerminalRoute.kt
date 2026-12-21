@@ -38,11 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -426,34 +422,37 @@ private fun TerminalStatusRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = MCode.spacing.screenHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MPillButton(
             text = if (selectMode) "完成选择" else "选择文本",
             onClick = onToggleSelect,
+            modifier = Modifier.weight(1f),
             selected = selectMode,
-            leadingIcon = Icons.Default.SelectAll,
+            horizontalPadding = 6.dp,
         )
         MPillButton(
             text = "复制全部",
             onClick = onCopyAll,
-            leadingIcon = Icons.Default.ContentCopy,
+            modifier = Modifier.weight(1f),
+            horizontalPadding = 6.dp,
         )
         MPillButton(
             text = "清空",
             onClick = onClear,
+            modifier = Modifier.weight(1f),
             enabled = state.lines.any { it.text.isNotEmpty() },
-            leadingIcon = Icons.Default.DeleteSweep,
+            horizontalPadding = 6.dp,
         )
         if (canRestart) {
             MPillButton(
                 text = "重新启动",
                 onClick = onRestart,
-                leadingIcon = Icons.Default.Refresh,
+                modifier = Modifier.weight(1f),
                 selected = true,
+                horizontalPadding = 6.dp,
             )
         }
     }

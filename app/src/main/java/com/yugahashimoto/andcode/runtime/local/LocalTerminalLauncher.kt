@@ -181,6 +181,7 @@ class LocalTerminalSessionFactory(
     private val runtimeDirectory: File,
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
     private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
+    private val ensureTerminalSupport: () -> Unit = {},
 ) : TerminalSessionFactory {
     /** Pipes of sessions this process still has open; stale-pipe cleanup must leave them alone. */
     private val livePipes = Collections.synchronizedSet(mutableSetOf<File>())
@@ -190,8 +191,9 @@ class LocalTerminalSessionFactory(
      * hours, and the lock is fair: keeping it would make the next runtime update, and every command
      * queued behind that update, wait for the user to close the terminal.
      */
-    override fun open(request: TerminalOpenRequest): TerminalSession =
-        accessCoordinator.read {
+    override fun open(request: TerminalOpenRequest): TerminalSession {
+        ensureTerminalSupport()
+        return accessCoordinator.read {
             val runtime = installedRuntimeProvider() ?: throw TerminalUnavailableException()
             val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
             val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
@@ -227,4 +229,5 @@ class LocalTerminalSessionFactory(
                 }
             ProcessTerminalSession(process, resizePipe = pipe, onClose = { livePipes -= pipe })
         }
+    }
 }
