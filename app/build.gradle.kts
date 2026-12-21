@@ -148,8 +148,8 @@ android {
         applicationId = "com.movn.mcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 113
-        versionName = "1.0.18"
+        versionCode = 114
+        versionName = "1.0.19"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
 

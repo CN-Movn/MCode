@@ -64,8 +64,8 @@ MCode 将完整的本地编程 Agent 工作流带到 Android 手机与平板：�
 从 GitHub Releases 获取最新 APK：
 
 - **最新版本**：https://github.com/CN-Movn/MCode/releases/latest
-- **当前版本**：`1.0.18`
-- **下载**：[MCode-1.0.18-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.18/MCode-1.0.18-arm64-v8a.apk)（versionCode `113`）
+- **当前版本**：`1.0.19`
+- **下载**：[MCode-1.0.19-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.19/MCode-1.0.19-arm64-v8a.apk)（versionCode `114`）
 - **发布架构**：仅提供 `arm64-v8a`，适用于支持 64 位 ARM 的 Android 手机和平板
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`

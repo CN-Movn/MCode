@@ -170,33 +170,40 @@ fun MPillButton(
     contentDescription: String? = null,
     horizontalPadding: Dp = 12.dp,
     height: Dp = MCode.sizes.chipHeight,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    borderColor: Color? = null,
+    borderWidth: Dp = 1.dp,
 ) {
     val colors = MCode.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val shape = RoundedCornerShape(MCode.radii.full)
     val background by
         animateColorAsState(
             targetValue =
-                when {
-                    selected -> colors.accentSoft
-                    pressed -> colors.surfaceStrong
-                    else -> colors.surfaceMuted
-                },
+                containerColor
+                    ?: when {
+                        selected -> colors.accentSoft
+                        pressed -> colors.surfaceStrong
+                        else -> colors.surfaceMuted
+                    },
             animationSpec = tween(MCode.motion.fastMillis),
             label = "pillButtonBackground",
         )
     val foreground by
         animateColorAsState(
-            targetValue = if (selected) colors.accent else colors.textPrimary,
+            targetValue = contentColor ?: if (selected) colors.accent else colors.textPrimary,
             animationSpec = tween(MCode.motion.fastMillis),
             label = "pillButtonForeground",
         )
     Surface(
         modifier = modifier
             .height(height)
+            .then(if (borderColor != null) Modifier.border(borderWidth, borderColor, shape) else Modifier)
             .mPressScale(interaction, enabled = enabled, pressedScale = 0.95f)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(MCode.radii.full))
+            .clip(shape)
             .semantics {
                 this.selected = selected
                 contentDescription?.let { this.contentDescription = it }
@@ -209,7 +216,7 @@ fun MPillButton(
                 role = Role.Button,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(MCode.radii.full),
+        shape = shape,
         color = background,
         contentColor = foreground,
     ) {

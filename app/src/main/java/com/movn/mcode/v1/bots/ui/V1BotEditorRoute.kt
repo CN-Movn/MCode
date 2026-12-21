@@ -687,27 +687,41 @@ private fun BotActionsSection(
             modifier = Modifier.fillMaxWidth(),
             leadingIcon = Icons.Rounded.PlayArrow,
         )
-        FlowRow(
+        Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             MPillButton(
                 text = if (bot.pinned) "取消置顶" else "置顶",
                 onClick = onTogglePinned,
                 selected = bot.pinned,
                 leadingIcon = Icons.Rounded.PushPin,
+                modifier = Modifier.weight(1f),
+                height = 44.dp,
+                horizontalPadding = 4.dp,
+                borderColor = if (bot.pinned) colors.accent else colors.cardBorder,
             )
             MPillButton(
                 text = if (bot.archived) "取消归档" else "归档",
                 onClick = onToggleArchived,
                 selected = bot.archived,
                 leadingIcon = Icons.Rounded.Archive,
+                modifier = Modifier.weight(1f),
+                height = 44.dp,
+                horizontalPadding = 4.dp,
+                borderColor = if (bot.archived) colors.accent else colors.cardBorder,
             )
             MPillButton(
                 text = "删除 Bot",
                 onClick = onDelete,
                 leadingIcon = Icons.Rounded.Delete,
+                modifier = Modifier.weight(1f),
+                height = 44.dp,
+                horizontalPadding = 4.dp,
+                containerColor = colors.error,
+                contentColor = colors.onAccent,
+                borderColor = colors.error,
             )
         }
         Text(
