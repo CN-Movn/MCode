@@ -157,6 +157,7 @@ data class V1BotGroupSummary(
     val name: String,
     val subtitle: String,
     val memberCount: Int = 0,
+    val pinned: Boolean = false,
     val statusLabel: String? = null,
 )
 

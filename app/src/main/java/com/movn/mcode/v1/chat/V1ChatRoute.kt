@@ -54,7 +54,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Terminal
@@ -1199,44 +1198,48 @@ private fun V1ChatTopBar(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            MFloatingIconButton(
-                icon = Icons.Rounded.Folder,
-                contentDescription = stringResource(R.string.v1_chat_workspace_action),
-                onClick = onOpenWorkspace,
-            )
+            if (!showBotSettings) {
+                MFloatingIconButton(
+                    icon = Icons.Rounded.Folder,
+                    contentDescription = stringResource(R.string.v1_chat_workspace_action),
+                    onClick = onOpenWorkspace,
+                )
+            }
             if (showBotSettings) {
                 Spacer(Modifier.width(2.dp))
                 MFloatingIconButton(
-                    icon = Icons.Rounded.Settings,
+                    icon = Icons.Rounded.Edit,
                     contentDescription = "Bot 设置",
                     onClick = onOpenBotSettings,
                 )
             }
-            Box {
-                MFloatingIconButton(
-                    icon = Icons.Rounded.MoreVert,
-                    contentDescription = "更多操作",
-                    onClick = { onMoreMenuOpenChange(true) },
-                )
-                DropdownMenu(
-                    expanded = moreMenuOpen,
-                    onDismissRequest = { onMoreMenuOpenChange(false) },
-                    containerColor = colors.surfaceRaised,
-                ) {
-                    if (botMode) {
-                        V1MenuItem("打开会话栏", Icons.Rounded.Menu) {
-                            onMoreMenuOpenChange(false)
-                            onOpenDrawer()
+            if (!showBotSettings) {
+                Box {
+                    MFloatingIconButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = "更多操作",
+                        onClick = { onMoreMenuOpenChange(true) },
+                    )
+                    DropdownMenu(
+                        expanded = moreMenuOpen,
+                        onDismissRequest = { onMoreMenuOpenChange(false) },
+                        containerColor = colors.surfaceRaised,
+                    ) {
+                        if (botMode) {
+                            V1MenuItem("打开会话栏", Icons.Rounded.Menu) {
+                                onMoreMenuOpenChange(false)
+                                onOpenDrawer()
+                            }
+                        } else {
+                            V1MenuItem("返回上一页", Icons.AutoMirrored.Rounded.ArrowBack) {
+                                onMoreMenuOpenChange(false)
+                                onBack()
+                            }
                         }
-                    } else {
-                        V1MenuItem("返回上一页", Icons.AutoMirrored.Rounded.ArrowBack) {
+                        V1MenuItem("项目与工作区", Icons.Rounded.Folder) {
                             onMoreMenuOpenChange(false)
-                            onBack()
+                            onOpenProjects()
                         }
-                    }
-                    V1MenuItem("项目与工作区", Icons.Rounded.Folder) {
-                        onMoreMenuOpenChange(false)
-                        onOpenProjects()
                     }
                 }
             }

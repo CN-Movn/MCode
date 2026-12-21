@@ -78,6 +78,10 @@ class BotGroupService(
 
     fun renameGroup(groupId: String, name: String): BotGroup? = repository.renameGroup(groupId, name)
 
+    fun setPinned(groupId: String, pinned: Boolean): Boolean = repository.setPinned(groupId, pinned)
+
+    fun setArchived(groupId: String, archived: Boolean): Boolean = repository.setArchived(groupId, archived)
+
     fun updateMembers(groupId: String, memberBotIds: List<String>): BotGroup? =
         repository.updateMembers(groupId, memberBotIds)
 

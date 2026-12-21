@@ -39,15 +39,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -90,7 +85,6 @@ import com.movn.mcode.core.model.BotGroup
 import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
-import com.movn.mcode.v1.bots.BotRepository
 import com.movn.mcode.v1.bots.group.BotGroupMemberRef
 import com.movn.mcode.v1.bots.group.BotGroupMentions
 import com.movn.mcode.v1.bots.group.BotGroupRepository
@@ -98,9 +92,6 @@ import com.movn.mcode.v1.bots.group.BotGroupRunState
 import com.movn.mcode.v1.bots.group.BotGroupRunStatus
 import com.movn.mcode.v1.bots.group.BotGroupSendResult
 import com.movn.mcode.v1.bots.group.BotGroupService
-import com.movn.mcode.v1.bots.ui.BotActionText
-import com.movn.mcode.v1.bots.ui.BotTextField
-import com.movn.mcode.v1.bots.ui.MCodeConfirmDialog
 import com.movn.mcode.v1.components.AgentBrandBadge
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
@@ -202,10 +193,6 @@ private fun BotGroupChatScreen(
     var input by rememberSaveable(groupId, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
-    var overflowOpen by remember { mutableStateOf(false) }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var renameDraft by remember { mutableStateOf("") }
-    var showDeleteDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -268,95 +255,12 @@ private fun BotGroupChatScreen(
                 onBack = onBack,
                 actions = {
                     if (group != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MFloatingIconButton(
-                                icon = Icons.Rounded.Edit,
-                                contentDescription = stringResource(R.string.v1_bot_group_chat_edit_group),
-                                onClick = { onEditGroup(groupId) },
-                                size = 36.dp,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Box {
-                                MFloatingIconButton(
-                                    icon = Icons.Rounded.MoreVert,
-                                    contentDescription = stringResource(R.string.v1_bot_group_chat_menu_cd),
-                                    onClick = { overflowOpen = true },
-                                    size = 36.dp,
-                                )
-                                DropdownMenu(
-                                    expanded = overflowOpen,
-                                    onDismissRequest = { overflowOpen = false },
-                                    containerColor = colors.surfaceRaised,
-                                ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.v1_bot_group_chat_menu_edit),
-                                                style = MCode.typography.body,
-                                                color = colors.textPrimary,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Edit, null, tint = colors.accent, modifier = Modifier.size(20.dp))
-                                        },
-                                        onClick = {
-                                            overflowOpen = false
-                                            onEditGroup(groupId)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.v1_bot_group_chat_menu_rename),
-                                                style = MCode.typography.body,
-                                                color = colors.textPrimary,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Edit, null, tint = colors.accent, modifier = Modifier.size(20.dp))
-                                        },
-                                        onClick = {
-                                            overflowOpen = false
-                                            renameDraft = group.name
-                                            showRenameDialog = true
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.v1_bot_group_chat_menu_reload),
-                                                style = MCode.typography.body,
-                                                color = colors.textPrimary,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Refresh, null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
-                                        },
-                                        onClick = {
-                                            overflowOpen = false
-                                            service.reloadFromDisk()
-                                            notify(context.getString(R.string.v1_bot_group_chat_reloaded))
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.v1_bot_group_chat_menu_delete),
-                                                style = MCode.typography.body,
-                                                color = colors.error,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Delete, null, tint = colors.error, modifier = Modifier.size(20.dp))
-                                        },
-                                        onClick = {
-                                            overflowOpen = false
-                                            showDeleteDialog = true
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        MFloatingIconButton(
+                            icon = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.v1_bot_group_chat_edit_group),
+                            onClick = { onEditGroup(groupId) },
+                            size = 36.dp,
+                        )
                     }
                 },
             )
@@ -511,86 +415,6 @@ private fun BotGroupChatScreen(
                     .navigationBarsPadding()
                     .padding(16.dp),
         )
-
-        if (showRenameDialog && group != null) {
-            val trimmed = renameDraft.trim()
-            val error =
-                when {
-                    trimmed.isEmpty() -> stringResource(R.string.v1_bot_group_chat_rename_error_empty)
-                    trimmed.length > BotGroupRepository.MAX_GROUP_NAME_CHARS ->
-                        stringResource(R.string.v1_bot_group_chat_rename_error_long)
-                    else -> null
-                }
-            AlertDialog(
-                onDismissRequest = { showRenameDialog = false },
-                containerColor = colors.surfaceRaised,
-                titleContentColor = colors.textPrimary,
-                textContentColor = colors.textSecondary,
-                shape = RoundedCornerShape(MCode.radii.lg),
-                tonalElevation = 0.dp,
-                title = {
-                    Text(
-                        text = stringResource(R.string.v1_bot_group_chat_rename_title),
-                        style = MCode.typography.title3,
-                        color = colors.textPrimary,
-                    )
-                },
-                text = {
-                    BotTextField(
-                        value = renameDraft,
-                        onValueChange = { renameDraft = it.take(BotGroupRepository.MAX_GROUP_NAME_CHARS) },
-                        label = stringResource(R.string.v1_bot_group_chat_rename_label),
-                        isError = error != null,
-                        supportingText = error,
-                    )
-                },
-                confirmButton = {
-                    BotActionText(
-                        text = stringResource(R.string.v1_bot_group_chat_rename_confirm),
-                        onClick = {
-                            if (error == null) {
-                                val renamed = service.renameGroup(groupId, trimmed)
-                                showRenameDialog = false
-                                if (renamed == null) {
-                                    notify(context.getString(R.string.v1_bot_group_group_missing_body))
-                                } else {
-                                    notify(context.getString(R.string.v1_bot_group_chat_renamed))
-                                }
-                            }
-                        },
-                        color = if (error == null) colors.accent else colors.textTertiary,
-                    )
-                },
-                dismissButton = {
-                    BotActionText(
-                        text = stringResource(R.string.v1_bot_group_cancel),
-                        onClick = { showRenameDialog = false },
-                        color = colors.textSecondary,
-                    )
-                },
-            )
-        }
-
-        if (showDeleteDialog && group != null) {
-            MCodeConfirmDialog(
-                title = stringResource(R.string.v1_bot_group_chat_delete_confirm_title),
-                text = stringResource(R.string.v1_bot_group_chat_delete_confirm_text, group.name),
-                confirmLabel = stringResource(R.string.v1_bot_group_chat_menu_delete),
-                confirmColor = colors.error,
-                dismissLabel = stringResource(R.string.v1_bot_group_cancel),
-                onConfirm = {
-                    val deleted = service.deleteGroup(groupId)
-                    showDeleteDialog = false
-                    if (deleted) {
-                        notify(context.getString(R.string.v1_bot_group_chat_deleted))
-                        onBack()
-                    } else {
-                        notify(context.getString(R.string.v1_bot_group_delete_failed))
-                    }
-                },
-                onDismiss = { showDeleteDialog = false },
-            )
-        }
     }
 }
 

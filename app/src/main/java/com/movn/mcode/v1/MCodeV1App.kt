@@ -1737,6 +1737,7 @@ fun MCodeV1App(
                     name = group.name,
                     subtitle = memberNames.joinToString(" · "),
                     memberCount = group.memberBotIds.size,
+                    pinned = group.pinned,
                     statusLabel =
                         if (botGroupRunStates[group.id]?.status == BotGroupRunStatus.RUNNING) {
                             context.getString(R.string.v1_shell_running)
@@ -2376,7 +2377,6 @@ fun MCodeV1App(
                         service = botGroupService,
                         groupId = groupId,
                         onBack = popBack,
-                        onOpenCreatedChat = { createdId -> openBotGroupChat(createdId) },
                     )
                 }
 

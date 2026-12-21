@@ -16,6 +16,8 @@ data class BotGroup(
     /** Ordered member Bot ids. Always at least [BotGroupOrchestration.MIN_MEMBERS] distinct ids. */
     val memberBotIds: List<String>,
     val orchestration: BotGroupOrchestration = BotGroupOrchestration(),
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
     val createdAtMillis: Long = 0L,
     val updatedAtMillis: Long = 0L,
 )

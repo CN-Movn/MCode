@@ -104,6 +104,27 @@ class BotGroupRepositoryTest {
     }
 
     @Test
+    fun `pin and archive persist and sort pinned active groups ahead of archived groups`() {
+        var now = 100L
+        val repo = repository(clock = { now++ }, ids = idSequence("g1", "g2", "g3"))
+        val alpha = repo.createGroup("Alpha", listOf("bot-a", "bot-b"))
+        val beta = repo.createGroup("Beta", listOf("bot-a", "bot-b"))
+        val gamma = repo.createGroup("Gamma", listOf("bot-a", "bot-b"))
+
+        assertTrue(repo.setPinned(gamma.id, true))
+        assertTrue(repo.setArchived(alpha.id, true))
+
+        val reloaded = repository(clock = { now++ })
+        assertEquals(listOf("Gamma", "Beta", "Alpha"), reloaded.groups.value.map { it.name })
+        assertTrue(reloaded.group(gamma.id)!!.pinned)
+        assertFalse(reloaded.group(gamma.id)!!.archived)
+        assertTrue(reloaded.group(alpha.id)!!.archived)
+        assertFalse(reloaded.group(beta.id)!!.pinned)
+        assertFalse(reloaded.setPinned("missing-group", true))
+        assertFalse(reloaded.setArchived("missing-group", true))
+    }
+
+    @Test
     fun `validation rejects missing members duplicates and missing bots`() {
         val repo = repository()
         assertThrows(IllegalArgumentException::class.java) {

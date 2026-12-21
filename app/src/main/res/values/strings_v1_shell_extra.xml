@@ -28,6 +28,7 @@
     <string name="v1_drawer_open_search">Search conversations and tools</string>
     <string name="v1_drawer_open_settings">Open app settings</string>
     <string name="v1_drawer_pinned">Pinned</string>
+    <string name="v1_bots_page_title">Bots</string>
     <string name="v1_bots_title">My Bots</string>
     <string name="v1_bots_count">%1$d Bots</string>
     <string name="v1_configure_runtime">Configure agent</string>

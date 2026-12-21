@@ -323,13 +323,8 @@ private fun BotEditorScreen(
     }
 
     val saveFromTopBar: () -> Unit = {
-        val saved = saveCurrent()
-        if (saved != null) {
-            if (botId == null) {
-                onBack()
-            } else {
-                notify("已保存")
-            }
+        if (saveCurrent() != null) {
+            onBack()
         }
     }
 
@@ -530,13 +525,6 @@ private fun BotEditorScreen(
                             style = MCode.typography.caption,
                             color = colors.textTertiary,
                             modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    } else {
-                        MPrimaryButton(
-                            text = "保存设置",
-                            onClick = saveFromTopBar,
-                            modifier = Modifier.fillMaxWidth(),
-                            leadingIcon = Icons.Rounded.Check,
                         )
                     }
                 }

@@ -28,6 +28,7 @@
     <string name="v1_drawer_open_search">搜索会话与工具</string>
     <string name="v1_drawer_open_settings">打开应用设置</string>
     <string name="v1_drawer_pinned">置顶</string>
+    <string name="v1_bots_page_title">Bots</string>
     <string name="v1_bots_title">我的 Bots</string>
     <string name="v1_bots_count">%1$d 个 Bot</string>
     <string name="v1_configure_runtime">配置 Agent</string>

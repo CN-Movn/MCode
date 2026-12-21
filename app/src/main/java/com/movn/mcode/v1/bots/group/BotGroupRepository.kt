@@ -201,6 +201,25 @@ class BotGroupRepository(
             updated.toModel()
         }
 
+    fun setPinned(groupId: String, pinned: Boolean): Boolean = mutateGroup(groupId) { it.copy(pinned = pinned) }
+
+    fun setArchived(groupId: String, archived: Boolean): Boolean = mutateGroup(groupId) { it.copy(archived = archived) }
+
+    private fun mutateGroup(
+        groupId: String,
+        transform: (StoredBotGroup) -> StoredBotGroup,
+    ): Boolean =
+        lock.withLock {
+            syncFromDiskIfChangedLocked()
+            val index = storedGroups.indexOfFirst { it.id == groupId }
+            if (index < 0) return false
+            val updated = transform(storedGroups[index]).copy(updatedAtMillis = clock())
+            transactLocked {
+                storedGroups = storedGroups.toMutableList().also { it[index] = updated }
+            }
+            true
+        }
+
     fun updateMembers(groupId: String, memberBotIds: List<String>): BotGroup? =
         lock.withLock {
             syncFromDiskIfChangedLocked()
@@ -696,7 +715,9 @@ class BotGroupRepository(
 
     private fun sortedGroups(groups: List<BotGroup>): List<BotGroup> =
         groups.sortedWith(
-            compareByDescending<BotGroup> { it.updatedAtMillis }
+            compareBy<BotGroup> { it.archived }
+                .thenByDescending { it.pinned }
+                .thenByDescending { it.updatedAtMillis }
                 .thenBy { it.name.lowercase() }
                 .thenBy { it.id },
         )
@@ -1066,6 +1087,8 @@ class BotGroupRepository(
             name = name,
             memberBotIds = memberBotIds,
             orchestration = StoredBotGroupOrchestration.from(orchestration),
+            pinned = pinned,
+            archived = archived,
             createdAtMillis = createdAtMillis,
             updatedAtMillis = updatedAtMillis,
         )
@@ -1076,6 +1099,8 @@ class BotGroupRepository(
             name = name,
             memberBotIds = memberBotIds,
             orchestration = orchestration.toModel(),
+            pinned = pinned,
+            archived = archived,
             createdAtMillis = createdAtMillis,
             updatedAtMillis = updatedAtMillis,
         )
@@ -1225,6 +1250,8 @@ class BotGroupRepository(
         val name: String,
         val memberBotIds: List<String> = emptyList(),
         val orchestration: StoredBotGroupOrchestration = StoredBotGroupOrchestration(),
+        val pinned: Boolean = false,
+        val archived: Boolean = false,
         val createdAtMillis: Long = 0L,
         val updatedAtMillis: Long = 0L,
     )

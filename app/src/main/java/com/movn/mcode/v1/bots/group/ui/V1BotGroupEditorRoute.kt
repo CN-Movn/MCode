@@ -25,12 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
@@ -69,7 +72,6 @@ import com.movn.mcode.core.model.BotGroupOrchestration
 import com.movn.mcode.v1.bots.BotRepository
 import com.movn.mcode.v1.bots.group.BotGroupRepository
 import com.movn.mcode.v1.bots.group.BotGroupService
-import com.movn.mcode.v1.bots.ui.BotActionText
 import com.movn.mcode.v1.bots.ui.BotEmptyHint
 import com.movn.mcode.v1.bots.ui.BotSectionCard
 import com.movn.mcode.v1.bots.ui.BotTextField
@@ -83,9 +85,8 @@ import kotlinx.coroutines.launch
  *
  * Wiring (in the app root's NavHost):
  * - Bots tab "+" menu "Create group chat" → `v1/bots/group/edit` (`groupId = null`).
- * - Group row or chat overflow "Members & settings" → `v1/bots/group/edit?groupId=...`.
- * - `onOpenCreatedChat` should navigate to the group chat route; when null creation returns via
- *   [onBack]. Editing saves in place and reports through the snackbar.
+ * - Group row or chat edit button → `v1/bots/group/edit?groupId=...`.
+ * - Saving (create or edit) returns to the previous page via [onBack].
  */
 @Composable
 fun V1BotGroupEditorRoute(
@@ -93,7 +94,6 @@ fun V1BotGroupEditorRoute(
     service: BotGroupService,
     groupId: String?,
     onBack: () -> Unit,
-    onOpenCreatedChat: ((groupId: String) -> Unit)? = null,
 ) {
     val preferences by app.preferences.state.collectAsState()
     MCodeTheme(
@@ -106,7 +106,6 @@ fun V1BotGroupEditorRoute(
             service = service,
             groupId = groupId,
             onBack = onBack,
-            onOpenCreatedChat = onOpenCreatedChat,
         )
     }
 }
@@ -168,7 +167,6 @@ private fun BotGroupEditorScreen(
     service: BotGroupService,
     groupId: String?,
     onBack: () -> Unit,
-    onOpenCreatedChat: ((groupId: String) -> Unit)?,
 ) {
     val colors = MCode.colors
     val context = LocalContext.current
@@ -254,17 +252,8 @@ private fun BotGroupEditorScreen(
     }
 
     val saveAction: () -> Unit = {
-        val saved = saveCurrent()
-        if (saved != null) {
-            if (groupId == null) {
-                if (onOpenCreatedChat != null) {
-                    onOpenCreatedChat(saved.id)
-                } else {
-                    onBack()
-                }
-            } else {
-                notify(context.getString(R.string.v1_bot_group_saved))
-            }
+        if (saveCurrent() != null) {
+            onBack()
         }
     }
 
@@ -333,6 +322,95 @@ private fun BotGroupEditorScreen(
                             text = stringResource(R.string.v1_bot_group_new_group_info_body),
                             tone = MBannerTone.INFO,
                         )
+                    }
+
+                    if (liveGroup != null) {
+                        BotSectionCard(
+                            title = stringResource(R.string.v1_bot_group_actions_title),
+                            subtitle = stringResource(R.string.v1_bot_group_actions_subtitle),
+                            icon = Icons.Rounded.Settings,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MPillButton(
+                                    text =
+                                        stringResource(
+                                            if (liveGroup.pinned) {
+                                                R.string.v1_bot_group_unpin
+                                            } else {
+                                                R.string.v1_bot_group_pin
+                                            },
+                                        ),
+                                    onClick = {
+                                        val next = !liveGroup.pinned
+                                        val ok = service.setPinned(liveGroup.id, next)
+                                        notify(
+                                            context.getString(
+                                                when {
+                                                    !ok -> R.string.v1_bot_group_action_failed
+                                                    next -> R.string.v1_bot_group_pinned
+                                                    else -> R.string.v1_bot_group_unpinned
+                                                },
+                                            ),
+                                        )
+                                    },
+                                    selected = liveGroup.pinned,
+                                    leadingIcon = Icons.Rounded.PushPin,
+                                    modifier = Modifier.weight(1f),
+                                    height = 44.dp,
+                                    horizontalPadding = 4.dp,
+                                    borderColor = if (liveGroup.pinned) colors.accent else colors.cardBorder,
+                                )
+                                MPillButton(
+                                    text =
+                                        stringResource(
+                                            if (liveGroup.archived) {
+                                                R.string.v1_bot_group_unarchive
+                                            } else {
+                                                R.string.v1_bot_group_archive
+                                            },
+                                        ),
+                                    onClick = {
+                                        val next = !liveGroup.archived
+                                        val ok = service.setArchived(liveGroup.id, next)
+                                        notify(
+                                            context.getString(
+                                                when {
+                                                    !ok -> R.string.v1_bot_group_action_failed
+                                                    next -> R.string.v1_bot_group_archived
+                                                    else -> R.string.v1_bot_group_unarchived
+                                                },
+                                            ),
+                                        )
+                                    },
+                                    selected = liveGroup.archived,
+                                    leadingIcon = Icons.Rounded.Archive,
+                                    modifier = Modifier.weight(1f),
+                                    height = 44.dp,
+                                    horizontalPadding = 4.dp,
+                                    borderColor = if (liveGroup.archived) colors.accent else colors.cardBorder,
+                                )
+                                MPillButton(
+                                    text = stringResource(R.string.v1_bot_group_delete),
+                                    onClick = { showDeleteDialog = true },
+                                    leadingIcon = Icons.Rounded.Delete,
+                                    modifier = Modifier.weight(1f),
+                                    height = 44.dp,
+                                    horizontalPadding = 4.dp,
+                                    containerColor = colors.error,
+                                    contentColor = colors.onAccent,
+                                    borderColor = colors.error,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.v1_bot_group_actions_hint),
+                                style = MCode.typography.caption,
+                                color = colors.textTertiary,
+                            )
+                        }
                     }
 
                     BotSectionCard(
@@ -555,35 +633,6 @@ private fun BotGroupEditorScreen(
                         )
                     }
 
-                    if (liveGroup != null) {
-                        BotSectionCard(
-                            title = stringResource(R.string.v1_bot_group_delete),
-                            icon = Icons.Rounded.Delete,
-                        ) {
-                            BotActionText(
-                                text = stringResource(R.string.v1_bot_group_delete),
-                                onClick = { showDeleteDialog = true },
-                                color = colors.error,
-                                icon = Icons.Rounded.Delete,
-                            )
-                            Text(
-                                text =
-                                    stringResource(
-                                        R.string.v1_bot_group_delete_confirm_text,
-                                        liveGroup.name,
-                                    ),
-                                style = MCode.typography.footnote,
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-
-                    MPrimaryButton(
-                        text = stringResource(R.string.v1_bot_group_save),
-                        onClick = saveAction,
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = Icons.Rounded.Check,
-                    )
                 }
             }
         }

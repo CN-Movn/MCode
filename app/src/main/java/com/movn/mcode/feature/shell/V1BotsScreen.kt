@@ -66,7 +66,7 @@ import com.movn.mcode.core.designsystem.theme.mPressScale
 /**
  * Bots tab: one top-right "+" opens the only creation entry (Create Bot / Create group chat).
  * Existing Bot rows keep their open/settings behavior; multi-Bot groups are listed in their own
- * section below the Bots list. There is no duplicate create row or empty-state action button.
+ * section above the Bots list. There is no duplicate create row or empty-state action button.
  */
 @Composable
 internal fun V1BotsScreen(
@@ -167,18 +167,11 @@ internal fun V1BotsScreen(
             verticalAlignment = Alignment.Bottom,
         ) {
             Text(
-                text = stringResource(R.string.v1_bots_title),
+                text = stringResource(R.string.v1_bots_page_title),
                 style = MCode.typography.title2,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
-            if (bots.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.v1_bots_count, bots.size),
-                    style = MCode.typography.footnote,
-                    color = colors.textTertiary,
-                )
-            }
         }
         if (bots.isEmpty() && groups.isEmpty()) {
             MEmptyState(
@@ -193,22 +186,13 @@ internal fun V1BotsScreen(
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(ordered, key = { "bot-${it.id}" }, contentType = { "bot" }) { bot ->
-                    Box(Modifier.animateItem()) {
-                        BotRow(
-                            bot = bot,
-                            onClick = { actions.onOpenBot(bot.id) },
-                            onSettings = { actions.onOpenBotSettings(bot.id) },
-                        )
-                    }
-                }
                 if (groups.isNotEmpty()) {
                     item(key = "groups-header") {
                         Text(
                             text = stringResource(R.string.v1_bots_groups_section),
                             style = MCode.typography.subhead,
                             color = colors.textSecondary,
-                            modifier = Modifier.padding(start = 4.dp, top = 16.dp),
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
                         )
                     }
                     items(groups, key = { "group-${it.id}" }, contentType = { "group" }) { group ->
@@ -216,6 +200,42 @@ internal fun V1BotsScreen(
                             BotGroupRow(
                                 group = group,
                                 onClick = { actions.onOpenBotGroup(group.id) },
+                            )
+                        }
+                    }
+                }
+                if (bots.isNotEmpty()) {
+                    item(key = "bots-header") {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 4.dp,
+                                        top = if (groups.isNotEmpty()) 14.dp else 0.dp,
+                                        bottom = 2.dp,
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.v1_bots_title),
+                                style = MCode.typography.subhead,
+                                color = colors.textSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.v1_bots_count, bots.size),
+                                style = MCode.typography.footnote,
+                                color = colors.textTertiary,
+                            )
+                        }
+                    }
+                    items(ordered, key = { "bot-${it.id}" }, contentType = { "bot" }) { bot ->
+                        Box(Modifier.animateItem()) {
+                            BotRow(
+                                bot = bot,
+                                onClick = { actions.onOpenBot(bot.id) },
+                                onSettings = { actions.onOpenBotSettings(bot.id) },
                             )
                         }
                     }
@@ -348,13 +368,24 @@ private fun BotGroupRow(
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = group.name,
-                style = MCode.typography.bodyStrong,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (group.pinned) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = stringResource(R.string.v1_drawer_pinned),
+                        tint = colors.textTertiary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = group.name,
+                    style = MCode.typography.bodyStrong,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val subtitle =
                 group.subtitle.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.v1_bots_group_members, group.memberCount)
