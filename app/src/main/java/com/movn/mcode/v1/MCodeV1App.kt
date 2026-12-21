@@ -1886,7 +1886,15 @@ fun MCodeV1App(
             onSendPrompt = { prompt -> startFreshChat(null, prompt) },
             onOpenRecentChat = { chat -> openRecentChat(chat) },
             onAddProject = { navController.navigate("$ROUTE_PROJECTS/add") },
-            onSelectProject = { option -> homeChatViewModel.selectWorkspace(option.path.ifBlank { null }) },
+            onSelectProject = { option ->
+                // The Home overview can be shown while the previous chat is still loaded (exitHomeChat
+                // keeps its sessionId), and selectWorkspace ignores updates until that session is
+                // cleared. Start a fresh chat before switching so the choice is actually applied.
+                if (homeChatViewModel.uiState.value.sessionId != null) {
+                    homeChatViewModel.newSession()
+                }
+                homeChatViewModel.selectWorkspace(option.path.ifBlank { null })
+            },
             onSetSessionPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
             onRenameSession = { id, runtimeId, title -> renameSession(id, runtimeId, title) },
             onDeleteSessions = { ids -> deleteSessions(ids) },
