@@ -351,25 +351,25 @@ class RuntimeCatalogRepositoryTest {
     fun `a transiently empty refresh keeps the list and leaves the cache alone`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val target = FakeTarget("mac")
+            val target = FakeTarget("mac", providerId = "opencode-go")
             val repository = repositoryWithCache(target, cache(), TestScope(dispatcher))
             advanceUntilIdle()
-            assertEquals(listOf("opencode"), repository.cachedProviders("mac")?.connected)
+            assertEquals(listOf("opencode-go"), repository.cachedProviders("mac")?.connected)
 
             // The server restarted and answered /provider before re-reading credentials.
             target.providersOverride = restartingServerCatalog()
             repository.refreshProvidersOnly()
             advanceUntilIdle()
 
-            assertEquals(listOf("opencode"), repository.state.value.providers.connected)
-            assertEquals(listOf("opencode"), repository.cachedProviders("mac")?.connected)
+            assertEquals(listOf("opencode-go"), repository.state.value.providers.connected)
+            assertEquals(listOf("opencode-go"), repository.cachedProviders("mac")?.connected)
         }
 
     @Test
     fun `repeated loads during a transient empty response keep the list`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val target = FakeTarget("mac")
+            val target = FakeTarget("mac", providerId = "opencode-go")
             val repository = repositoryWithCache(target, cache(), TestScope(dispatcher))
             advanceUntilIdle()
             target.providersOverride = restartingServerCatalog()
@@ -381,13 +381,13 @@ class RuntimeCatalogRepositoryTest {
             repository.refresh()
             advanceUntilIdle()
 
-            assertEquals(listOf("opencode"), repository.state.value.providers.connected)
-            assertEquals(listOf("opencode"), repository.cachedProviders("mac")?.connected)
+            assertEquals(listOf("opencode-go"), repository.state.value.providers.connected)
+            assertEquals(listOf("opencode-go"), repository.cachedProviders("mac")?.connected)
         }
 
     private fun restartingServerCatalog() =
         ProviderCatalog(
-            all = listOf(OpenCodeProvider(id = "opencode", name = "OpenCode Zen")),
+            all = listOf(OpenCodeProvider(id = "opencode-go", name = "OpenCode Go")),
             connected = emptyList(),
         )
 

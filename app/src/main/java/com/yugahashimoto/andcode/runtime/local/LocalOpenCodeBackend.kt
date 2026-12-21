@@ -316,6 +316,8 @@ class LocalOpenCodeBackend(
 
     override suspend fun commands(): List<OpenCodeCommand> = acpRuntime.commands()
 
+    override suspend fun skills(directory: String?): List<OpenCodeSkill> = acpRuntime.skills(directory)
+
     override suspend fun skills(): List<OpenCodeSkill> = acpRuntime.skills()
 
     override suspend fun executeCommand(

@@ -1869,6 +1869,15 @@ class LocalOpenCodeBackendTest {
 
             val names = backend.skills().map { it.name }
             assertEquals(listOf("agent-helper", "code-review", "repo-lint"), names)
+
+            File(workspace, "nested/.opencode/skills/project/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: project\ndescription: Project only\n---\n")
+            }
+            assertEquals(
+                listOf("agent-helper", "code-review", "project"),
+                backend.skills("/workspace/nested").map { it.name },
+            )
         }
 
     @Test

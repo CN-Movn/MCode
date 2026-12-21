@@ -26,7 +26,7 @@ class LocalRuntimeInstallerMcpTest {
     }
 
     @Test
-    fun `a legacy OpenCode entry is upgraded in place with the workspace cwd`() {
+    fun `delivery inherits the session directory after upgrade`() {
         val root = JSONObject()
         val mcp = JSONObject()
         mcp.put(
@@ -34,6 +34,7 @@ class LocalRuntimeInstallerMcpTest {
             JSONObject()
                 .put("type", "local")
                 .put("command", org.json.JSONArray(listOf("/usr/local/bin/andcode-present-mcp.py")))
+                .put("cwd", "/workspace")
                 .put("enabled", true)
                 .put("timeout", 120_000),
         )
@@ -51,6 +52,6 @@ class LocalRuntimeInstallerMcpTest {
 
         assertTrue(updated)
         val present = JSONObject(file.readText()).getJSONObject("mcp").getJSONObject("and-code-present")
-        assertEquals("/workspace", present.getString("cwd"))
+        assertTrue(!present.has("cwd"))
     }
 }

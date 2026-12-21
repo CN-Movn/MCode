@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -770,6 +771,7 @@ fun V1ChatRoute(
                 runCatching { context.startActivity(app.deviceStorageAccess.settingsFallbackIntent()) }
             }
     }
+    var stoppedTurn by remember(chatState.sessionId) { mutableStateOf<Long?>(null) }
     val sendCurrentInput: () -> Unit = {
         if (canSend) {
             val requiresStorageAccess =
@@ -785,7 +787,11 @@ fun V1ChatRoute(
             } else {
                 val text = input.trim()
                 val sessionIdBefore = chatState.sessionId
-                chatViewModel.sendMessage(text)
+                when (text) {
+                    "/model" -> openModelSheet()
+                    "/compact" -> chatViewModel.sendSlashCommand("compact", "")
+                    else -> chatViewModel.sendMessage(text)
+                }
                 input = ""
                 sessionIdBefore?.let(chatViewModel::clearDraft)
             }
@@ -860,6 +866,7 @@ fun V1ChatRoute(
                             )
                         else ->
                             V1ChatTimeline(
+                                stoppedTurn = stoppedTurn,
                                 state = chatState,
                                 listState = listState,
                                 autoExpandReasoning = preferences.autoExpandReasoning,
@@ -897,35 +904,80 @@ fun V1ChatRoute(
                     )
                 }
 
+                val slashQuery = input.takeIf { it.startsWith("/") && it.none(Char::isWhitespace) }?.drop(1)
+                LaunchedEffect(slashQuery != null, chatState.sessionId) {
+                    if (slashQuery != null) chatViewModel.refreshSlashCatalog()
+                }
+                if (slashQuery != null) {
+                    val names = (listOf("compact", "model") + chatState.slashCommands.map { it.name } +
+                        chatState.slashSkills.map { it.name }).distinct().filter { it.startsWith(slashQuery, true) }
+                    if (names.isNotEmpty()) {
+                        Surface(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MCode.colors.surfaceRaised,
+                            border = BorderStroke(1.dp, MCode.colors.cardBorder),
+                        ) {
+                            Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState())) {
+                                names.forEach { name ->
+                                    val hint = when (name) {
+                                        "compact" -> "压缩会话上下文"
+                                        "model" -> "切换模型"
+                                        else -> chatState.slashCommands.find { it.name == name }?.description.orEmpty()
+                                    }
+                                    Text(
+                                        "/$name   $hint",
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            if (name == "model") {
+                                                input = ""
+                                                openModelSheet()
+                                            } else input = "/$name "
+                                        }.padding(14.dp),
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 val pendingCount = chatState.pendingQuestions.size + chatState.permissions.size
                 if (pendingCount > 0) {
-                    var showPending by remember(chatState.sessionId) { mutableStateOf(false) }
-                    androidx.compose.material3.TextButton(
-                        onClick = { showPending = true },
-                        modifier = Modifier.fillMaxWidth(),
+                    val requestIds = chatState.permissions.map { it.id } + chatState.pendingQuestions.map { it.request.id }
+                    var showPending by remember(chatState.sessionId, requestIds) { mutableStateOf(true) }
+                    Surface(
+                        modifier = Modifier.padding(start = 10.dp, bottom = 6.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MCode.colors.surfaceRaised,
+                        border = BorderStroke(1.dp, MCode.colors.cardBorder),
                     ) {
-                        Text(stringResource(R.string.v1_pending_count, pendingCount))
+                        Text(
+                            stringResource(R.string.v1_pending_count, pendingCount) + "  ›",
+                            modifier = Modifier.clickable { showPending = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
                     }
                     if (showPending) {
-                        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-                        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showPending = false }) {
-                            androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            ) {
-                                chatState.permissions.forEach { permission ->
-                                    item(key = "permission-${permission.id}") {
-                                        V1PermissionCard(permission, onRespond = chatViewModel::respondToPermission)
+                        androidx.compose.ui.window.Dialog(onDismissRequest = { showPending = false }) {
+                            Surface(shape = RoundedCornerShape(24.dp), color = MCode.colors.surfaceRaised) {
+                                androidx.compose.foundation.lazy.LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    item { Text(stringResource(R.string.v1_pending_count, pendingCount), modifier = Modifier.padding(6.dp)) }
+                                    chatState.permissions.forEach { permission ->
+                                        item(key = "permission-${permission.id}") {
+                                            V1PermissionCard(permission, onRespond = chatViewModel::respondToPermission)
+                                        }
                                     }
-                                }
-                                chatState.pendingQuestions.forEach { question ->
-                                    item(key = "question-${question.request.id}") {
-                                        V1QuestionCard(
-                                            question = question,
-                                            onAnswerSelected = chatViewModel::selectQuestionAnswer,
-                                            onSubmit = chatViewModel::submitQuestion,
-                                            onDismiss = chatViewModel::dismissQuestion,
-                                            onCancel = chatViewModel::cancelQuestion,
-                                        )
+                                    chatState.pendingQuestions.forEach { question ->
+                                        item(key = "question-${question.request.id}") {
+                                            V1QuestionCard(
+                                                question = question,
+                                                onAnswerSelected = chatViewModel::selectQuestionAnswer,
+                                                onSubmit = chatViewModel::submitQuestion,
+                                                onDismiss = chatViewModel::dismissQuestion,
+                                                onCancel = chatViewModel::cancelQuestion,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -937,7 +989,10 @@ fun V1ChatRoute(
                     input = input,
                     onInputChange = { input = it },
                     onSend = sendCurrentInput,
-                    onStop = chatViewModel::abort,
+                    onStop = {
+                        stoppedTurn = chatState.messages.lastOrNull { it.isUser }?.timestamp
+                        chatViewModel.abort()
+                    },
                     onAttach = { attachmentPicker.launch("*/*") },
                     onRemoveAttachment = chatViewModel::removeAttachment,
                     onCancelQueued = chatViewModel::cancelQueuedMessage,

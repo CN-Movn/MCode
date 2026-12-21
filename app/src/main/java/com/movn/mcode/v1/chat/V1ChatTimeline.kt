@@ -101,6 +101,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun V1ChatTimeline(
+    stoppedTurn: Long? = null,
     state: ChatUiState,
     listState: LazyListState,
     autoExpandReasoning: Boolean,
@@ -143,6 +144,8 @@ internal fun V1ChatTimeline(
                 is TimelineEntry.Error -> V1ErrorPart(entry.part)
                 is TimelineEntry.Activity ->
                     V1ActivityGroup(
+                        stopped = stoppedTurn != null && stoppedTurn == state.messages.lastOrNull { it.isUser }?.timestamp &&
+                            entry == visibleTimeline.lastOrNull { it is TimelineEntry.Activity || it is TimelineEntry.UserMessage },
                         groupId = entry.id,
                         parts = entry.parts,
                         autoExpandReasoning = autoExpandReasoning,
@@ -163,11 +166,7 @@ internal fun V1ChatTimeline(
         }
         if (showProcessing) {
             item(key = "v1-processing-row") {
-                Box(Modifier.animateItem(
-                    fadeInSpec = androidx.compose.animation.core.tween(MCode.motion.fastMillis),
-                    placementSpec = null,
-                    fadeOutSpec = null,
-                )) { V1ProcessingRow(state) }
+                V1ProcessingRow(state)
             }
         }
         item(key = "v1-bottom-space") { Spacer(Modifier.height(6.dp)) }
@@ -557,6 +556,7 @@ private fun V1ErrorPart(part: ChatPart.Error) {
 
 @Composable
 private fun V1ActivityGroup(
+    stopped: Boolean,
     groupId: String,
     parts: List<ChatPart>,
     autoExpandReasoning: Boolean,
@@ -564,13 +564,15 @@ private fun V1ActivityGroup(
     onOpenSubagent: (SubagentMeta) -> Unit,
 ) {
     val colors = MCode.colors
-    val summary = remember(parts) { summarizeActivity(parts) }
+    val summary = remember(parts, stopped) {
+        summarizeActivity(parts).let { if (stopped) it.copy(hasError = false, running = null) else it }
+    }
     val hasReasoning = parts.any { it is ChatPart.Reasoning && it.text.isNotBlank() }
     var expanded by
         rememberSaveable(groupId) {
             mutableStateOf(autoExpandReasoning && hasReasoning && summary.counts.isEmpty())
         }
-    val title = activitySummaryTitle(summary)
+    val title = if (stopped) "已停止" else activitySummaryTitle(summary)
     val detail = activitySummaryDetail(summary)
     val icon =
         when {
@@ -1561,14 +1563,9 @@ private fun V1ProcessingRow(state: ChatUiState) {
             strokeWidth = 2.dp,
         )
         Spacer(Modifier.width(8.dp))
-        androidx.compose.animation.Crossfade(
-            targetState = label,
-            animationSpec = androidx.compose.animation.core.tween(MCode.motion.fastMillis),
-            modifier = Modifier.weight(1f, fill = false),
-            label = "processingStatus",
-        ) { status ->
+        Box(Modifier.weight(1f, fill = false)) {
             Text(
-                text = status,
+                text = label,
                 style = MCode.typography.footnote,
                 color = colors.textSecondary,
                 maxLines = 1,

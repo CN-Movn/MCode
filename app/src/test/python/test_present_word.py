@@ -18,9 +18,11 @@ class WordDeliveryTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        bridge = self.root / ".and-code/present-bridge"
+        bridge = self.root / "internal/.and-code/present-bridge"
+        self.root = self.root / "手机存储/Download"
+        self.root.mkdir(parents=True)
         self.main.__globals__.update(
-            BRIDGE_ROOT=bridge, PENDING_DIR=bridge / "pending", RESPONSES_DIR=bridge / "responses"
+            OUTPUT_DIR=self.root, BRIDGE_ROOT=bridge, PENDING_DIR=bridge / "pending", RESPONSES_DIR=bridge / "responses"
         )
         self.bridge = bridge
         (bridge / "responses").mkdir(parents=True)
@@ -100,6 +102,17 @@ class WordDeliveryTest(unittest.TestCase):
         self.assertTrue(result["isError"])
         self.assertIn(str(self.root / "retry.txt"), result["content"][0]["text"])
         self.assertEqual((self.root / "retry.txt").read_text("utf8"), "OK")
+
+    def test_shared_server_uses_explicit_session_directory(self):
+        self.main.__globals__.update(OUTPUT_DIR=self.bridge, OUTPUT_ROOTS=(self.root,))
+        create = self.main.__globals__["create_file"]
+        args = {"filename": "hello.txt", "text": "ok", "directory": str(self.root)}
+        create(args)
+        self.assertEqual((self.root / "hello.txt").read_text(), "ok")
+        self.assertFalse((self.bridge / "hello.txt").exists())
+        for invalid in [self.root / "..", self.bridge, self.root / "missing"]:
+            with self.assertRaises(ValueError):
+                create(dict(args, directory=str(invalid)))
 
     def test_path_traversal_rejected(self):
         with self.assertRaises(ValueError):

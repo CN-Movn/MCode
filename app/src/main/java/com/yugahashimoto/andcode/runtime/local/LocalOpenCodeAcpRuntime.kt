@@ -1228,16 +1228,24 @@ class LocalOpenCodeAcpRuntime(
             OpenCodeCommand(name = cmd.name, description = cmd.description)
         }
 
-    fun skills(): List<OpenCodeSkill> {
+    fun skills(directory: String? = null): List<OpenCodeSkill> {
         val roots =
             buildList {
                 installedRuntimeProvider()?.rootfs?.let { rootfs ->
                     add(File(rootfs, "root/.config/opencode"))
                     add(File(rootfs, "root/.agents"))
                 }
-                val workspaceHost = File(runtimeDirectory, "workspace")
+                val cwd = directory ?: WORKSPACE_ROOT
+                val storage = com.yugahashimoto.andcode.core.storage.DeviceStorage
+                val workspaceHost = when {
+                    storage.isDeviceStoragePath(cwd) -> storage.hostDirectory(storage.mounts(), cwd)
+                    cwd == WORKSPACE_ROOT || cwd.startsWith("$WORKSPACE_ROOT/") ->
+                        File(File(runtimeDirectory, "workspace"), cwd.removePrefix(WORKSPACE_ROOT).trimStart('/'))
+                    else -> null
+                } ?: return@buildList
                 add(File(workspaceHost, ".opencode"))
                 add(File(workspaceHost, ".agents"))
+                add(File(workspaceHost, ".claude"))
             }
         return ClaudeCommandCatalog.skills(roots)
     }

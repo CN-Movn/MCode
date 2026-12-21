@@ -705,11 +705,8 @@ class LocalRuntimeInstaller(
                     JSONObject()
                         .put("type", "local")
                         .put("command", JSONArray(listOf(bin)))
-                        // Pin built-in servers to the always-mounted workspace: OpenCode otherwise
-                        // spawns them with the session directory as cwd, so a session in phone storage
-                        // whose /sdcard mount is not visible makes every MCP server—including the
-                        // delivery bridge—fail to start.
-                        .put("cwd", "/workspace")
+                        // Delivery inherits the ACP session directory. Other bridges are global.
+                        .apply { if (bin != PRESENT_MCP_BIN) put("cwd", "/workspace") }
                         .put("enabled", true)
                         .put("timeout", timeoutMillis)
             }

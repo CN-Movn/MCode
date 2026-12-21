@@ -418,6 +418,8 @@ class LocalRuntimeTarget(
 
     override suspend fun commands(): List<OpenCodeCommand> = backend.commands()
 
+    override suspend fun skills(directory: String?): List<OpenCodeSkill> = backend.skills(directory)
+
     override suspend fun skills(): List<OpenCodeSkill> = backend.skills()
 
     override suspend fun executeCommand(

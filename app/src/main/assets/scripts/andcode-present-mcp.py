@@ -18,6 +18,8 @@ import time
 import uuid
 from pathlib import Path
 
+OUTPUT_DIR = Path.cwd()
+OUTPUT_ROOTS = (Path("/sdcard"), Path("/storage"), Path("/workspace"))
 BRIDGE_ROOT = Path("/workspace/.and-code/present-bridge")
 PENDING_DIR = BRIDGE_ROOT / "pending"
 RESPONSES_DIR = BRIDGE_ROOT / "responses"
@@ -88,7 +90,7 @@ PRESENT_TOOL = {
                     "properties": {
                         "path": {
                             "type": "string",
-                            "description": "Existing file path, absolute or relative to your working directory. Prefer the absolute guest path under /workspace (for example /workspace/Download/report.docx).",
+                            "description": "Existing file path, absolute or relative to your working directory. Use the absolute session path, e.g. /sdcard/Download/report.docx.",
                         },
                         "description": {
                             "type": "string",
@@ -113,6 +115,10 @@ CREATE_TOOL = {
         "type": "object",
         "required": ["filename"],
         "properties": {
+            "directory": {
+                "type": "string",
+                "description": "Pass the absolute current session directory, e.g. /sdcard/Download, even when using a shared MCP server.",
+            },
             "filename": {"type": "string", "description": "Simple output filename including extension"},
             "text": {"type": "string"},
             "rows": {
@@ -286,7 +292,16 @@ def create_file(args):
     name = args["filename"].strip()
     if not name or name.startswith(".") or "/" in name or "\\" in name or any(ord(c) < 32 for c in name):
         raise ValueError("Provide a simple non-hidden filename")
-    path = BRIDGE_ROOT.parent.parent / name
+    directory = OUTPUT_DIR
+    if "directory" in args:
+        directory = Path(args["directory"])
+        if not directory.is_absolute() or ".." in directory.parts or not any(
+            directory.is_relative_to(root) for root in OUTPUT_ROOTS
+        ):
+            raise ValueError("Use an absolute session directory under /sdcard, /storage or /workspace")
+        if not directory.is_dir():
+            raise ValueError("Session directory unavailable; check phone storage access")
+    path = directory / name
     data = render(args, path.suffix.lower())
     if not 0 < len(data) <= LIMIT:
         raise ValueError("Expected a nonempty file of at most 50 MiB")

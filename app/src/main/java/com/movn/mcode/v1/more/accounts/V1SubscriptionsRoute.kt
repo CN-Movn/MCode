@@ -455,12 +455,6 @@ private fun V1SubscriptionsScreen(
                     )
                 }
             }
-            item(key = "open-code-provider-connect") {
-                V1OpenCodeProviderConnectCard(
-                    settingsViewModel = settingsViewModel,
-                    onRefreshRuntimeCatalog = { app.catalogRepository.refreshProvidersOnly() },
-                )
-            }
             if (unusableProfiles.isNotEmpty()) {
                 item(key = "unusable-profiles") {
                     MInlineBanner(
@@ -1521,7 +1515,7 @@ private fun ProviderAccountCard(
                 }
             }
             Text(
-                text = "可在「连接 OpenCode 提供商」中使用 API Key 或浏览器登录连接提供商；此处显示运行时真实返回的目录与连接状态。",
+                text = "显示当前运行环境中的模型目录与连接状态。",
                 style = MCode.typography.footnote,
                 color = colors.textTertiary,
             )

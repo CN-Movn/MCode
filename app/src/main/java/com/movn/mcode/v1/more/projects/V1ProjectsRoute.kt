@@ -72,8 +72,11 @@ fun V1ProjectsRoute(
     LaunchedEffect(addImmediately) {
         if (addImmediately && !workspaceState.folderPicker.visible) workspaceViewModel.openFolderPicker()
     }
-    val picker = workspaceState.folderPicker
-    if (picker.visible) {
+    var lastPicker by remember { mutableStateOf(workspaceState.folderPicker) }
+    val current = workspaceState.folderPicker
+    if (current.visible) androidx.compose.runtime.SideEffect { lastPicker = current }
+    val picker = if (addImmediately && !current.visible) lastPicker else current
+    if (picker.visible || addImmediately) {
         V1FolderPickerScreen(
             picker = picker,
             onOpenChild = workspaceViewModel::browseFolderInto,
@@ -83,6 +86,7 @@ fun V1ProjectsRoute(
                 val confirmed = workspaceViewModel.confirmFolderPicker()
                 feedback =
                     if (confirmed != null) {
+                        if (addImmediately) onBack()
                         val name = formatWorkspaceName(confirmed)
                         ProjectFeedback(
                             tone = MBannerTone.SUCCESS,

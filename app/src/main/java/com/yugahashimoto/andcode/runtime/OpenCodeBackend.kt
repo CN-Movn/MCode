@@ -320,6 +320,8 @@ interface OpenCodeBackend {
 
     suspend fun commands(): List<OpenCodeCommand> = unsupported("commands")
 
+    suspend fun skills(directory: String?): List<OpenCodeSkill> = skills()
+
     suspend fun skills(): List<OpenCodeSkill> = unsupported("skills")
 
     /**

@@ -373,7 +373,7 @@ internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 1500L
 private const val CODEX_TURN_PREFIX = "codex-turn-"
 private const val STEER_TIMEOUT_MS = 30_000L
-internal const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
+internal const val RESPONSE_POLL_TIMEOUT_MS = 60_000L
 
 /**
  * Bounds the initial transcript read in [ChatViewModel.openSession]. Without it a hung
@@ -391,13 +391,8 @@ private const val HEALTH_CHECK_DELAY_MS = 2000L
 private const val PENDING_QUESTION_REFRESH_ATTEMPTS = 3
 private const val PENDING_QUESTION_REFRESH_RETRY_DELAY_MS = 3000L
 
-/**
- * How long a run may produce nothing before the chat stops taking it on faith and asks the runtime
- * what is going on. Long enough that a single slow tool call (a build, a test run) is not called a
- * stall on its own, and past the bounded post-send poll, which gives up at
- * [RESPONSE_POLL_TIMEOUT_MS] and leaves nothing else watching the turn.
- */
-internal const val STALL_THRESHOLD_MS = 150_000L
+/** Probe silent turns without interrupting a slow tool or model. */
+internal const val STALL_THRESHOLD_MS = 75_000L
 
 /** How often a run in flight is measured against [STALL_THRESHOLD_MS]. */
 internal const val STALL_CHECK_INTERVAL_MS = 30_000L
@@ -1442,7 +1437,9 @@ class ChatViewModel(
                         _uiState.update { it.copy(slashCommands = commands) }
                     }
                 }
-            runCatching { currentBackend.skills() }
+            val state = _uiState.value
+            val directory = state.sessionDirectory ?: state.selectedWorkspacePath
+            runCatching { withContext(Dispatchers.IO) { currentBackend.skills(directory) } }
                 .onSuccess { skills ->
                     if (backend == currentBackend) {
                         _uiState.update { it.copy(slashSkills = skills) }
