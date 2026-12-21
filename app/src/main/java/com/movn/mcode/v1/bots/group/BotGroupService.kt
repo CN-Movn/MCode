@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -136,13 +137,34 @@ class BotGroupService(
             executor: BotGroupTurnExecutor =
                 RuntimeBotGroupTurnExecutor(
                     runtimeRegistry = app.runtimeRegistry,
-                    activityRepository = app.activityRepository,
+                    // Group turns must not depend on which runtime is globally selected: subscribing
+                    // directly keeps replies, idle and permission requests flowing for this Bot's
+                    // runtime even when the Bots tab is looking at another agent.
+                    eventsForRuntime = { runtimeId ->
+                        app.runtimeRegistry.target(runtimeId)?.events() ?: emptyFlow()
+                    },
                     unavailableMessage = { name ->
                         app.getString(com.yugahashimoto.andcode.R.string.v1_group_missing_runtime, name)
                     },
                     // Bots run with full access by default: group turns are background work and must
                     // not stall waiting for a manual tool-permission tap.
                     shouldAutoAccept = { true },
+                    preferredModel = {
+                        val preferences = app.preferences.state.value
+                        BotGroupDefaultModelSelection(
+                            providerId = preferences.providerId,
+                            modelId = preferences.modelId,
+                            agentId = preferences.agentId,
+                        )
+                    },
+                    fallbackProviders = { runtimeId ->
+                        app.catalogRepository.cachedProviders(runtimeId)?.takeIf { it.all.isNotEmpty() }
+                            ?: app.catalogRepository.state.value.let { state ->
+                                state.providers.takeIf {
+                                    state.runtime?.id == runtimeId && it.all.isNotEmpty()
+                                }
+                            }
+                    },
                 ),
         ): BotGroupService {
             val orchestrator =

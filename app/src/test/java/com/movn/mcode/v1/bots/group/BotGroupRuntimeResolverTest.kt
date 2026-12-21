@@ -6,6 +6,10 @@ import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotMemory
+import com.movn.mcode.core.model.ModelSelection
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,6 +90,86 @@ class BotGroupRuntimeResolverTest {
 
         val unknownLocal = listOf(candidate("unknown", agentId = null, remoteOpenCode = false, connected = true))
         assertNull(resolveBotGroupRuntimeId(AgentKind.OPENCODE.id, unknownLocal))
+    }
+
+    @Test
+    fun `default-model bot follows preferred connected provider model and agent`() {
+        val catalog =
+            ProviderCatalog(
+                all =
+                    listOf(
+                        OpenCodeProvider(
+                            id = "opencode-go",
+                            models =
+                                mapOf(
+                                    "old-model" to OpenCodeModel(id = "old-model", status = "deprecated"),
+                                    "glm-5" to OpenCodeModel(id = "glm-5"),
+                                    "kimi-k2" to OpenCodeModel(id = "kimi-k2"),
+                                ),
+                        ),
+                        OpenCodeProvider(
+                            id = "disconnected",
+                            models = mapOf("m1" to OpenCodeModel(id = "m1")),
+                        ),
+                    ),
+                connected = listOf("opencode-go"),
+            )
+
+        val resolved =
+            resolveBotGroupModelSelection(
+                selection = null,
+                preferred = BotGroupDefaultModelSelection(providerId = "opencode-go", modelId = "glm-5", agentId = "build"),
+                providers = catalog,
+            )
+
+        assertEquals("opencode-go", resolved.providerId)
+        assertEquals("glm-5", resolved.modelId)
+        assertEquals("build", resolved.agentId)
+    }
+
+    @Test
+    fun `default-model bot falls back to first usable model when preferred is unavailable`() {
+        val catalog =
+            ProviderCatalog(
+                all =
+                    listOf(
+                        OpenCodeProvider(
+                            id = "openai",
+                            models =
+                                mapOf(
+                                    "deprecated" to OpenCodeModel(id = "deprecated", status = "deprecated"),
+                                    "gpt-5" to OpenCodeModel(id = "gpt-5"),
+                                    "gpt-6" to OpenCodeModel(id = "gpt-6"),
+                                ),
+                        ),
+                    ),
+                connected = listOf("openai"),
+            )
+
+        val resolved =
+            resolveBotGroupModelSelection(
+                selection = null,
+                preferred = BotGroupDefaultModelSelection(providerId = "missing-provider", modelId = "missing-model"),
+                providers = catalog,
+            )
+
+        assertEquals("openai", resolved.providerId)
+        assertEquals("gpt-5", resolved.modelId)
+        assertNull(resolved.agentId)
+    }
+
+    @Test
+    fun `explicit bot model selection is kept unchanged`() {
+        val resolved =
+            resolveBotGroupModelSelection(
+                selection = ModelSelection(providerId = "openai", modelId = "gpt-5", agentId = "plan"),
+                preferred = BotGroupDefaultModelSelection(providerId = "opencode-go", modelId = "glm-5"),
+                providers = ProviderCatalog(),
+            )
+
+        assertEquals("openai", resolved.providerId)
+        assertEquals("gpt-5", resolved.modelId)
+        assertEquals("plan", resolved.agentId)
     }
 }
 

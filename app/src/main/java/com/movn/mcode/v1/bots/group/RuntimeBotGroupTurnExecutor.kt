@@ -4,10 +4,13 @@ import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupToolSummary
+import com.movn.mcode.core.model.ModelSelection
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.withoutOpenCodeZen
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -16,6 +19,7 @@ import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -35,6 +39,65 @@ data class BotGroupRuntimeCandidate(
     val connected: Boolean = false,
     val unavailable: Boolean = false,
 )
+
+/** The user's preferred default model, used when a Bot is left on "default model". */
+data class BotGroupDefaultModelSelection(
+    val providerId: String? = null,
+    val modelId: String? = null,
+    val agentId: String? = null,
+)
+
+internal data class ResolvedBotGroupModelSelection(
+    val providerId: String?,
+    val modelId: String?,
+    val agentId: String?,
+)
+
+/**
+ * Resolves the model sent for a group turn. A Bot with an explicit provider+model keeps it; a Bot
+ * left on "default model" follows the same app-level default choice as an individual Bot chat
+ * instead of prompting with no model at all.
+ */
+internal fun resolveBotGroupModelSelection(
+    selection: ModelSelection?,
+    preferred: BotGroupDefaultModelSelection?,
+    providers: ProviderCatalog?,
+): ResolvedBotGroupModelSelection {
+    val selectedProvider = selection?.providerId?.trim()?.takeIf { it.isNotEmpty() }
+    val selectedModel = selection?.modelId?.trim()?.takeIf { it.isNotEmpty() }
+    val selectionAgent = selection?.agentId?.trim()?.takeIf { it.isNotEmpty() }
+    if (selectedProvider != null && selectedModel != null) {
+        return ResolvedBotGroupModelSelection(selectedProvider, selectedModel, selectionAgent)
+    }
+    val catalog = providers?.withoutOpenCodeZen()
+    val connected = catalog?.connected.orEmpty().toSet()
+    val usable =
+        catalog
+            ?.all
+            .orEmpty()
+            .filter { provider ->
+                (connected.isEmpty() || provider.id in connected) &&
+                    provider.models.values.any { model -> model.status != "deprecated" }
+            }
+    val preferredProvider = preferred?.providerId?.trim()?.takeIf { it.isNotEmpty() }
+    val provider = usable.firstOrNull { it.id == preferredProvider } ?: usable.firstOrNull()
+    val preferredModel = preferred?.modelId?.trim()?.takeIf { it.isNotEmpty() }
+    val modelId =
+        if (provider != null && provider.id == preferredProvider) {
+            preferredModel?.takeIf { id -> provider.models[id]?.status != "deprecated" }
+                ?: provider.models.entries.firstOrNull { it.value.status != "deprecated" }?.key
+        } else {
+            provider?.models?.entries?.firstOrNull { it.value.status != "deprecated" }?.key
+        }
+    val agentId =
+        selectionAgent
+            ?: if (selection == null) {
+                preferred?.agentId?.trim()?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+    return ResolvedBotGroupModelSelection(provider?.id, modelId, agentId)
+}
 
 /**
  * Pure runtime resolution shared by the production executor: only a runtime that speaks the Bot's
@@ -82,6 +145,8 @@ class RuntimeBotGroupTurnExecutor(
     private val shouldAutoAccept: () -> Boolean,
     private val unavailableMessage: (String) -> String,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val preferredModel: () -> BotGroupDefaultModelSelection? = { null },
+    private val fallbackProviders: (String) -> ProviderCatalog? = { null },
 ) : BotGroupTurnExecutor {
     constructor(
         runtimeRegistry: RuntimeRegistry,
@@ -171,16 +236,24 @@ class RuntimeBotGroupTurnExecutor(
         runCatching { onEvent(BotGroupTurnEvent.SessionStarted(sessionId, target.id)) }
 
         val selection = request.bot.modelSelection
-        val providerId = selection?.providerId?.trim()?.takeIf { it.isNotEmpty() }
-        val modelId = selection?.modelId?.trim()?.takeIf { it.isNotEmpty() }
-        val bothModelFieldsPresent = providerId != null && modelId != null
+        val preferred = preferredModel()
+        val catalog =
+            if (
+                !selection?.providerId.isNullOrBlank() &&
+                !selection?.modelId.isNullOrBlank()
+            ) {
+                null
+            } else {
+                resolveFallbackProviders(target)
+            }
+        val resolvedModel = resolveBotGroupModelSelection(selection, preferred, catalog)
         val serviceTier = resolveCodexServiceTier(target, request.bot)
         val promptRequest =
             PromptRequest(
                 text = request.prompt,
-                providerId = providerId.takeIf { bothModelFieldsPresent },
-                modelId = modelId.takeIf { bothModelFieldsPresent },
-                agent = selection?.agentId?.trim()?.takeIf { it.isNotEmpty() },
+                providerId = resolvedModel.providerId,
+                modelId = resolvedModel.modelId,
+                agent = resolvedModel.agentId,
                 variant = selection?.reasoningEffortId?.trim()?.takeIf { it.isNotEmpty() },
                 serviceTier = serviceTier,
             )
@@ -242,7 +315,7 @@ class RuntimeBotGroupTurnExecutor(
                     }
 
                     val eventJob =
-                        launch {
+                        launch(start = CoroutineStart.UNDISPATCHED) {
                             try {
                                 eventsForRuntime(target.id).collect { event ->
                                     when (event) {
@@ -523,6 +596,17 @@ class RuntimeBotGroupTurnExecutor(
         }
     }
 
+    private suspend fun resolveFallbackProviders(target: RuntimeTarget): ProviderCatalog? {
+        fallbackProviders(target.id)?.takeIf { it.all.isNotEmpty() }?.let { return it }
+        return try {
+            withTimeoutOrNull(PROVIDER_LOOKUP_TIMEOUT_MS) { target.listProviders() }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private suspend fun resolveCodexServiceTier(
         target: RuntimeTarget,
         bot: Bot,
@@ -593,6 +677,7 @@ class RuntimeBotGroupTurnExecutor(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 20_000L
         private const val TRANSCRIPT_POLL_INTERVAL_MS = 700L
+        private const val PROVIDER_LOOKUP_TIMEOUT_MS = 4_000L
         private const val SERVICE_TIER_LOOKUP_TIMEOUT_MS = 3_000L
     }
 }
