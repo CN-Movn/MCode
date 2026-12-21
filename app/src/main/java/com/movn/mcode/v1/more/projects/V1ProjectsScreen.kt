@@ -649,7 +649,7 @@ private fun ProjectCard(
                         strokeWidth = 2.dp,
                     )
                     Text(
-                        text = "正在删除文件夹…",
+                        text = "正在删除项目及其对话与 Bot…",
                         style = MCode.typography.footnote,
                         color = colors.textSecondary,
                     )
@@ -686,7 +686,7 @@ private fun ProjectCard(
                             onClick = { onSetDefault(workspace) },
                         )
                         MPillButton(
-                            text = "移除",
+                            text = "删除项目",
                             onClick = { onRemove(workspace) },
                         )
                         if (canDeleteFiles) {

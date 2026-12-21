@@ -158,6 +158,11 @@ internal fun V1Sidebar(
     val optionList = remember(state.home.projectOptions) { V1SidebarModel.filterOptions(state.home.projectOptions) }
     val activeFilter = selectedProjectFilterPath?.takeIf { path -> optionList.any { it.path == path } }
     val activeFilterOption = optionList.firstOrNull { it.path == activeFilter }
+    LaunchedEffect(selectedProjectFilterPath, activeFilter) {
+        if (selectedProjectFilterPath != null && activeFilter == null) {
+            onSelectProjectFilter(null)
+        }
+    }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var deleteConfirmIds by remember { mutableStateOf(emptySet<String>()) }
     var renameTarget by remember { mutableStateOf<V1RecentChat?>(null) }

@@ -176,6 +176,18 @@ class WorkspaceFoldersTest {
     }
 
     @Test
+    fun `hidden paths match their canonical shared-storage alias`() {
+        val visible =
+            WorkspaceFolders.visibleWorkspaces(
+                runtimeWorkspaces = listOf(ref("/storage/emulated/0/Download"), ref("/sdcard/Download/MCode")),
+                registered = emptyList(),
+                hidden = setOf("/sdcard/Download"),
+            )
+
+        assertEquals(listOf("/sdcard/Download/MCode"), visible.map { WorkspaceFolders.canonicalGuestPath(it.path) })
+    }
+
+    @Test
     fun `visibleWorkspaces keeps a runtime's dot-config project, since only local runtimes drop sandbox state`() {
         val visible =
             WorkspaceFolders.visibleWorkspaces(

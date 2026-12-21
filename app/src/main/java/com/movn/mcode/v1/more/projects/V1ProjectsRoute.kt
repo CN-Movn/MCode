@@ -7,46 +7,52 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.movn.mcode.core.designsystem.component.MBannerTone
+import com.movn.mcode.v1.bots.group.BotGroupService
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
-import java.io.File
+
+private data class ProjectDeletionTarget(
+    val workspace: WorkspaceRef,
+    val deleteFiles: Boolean,
+)
+
+private fun deletionSuccessMessage(
+    base: String,
+    summary: ProjectDeletionSummary?,
+): String {
+    if (summary == null) return base
+    val deleted =
+        buildList {
+            if (summary.sessionsDeleted > 0) add("${summary.sessionsDeleted} 个对话")
+            if (summary.botsDeleted > 0) add("${summary.botsDeleted} 个 Bot")
+        }
+    val groups =
+        if (summary.groupsAffected > 0) {
+            "，已从 ${summary.groupsAffected} 个群聊中移除相关 Bot"
+        } else {
+            ""
+        }
+    return if (deleted.isEmpty()) base + groups else "$base，同时删除 ${deleted.joinToString("、")}$groups"
+}
 
 @Composable
 fun V1ProjectsRoute(
     app: AndCodeApplication,
+    workspaceViewModel: WorkspaceViewModel,
+    botGroupService: BotGroupService? = null,
     addImmediately: Boolean = false,
     onBack: () -> Unit,
     onOpenChat: (workspacePath: String?) -> Unit = {},
     onOpenFiles: (workspacePath: String) -> Unit = {},
     onOpenTerminal: (workspacePath: String) -> Unit = {},
     onOpenGit: (workspacePath: String) -> Unit = {},
+    onProjectSessionsDeleted: (Set<String>) -> Unit = {},
+    onProjectBotsDeleted: (Set<String>) -> Unit = {},
 ) {
-    val factory =
-        remember(app) {
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    WorkspaceViewModel(
-                        registry = app.runtimeRegistry,
-                        catalog = app.catalogRepository,
-                        localRuntimeManager = app.localRuntimeManager,
-                        settings = app.settings,
-                        workspaceHostDir = File(app.filesDir, "runtime/workspace"),
-                    ) as T
-            }
-        }
-    val workspaceViewModel: WorkspaceViewModel =
-        viewModel(
-            key = "v1-workspace-projects-files",
-            factory = factory,
-        )
     val workspaceState by workspaceViewModel.state.collectAsState()
     val targets by app.runtimeRegistry.targets.collectAsState()
     val selectedTarget by app.runtimeRegistry.selected.collectAsState()
@@ -55,17 +61,34 @@ fun V1ProjectsRoute(
     }
 
     var feedback by remember { mutableStateOf<ProjectFeedback?>(null) }
-    var removeTarget by remember { mutableStateOf<WorkspaceRef?>(null) }
-    var deleteTarget by remember { mutableStateOf<WorkspaceRef?>(null) }
+    var deletionTarget by remember { mutableStateOf<ProjectDeletionTarget?>(null) }
+    var deletionSummary by remember { mutableStateOf<ProjectDeletionSummary?>(null) }
     var deleteConnectionTarget by remember { mutableStateOf<ConnectionProfile?>(null) }
 
-    LaunchedEffect(deleteTarget, workspaceState.workspaces, workspaceState.folders) {
-        val target = deleteTarget ?: return@LaunchedEffect
+    LaunchedEffect(deletionTarget, workspaceState.workspaces, workspaceState.folders) {
+        val pending = deletionTarget ?: return@LaunchedEffect
+        val target = pending.workspace
         val deleting = target.path in workspaceState.folders.deleting
         val failed = target.path in workspaceState.folders.failed
         if (!deleting && !failed && workspaceState.workspaces.none { it.path == target.path }) {
-            feedback = ProjectFeedback(MBannerTone.SUCCESS, "已删除文件夹「${target.name}」")
-            deleteTarget = null
+            val summary = deletionSummary
+            val base =
+                if (pending.deleteFiles) {
+                    "已删除文件夹「${target.name}」"
+                } else {
+                    "已删除项目「${target.name}」"
+                }
+            feedback =
+                if (summary != null && summary.sessionsFailed > 0) {
+                    ProjectFeedback(
+                        MBannerTone.ERROR,
+                        "$base，但有 ${summary.sessionsFailed} 个对话未能从运行时删除，请稍后重试",
+                    )
+                } else {
+                    ProjectFeedback(MBannerTone.SUCCESS, deletionSuccessMessage(base, summary))
+                }
+            deletionTarget = null
+            deletionSummary = null
         }
     }
 
@@ -149,8 +172,14 @@ fun V1ProjectsRoute(
                 feedback = null
                 requestDeviceStorage()
             },
-            onRequestRemoveProject = { removeTarget = it },
-            onRequestDeleteFiles = { deleteTarget = it },
+            onRequestRemoveProject = {
+                deletionSummary = null
+                deletionTarget = ProjectDeletionTarget(it, deleteFiles = false)
+            },
+            onRequestDeleteFiles = {
+                deletionSummary = null
+                deletionTarget = ProjectDeletionTarget(it, deleteFiles = true)
+            },
             onSelectConnection = { profile ->
                 workspaceViewModel.selectRuntime(profile.id)
                 feedback = ProjectFeedback(MBannerTone.INFO, "正在切换到远程连接「${connectionProfileTitle(profile)}」")
@@ -158,37 +187,75 @@ fun V1ProjectsRoute(
             onRequestDeleteConnection = { deleteConnectionTarget = it },
         )
 
-        removeTarget?.let { workspace ->
-            V1ConfirmDialog(
-                title = "移除工作区",
-                body = "从工作区列表移除「${workspace.name}」？不会删除设备上的任何文件。",
-                confirmLabel = "移除",
-                onConfirm = {
-                    removeTarget = null
-                    workspaceViewModel.removeProject(workspace.path)
-                    feedback = ProjectFeedback(MBannerTone.SUCCESS, "已从工作区列表移除「${workspace.name}」")
-                },
-                onDismiss = { removeTarget = null },
-            )
-        }
-
-        deleteTarget?.let { workspace ->
+        deletionTarget?.let { pending ->
+            val workspace = pending.workspace
             val isDeleting = workspace.path in workspaceState.folders.deleting
             val deleteFailed = workspace.path in workspaceState.folders.failed
             V1ConfirmDialog(
-                title = if (deleteFailed) "删除失败" else "删除工作区文件",
-                body =
-                    if (deleteFailed) {
-                        "无法删除工作区文件夹「${workspace.name}」（${workspace.path}）。请检查存储空间或权限后重试。"
-                    } else {
-                        "将永久删除设备上的工作区文件夹及其全部内容：\n${workspace.path}\n此操作无法撤销。"
+                title =
+                    when {
+                        deleteFailed -> "删除失败"
+                        pending.deleteFiles -> "删除工作区文件"
+                        else -> "删除项目"
                     },
-                confirmLabel = if (deleteFailed) "重试" else "永久删除",
-                onConfirm = { workspaceViewModel.deleteProjectFiles(workspace.path) },
+                body =
+                    when {
+                        deleteFailed ->
+                            "无法删除工作区文件夹「${workspace.name}」（${workspace.path}）。请检查存储空间或权限后重试。"
+                        pending.deleteFiles ->
+                            "将永久删除工作区文件夹「${workspace.name}」及其全部内容：\n${workspace.path}\n\n" +
+                                "删除项目会同时永久删除其中涉及的全部对话和 Bot，这些 Bot 也会从所有群聊中自动移除。" +
+                                "此操作无法撤销，请再次确认。"
+                        else ->
+                            "将从项目列表中删除「${workspace.name}」：\n${workspace.path}\n\n" +
+                                "删除项目会同时永久删除其中涉及的全部对话和 Bot，这些 Bot 也会从所有群聊中自动移除。" +
+                                "设备上的文件夹文件不会被删除。此操作无法撤销，请再次确认。"
+                    },
+                confirmLabel =
+                    when {
+                        deleteFailed -> "重试"
+                        pending.deleteFiles -> "确认永久删除"
+                        else -> "确认删除"
+                    },
+                onConfirm = {
+                    if (!isDeleting) {
+                        val knownProjects = workspaceState.workspaces
+                        val nestedProjects =
+                            if (pending.deleteFiles) {
+                                knownProjects.filter { project ->
+                                    project.path != workspace.path &&
+                                        ProjectDeletionRules.isSameOrDescendant(project.path, workspace.path)
+                                }
+                            } else {
+                                emptyList()
+                            }
+                        deletionSummary = null
+                        workspaceViewModel.deleteProject(
+                            serverPath = workspace.path,
+                            deleteFiles = pending.deleteFiles,
+                            cleanup = {
+                                nestedProjects.forEach { nested ->
+                                    workspaceViewModel.removeProject(nested.path)
+                                }
+                                deletionSummary =
+                                    deleteProjectContent(
+                                        app = app,
+                                        botGroupService = botGroupService,
+                                        target = workspace,
+                                        knownProjects = knownProjects,
+                                        includeNestedProjects = pending.deleteFiles,
+                                        onSessionsDeleted = onProjectSessionsDeleted,
+                                        onBotsDeleted = onProjectBotsDeleted,
+                                    )
+                            },
+                        )
+                    }
+                },
                 onDismiss = {
                     if (!isDeleting) {
                         workspaceViewModel.dismissDeleteFailure(workspace.path)
-                        deleteTarget = null
+                        deletionTarget = null
+                        deletionSummary = null
                     }
                 },
                 dismissLabel = if (isDeleting) null else "取消",

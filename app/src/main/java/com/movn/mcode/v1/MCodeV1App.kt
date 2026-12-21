@@ -72,6 +72,8 @@ import com.movn.mcode.v1.bots.group.ui.V1BotGroupChatContent
 import com.movn.mcode.v1.bots.group.ui.V1BotGroupEditorRoute
 import com.movn.mcode.v1.bots.group.ui.rememberBotGroupService
 import com.movn.mcode.v1.bots.ui.V1BotEditorRoute
+import com.movn.mcode.v1.more.projects.ProjectDeletionRules
+import com.movn.mcode.v1.more.projects.deleteProjectContent
 import com.movn.mcode.v1.chat.V1ChatConfirmationResult
 import com.movn.mcode.v1.chat.V1ChatRoute
 import com.movn.mcode.v1.chat.V1ChatSessionController
@@ -117,6 +119,7 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
+import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.ui.ChatDeepLink
 import com.yugahashimoto.andcode.ui.ViewModelFactory
@@ -767,7 +770,19 @@ fun MCodeV1App(
         val currentPath = homeChatState.selectedWorkspacePath
         val localRuntime = homeRuntime?.type == RuntimeType.LOCAL
         val validCurrent =
-            currentPath?.takeIf { it.isNotBlank() && (!localRuntime || WorkspaceFolders.isPhoneStoragePath(it)) }
+            currentPath?.takeIf { path ->
+                path.isNotBlank() &&
+                    (
+                        !localRuntime ||
+                            (
+                                WorkspaceFolders.isPhoneStoragePath(path) &&
+                                    workspaceState.workspaces.any { workspace ->
+                                        WorkspaceFolders.canonicalGuestPath(workspace.path) ==
+                                            WorkspaceFolders.canonicalGuestPath(path)
+                                    }
+                                )
+                        )
+            }
         if (validCurrent == null) {
             val fallback =
                 if (localRuntime) {
@@ -1277,7 +1292,19 @@ fun MCodeV1App(
             workspacePath?.trim()?.takeIf { it.isNotEmpty() }
                 ?: homeChatState.selectedWorkspacePath
                     ?.trim()
-                    ?.takeIf { it.isNotEmpty() && (!localRuntime || WorkspaceFolders.isPhoneStoragePath(it)) }
+                    ?.takeIf { path ->
+                        path.isNotEmpty() &&
+                            (
+                                !localRuntime ||
+                                    (
+                                        WorkspaceFolders.isPhoneStoragePath(path) &&
+                                            workspaceState.workspaces.any { workspace ->
+                                                WorkspaceFolders.canonicalGuestPath(workspace.path) ==
+                                                    WorkspaceFolders.canonicalGuestPath(path)
+                                            }
+                                        )
+                                )
+                    }
                 ?: fallbackDefault
         val targetPath =
             if (localRuntime) {
@@ -2071,6 +2098,87 @@ fun MCodeV1App(
             onHomePromptActivity = homeChatViewModel::warmUp,
         )
 
+    fun onProjectSessionsDeleted(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        deletedSessionIds.update { it + ids }
+        archivedSessionIds.update { it - ids }
+        ids.forEach { id ->
+            runCatching { app.messageSearch.forget(id) }
+            runCatching { draftRepository.clear(id) }
+            app.runtimeRegistry.targets.value.forEach { target ->
+                runCatching { effortStore.clear(target.id, id) }
+                runCatching { continuityStore.clear(target.id, id) }
+            }
+            runCatching { SessionChainTracker.forget(id) }
+        }
+        app.preferences.setSessionsPinned(ids, false)
+        app.preferences.forgetRestoredSessions(ids)
+        val manualOrder = app.preferences.state.value.drawerManualOrder
+        val remainingManualOrder = manualOrder.filterNot { it in ids }
+        if (remainingManualOrder.size != manualOrder.size) {
+            app.preferences.setDrawerManualOrder(remainingManualOrder)
+        }
+        app.catalogRepository.forgetSessions(ids)
+        if (homeChatState.sessionId in ids) {
+            homeChatViewModel.newSession()
+            homeChatActive = false
+        }
+        if (pendingSession?.sessionId?.takeIf { it in ids } != null) pendingSession = null
+        if (botsChatState?.sessionId?.takeIf { it in ids } != null && activeBotBotId != null) exitBotChat()
+    }
+
+    fun onProjectBotsDeleted(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        if (pendingBotAction?.botId?.takeIf { it in ids } != null) pendingBotAction = null
+        if (activeBotBotId?.takeIf { it in ids } != null) exitBotChat()
+        val groupId = activeBotGroupId
+        if (groupId != null && botGroupService.group(groupId) == null) exitBotGroupChat()
+    }
+
+    // Finish cleaning up projects removed before deletion cascaded to chats and Bots: an older
+    // build only hid the workspace entry, leaving its conversations and Bots visible in the shell.
+    val reconciledRemovedProjects = remember(app) { mutableSetOf<String>() }
+    LaunchedEffect(
+        workspaceState.removedProjectPaths,
+        workspaceState.workspaces,
+        allSessions,
+        bots,
+        onboardingVisible,
+    ) {
+        if (onboardingVisible) return@LaunchedEffect
+        val visiblePaths =
+            workspaceState.workspaces
+                .mapNotNull { ProjectDeletionRules.canonicalProjectPath(it.path) }
+                .toSet()
+        val hiddenPaths =
+            workspaceState.removedProjectPaths
+                .mapNotNull(ProjectDeletionRules::canonicalProjectPath)
+                .distinct()
+                .filter { path -> path !in visiblePaths && path !in reconciledRemovedProjects }
+        hiddenPaths.forEach { path ->
+            val target = WorkspaceRef(id = path, name = WorkspaceFolders.displayName(path), path = path)
+            val hasSessions =
+                allSessions.any { session ->
+                    ProjectDeletionRules.sessionBelongsToProject(session, target, workspaceState.workspaces)
+                }
+            val hasBots =
+                bots.any { bot ->
+                    ProjectDeletionRules.botBelongsToProject(bot, target, workspaceState.workspaces)
+                }
+            if (hasSessions || hasBots) {
+                reconciledRemovedProjects += path
+                deleteProjectContent(
+                    app = app,
+                    botGroupService = botGroupService,
+                    target = target,
+                    knownProjects = workspaceState.workspaces,
+                    onSessionsDeleted = { ids -> onProjectSessionsDeleted(ids) },
+                    onBotsDeleted = { ids -> onProjectBotsDeleted(ids) },
+                )
+            }
+        }
+    }
+
     val popBack: () -> Unit = {
         if (!navController.popBackStack()) {
             navController.navigate(ROUTE_HOME) { launchSingleTop = true }
@@ -2273,16 +2381,26 @@ fun MCodeV1App(
                 }
 
                 composable("$ROUTE_PROJECTS/add") {
-                    V1ProjectsRoute(app = app, onBack = popBack, addImmediately = true)
+                    V1ProjectsRoute(
+                        app = app,
+                        workspaceViewModel = workspaceViewModel,
+                        botGroupService = botGroupService,
+                        onBack = popBack,
+                        addImmediately = true,
+                    )
                 }
                 composable(ROUTE_PROJECTS) {
                     V1ProjectsRoute(
                         app = app,
+                        workspaceViewModel = workspaceViewModel,
+                        botGroupService = botGroupService,
                         onBack = popBack,
                         onOpenChat = { workspacePath -> startFreshChat(workspacePath, null, enterChat = false) },
                         onOpenFiles = { path -> navController.navigate(filesRoute(path)) { launchSingleTop = true } },
                         onOpenTerminal = { path -> navController.navigate(terminalRoute(directory = path)) { launchSingleTop = true } },
                         onOpenGit = { path -> navController.navigate(gitRoute(path)) { launchSingleTop = true } },
+                        onProjectSessionsDeleted = { ids -> onProjectSessionsDeleted(ids) },
+                        onProjectBotsDeleted = { ids -> onProjectBotsDeleted(ids) },
                     )
                 }
 

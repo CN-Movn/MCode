@@ -52,6 +52,8 @@ data class WorkspaceUiState(
     val error: String? = null,
     val folders: WorkspaceFolderActions = WorkspaceFolderActions(),
     val folderPicker: FolderPickerState = FolderPickerState(),
+    /** Workspace paths the user removed; kept so leftover chats/Bots can be reconciled. */
+    val removedProjectPaths: List<String> = emptyList(),
 )
 
 /**
@@ -153,6 +155,7 @@ class WorkspaceViewModel(
                 error = runtime.error,
                 folders = local.folders,
                 folderPicker = local.picker,
+                removedProjectPaths = settings.hiddenWorkspacePaths,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkspaceUiState())
 
@@ -186,9 +189,13 @@ class WorkspaceViewModel(
         // it belongs back on the list even if they had hidden it earlier.
         val canonical = WorkspaceFolders.canonicalGuestPath(serverPath)
         if (!WorkspaceFolders.isPhoneStoragePath(canonical)) return
-        settings.hiddenWorkspacePaths = settings.hiddenWorkspacePaths.filter { it != canonical && it != serverPath }
+        settings.hiddenWorkspacePaths =
+            settings.hiddenWorkspacePaths.filterNot { hidden ->
+                val hiddenCanonical = WorkspaceFolders.canonicalGuestPath(hidden)
+                hiddenCanonical != canonical && hidden != serverPath
+            }
         val current = settings.projectPaths.toMutableList()
-        if (canonical !in current) {
+        if (current.none { WorkspaceFolders.canonicalGuestPath(it) == canonical }) {
             current += canonical
             settings.projectPaths = current
         }
@@ -209,23 +216,34 @@ class WorkspaceViewModel(
     }
 
     fun removeProject(serverPath: String) {
-        settings.projectPaths = settings.projectPaths.filter { it != serverPath }
-        settings.hiddenWorkspacePaths = (settings.hiddenWorkspacePaths + serverPath).distinct()
+        val canonical = WorkspaceFolders.canonicalGuestPath(serverPath)
+        settings.projectPaths =
+            settings.projectPaths.filterNot { path ->
+                path == serverPath || WorkspaceFolders.canonicalGuestPath(path) == canonical
+            }
+        settings.hiddenWorkspacePaths = (settings.hiddenWorkspacePaths + serverPath + canonical).distinct()
         folderActions.update { it.copy(failed = it.failed - serverPath) }
         registeredTick.update { it + 1 }
     }
 
     /**
-     * Erases a workspace folder from the device, then drops it from the list.
+     * Removes a project from the list, optionally erasing its folder first, and runs [cleanup] after
+     * the folder step succeeds but before the row disappears.
      *
      * Runs off the main thread and reports progress: a project folder holds a repository's history
-     * and its dependencies, so the delete takes long enough that doing it inline froze the screen
-     * and returned before the folder was gone.
+     * and its dependencies, and [cleanup] may also have to delete chats and Bots across runtimes. The
+     * row and its dialog stay on screen until both steps finish. If erasing the folder fails, the
+     * project and its chats/Bots are left untouched so the user can retry.
      */
-    fun deleteProjectFiles(serverPath: String) {
+    @Suppress("TooGenericExceptionCaught")
+    fun deleteProject(
+        serverPath: String,
+        deleteFiles: Boolean,
+        cleanup: suspend () -> Unit = {},
+    ) {
         if (serverPath in folderActions.value.deleting) return
         val hostDir =
-            if (registry.selected.value?.type == RuntimeType.LOCAL) {
+            if (deleteFiles && registry.selected.value?.type == RuntimeType.LOCAL) {
                 // Only the workspace mount is this app's own storage. A folder listed by a PC
                 // connection just happens to share a path with one of ours, and deleting on that
                 // resemblance would wipe unrelated local files.
@@ -233,15 +251,23 @@ class WorkspaceViewModel(
             } else {
                 null
             }
-        if (hostDir == null) {
-            removeProject(serverPath)
-            refresh()
-            return
-        }
         folderActions.update { it.copy(deleting = it.deleting + serverPath, failed = it.failed - serverPath) }
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) { deleteFolder(hostDir) }
+            val deleted =
+                when {
+                    !deleteFiles -> true
+                    hostDir == null -> true
+                    else -> withContext(Dispatchers.IO) { deleteFolder(hostDir) }
+                }
             if (deleted) {
+                try {
+                    cleanup()
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Best-effort cleanup: the folder step already succeeded, so still drop the
+                    // project row instead of stranding a missing folder on screen.
+                }
                 removeProject(serverPath)
                 refresh()
             }

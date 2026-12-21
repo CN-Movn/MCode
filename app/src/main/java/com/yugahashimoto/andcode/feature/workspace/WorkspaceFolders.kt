@@ -93,26 +93,34 @@ object WorkspaceFolders {
         hidden: Set<String>,
         phoneStorageOnly: Boolean = false,
     ): List<WorkspaceRef> {
+        val normalizedHidden = hidden.mapTo(HashSet()) { canonicalGuestPath(it) }
         val byPath = linkedMapOf<String, WorkspaceRef>()
         registered
             .filter { !phoneStorageOnly || isPhoneStoragePath(it.path) }
-            .forEach { byPath[it.path] = it }
+            .forEach { ref ->
+                val canonicalPath = canonicalGuestPath(ref.path)
+                byPath[canonicalPath] =
+                    if (ref.path == canonicalPath) ref else ref.copy(id = canonicalPath, path = canonicalPath)
+            }
         // Local workspaces are phone folders only: the Linux sandbox paths (`/workspace`, `/root`,
         // ...) are internal runtime details and the default Download folder covers fresh chats.
         // A remote runtime's list is taken as is, since those paths can be real projects there.
         runtimeWorkspaces.filterNot { it.path == WORKSPACE_ROOT }.forEach { ref ->
             if (phoneStorageOnly && !isPhoneStoragePath(ref.path)) return@forEach
-            val existing = byPath[ref.path]
-            byPath[ref.path] =
+            val canonicalPath = canonicalGuestPath(ref.path)
+            val normalizedRef =
+                if (ref.path == canonicalPath) ref else ref.copy(id = canonicalPath, path = canonicalPath)
+            val existing = byPath[canonicalPath]
+            byPath[canonicalPath] =
                 if (existing == null) {
-                    ref
+                    normalizedRef
                 } else {
                     // The registered row wins for the name, but the runtime's project
                     // identity still belongs to the same folder.
-                    existing.copy(projectId = existing.projectId ?: ref.projectId)
+                    existing.copy(projectId = existing.projectId ?: normalizedRef.projectId)
                 }
         }
-        hidden.forEach { byPath.remove(it) }
+        normalizedHidden.forEach { byPath.remove(it) }
         return byPath.values.toList()
     }
 
