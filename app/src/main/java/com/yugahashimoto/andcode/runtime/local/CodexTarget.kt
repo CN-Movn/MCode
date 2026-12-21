@@ -322,6 +322,21 @@ class CodexTarget(
         }
     }
 
+    override suspend fun commands() = listOf(
+        com.yugahashimoto.andcode.core.api.OpenCodeCommand("compact", "压缩会话上下文"),
+        com.yugahashimoto.andcode.core.api.OpenCodeCommand("review", "审查未提交的改动，或补充审查要求"),
+    )
+
+    override suspend fun skills(directory: String?) = withContext(Dispatchers.IO) { runtime.slashSkills(directory) }
+
+    override suspend fun executeCommand(sessionId: String, command: String, arguments: String) {
+        if (command == "compact" || command == "review") {
+            withContext(Dispatchers.IO) { runtime.runCommand(sessionId, command, arguments) }
+        } else {
+            sendMessage(sessionId, PromptRequest(text = "$" + command + " " + arguments))
+        }
+    }
+
     override suspend fun sendMessage(
         sessionId: String,
         request: PromptRequest,

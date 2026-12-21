@@ -652,6 +652,35 @@ class CodexRuntime(
      * store or it would never be shown. A failed backfill is logged and does not block the send, and
      * one that takes too long is left behind: that turn starts without the older transcript.
      */
+    suspend fun slashSkills(directory: String?): List<com.yugahashimoto.andcode.core.api.OpenCodeSkill> {
+        val result = call("skills/list", buildJsonObject {
+            if (!directory.isNullOrBlank()) put("cwds", JsonArray(listOf(JsonPrimitive(directory))))
+        })
+        return (result["data"] as? JsonArray).orEmpty().flatMap { group ->
+            (group.jsonObject["skills"] as? JsonArray).orEmpty().mapNotNull { entry ->
+                val skill = entry.jsonObject
+                if (skill.string("enabled") == "false") return@mapNotNull null
+                com.yugahashimoto.andcode.core.api.OpenCodeSkill(
+                    name = skill.string("name") ?: return@mapNotNull null,
+                    description = skill.string("description"),
+                    location = skill.string("path"),
+                )
+            }
+        }
+    }
+
+    suspend fun runCommand(sessionId: String, command: String, arguments: String) {
+        awaitHistoryBackfill(sessionId)
+        startTurn(sessionId) {
+            val current = ensureServerProcess()
+            current.loadedThreads.withTurnLock(sessionId) {
+                current.ensureThreadLoaded(sessionId)
+                val method = if (command == "compact") "thread/compact/start" else "review/start"
+                current.client.call(method, codexCommandParams(sessionId, command, arguments))
+            }
+        }
+    }
+
     suspend fun send(
         sessionId: String,
         prompt: String,
@@ -1410,5 +1439,21 @@ internal fun codexTurnInput(
                     },
                 )
             }
+        }
+    }
+
+internal fun codexCommandParams(sessionId: String, command: String, arguments: String): JsonObject =
+    buildJsonObject {
+        require(command == "compact" || command == "review")
+        put(THREAD_ID_KEY, JsonPrimitive(sessionId))
+        if (command == "review") {
+            put("target", buildJsonObject {
+                if (arguments.isBlank()) {
+                    put("type", JsonPrimitive("uncommittedChanges"))
+                } else {
+                    put("type", JsonPrimitive("custom"))
+                    put("instructions", JsonPrimitive(arguments))
+                }
+            })
         }
     }

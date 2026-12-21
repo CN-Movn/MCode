@@ -267,30 +267,27 @@ internal fun V1HomeScreen(
             )
         }
 
-        val shortcuts = mapOf("model" to "切换模型", "workspace" to "选择工作区", "attach" to "添加附件")
-            .filterKeys { it != "attach" || actions.onAttachFiles != null }
+        val entries = slashItems(home.slashAgent, home.slashCommands, home.slashSkills, false, actions.onAttachFiles != null)
         fun runShortcut(name: String) {
             prompt = ""
             when (name) {
-                "model" -> openModelPicker()
+                "mcp" -> actions.onSlashMcp()
+                "model", "models", "effort", "permissions" -> openModelPicker()
+                "resume", "sessions" -> actions.onResumeChat()
                 "workspace" -> projectSheetOpen = true
                 "attach" -> actions.onAttachFiles?.invoke()
+                "skills" -> prompt = "/skills "
+                else -> prompt = "/$name "
             }
         }
-        if (prompt.startsWith("/")) {
-            shortcuts.filterKeys { it.startsWith(prompt.drop(1), ignoreCase = true) }.forEach { (name, hint) ->
-                androidx.compose.material3.TextButton(onClick = { runShortcut(name) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("/$name   $hint", modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
+        SlashMenu(prompt, home.slashAgent, entries, actions.onSlashRefresh) { runShortcut(it.name) }
         MProgressiveComposer(
             value = prompt,
             onValueChange = { prompt = it },
             placeholder = stringResource(R.string.v1_home_composer_placeholder),
             onSend = {
                 val text = prompt.trim()
-                if (text.startsWith("/") && text.drop(1) in shortcuts) {
+                if (text.startsWith("/") && text.drop(1) in setOf("mcp", "permissions", "model", "models", "workspace", "attach", "sessions", "resume", "skills", "effort")) {
                     runShortcut(text.drop(1))
                 } else if (text.isNotEmpty() && home.agentAvailable) {
                     prompt = ""

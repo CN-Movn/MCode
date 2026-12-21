@@ -169,6 +169,7 @@ class LocalOpenCodeAcpRuntime(
      */
     @Volatile private var lastHttpCatalog: ProviderCatalog? = null
 
+    private val sessionCommands = java.util.concurrent.ConcurrentHashMap<String, List<AcpAvailableCommand>>()
     @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
 
     @Volatile private var activeProcess: ActiveAcpProcess? = null
@@ -1132,6 +1133,7 @@ class LocalOpenCodeAcpRuntime(
 
     private fun clearLocalSessionState(sessionId: String): Boolean {
         val removedAttached = attachedSessions.remove(sessionId)
+        sessionCommands.remove(sessionId)
         val removedDirectory = sessionDirectories.remove(sessionId) != null
         val removedTitle = sessionTitles.remove(sessionId) != null
         val removedModel = sessionModels.remove(sessionId) != null
@@ -1223,10 +1225,21 @@ class LocalOpenCodeAcpRuntime(
         return true
     }
 
-    fun commands(): List<OpenCodeCommand> =
-        latestCommands.map { cmd ->
+    fun commands(sessionId: String? = null): List<OpenCodeCommand> =
+        (sessionId?.let { sessionCommands[it] } ?: defaultCommands(sessionId)).map { cmd ->
             OpenCodeCommand(name = cmd.name, description = cmd.description)
         }
+
+    // A restored chat can render before ACP announces its commands. Only borrow
+    // project commands from the same directory, never from another project.
+    private fun defaultCommands(sessionId: String?): List<AcpAvailableCommand> {
+        if (sessionId == null) return latestCommands
+        val directory = sessionDirectories[sessionId]
+        if (directory != null) {
+            sessionCommands.entries.firstOrNull { sessionDirectories[it.key] == directory }?.let { return it.value }
+        }
+        return latestCommands.filter { it.name in setOf("init", "review", "customize-opencode", "compact") }
+    }
 
     fun skills(directory: String? = null): List<OpenCodeSkill> {
         val roots =
@@ -1658,6 +1671,7 @@ class LocalOpenCodeAcpRuntime(
                 return
             }
             is AcpSessionUpdate.AvailableCommandsUpdate -> {
+                sessionCommands[update.sessionId] = update.commands
                 latestCommands = update.commands
                 return
             }

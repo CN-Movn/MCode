@@ -184,6 +184,10 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
      */
     override suspend fun listAgents(): List<OpenCodeAgent> = listOf(OpenCodeAgent("antigravity", "Antigravity", "primary", true))
 
+    override suspend fun skills(directory: String?) = runtime.skills(directory)
+
+    override suspend fun commands(sessionId: String?) = runtime.commands(sessionId)
+
     override suspend fun sendMessage(
         sessionId: String,
         request: PromptRequest,

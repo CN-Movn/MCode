@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/CN-Movn/MCode/releases/latest"><img src="https://img.shields.io/github/v/release/CN-Movn/MCode" alt="Release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/CN-Movn/MCode" alt="License: MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT--NC%20%2B%20MIT-blue" alt="License: MIT-NC + MIT" /></a>
   <a href="https://github.com/CN-Movn/MCode/releases/latest"><img src="https://img.shields.io/github/downloads/CN-Movn/MCode/total" alt="Downloads" /></a>
   <a href="https://github.com/CN-Movn/MCode/issues"><img src="https://img.shields.io/github/issues/CN-Movn/MCode" alt="Issues" /></a>
 </p>
@@ -42,9 +42,9 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 从 GitHub Releases 下载最新 APK：
 
 - **最新版本**：https://github.com/CN-Movn/MCode/releases/latest
-- **当前版本**：`1.0.11`
+- **当前版本**：`1.0.12`
 - **安装包命名**：采用 `MCode-<版本>-<变体>.apk` 格式，便于 Komi Store 等客户端识别版本与 ABI 变体
-- **下载**：[MCode-1.0.11-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.11/MCode-1.0.11-arm64-v8a.apk)（versionCode `106`）
+- **下载**：[MCode-1.0.12-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.12/MCode-1.0.12-arm64-v8a.apk)（versionCode `107`）
 - **发布架构**：仅提供 `arm64-v8a`，适用于支持 64 位 ARM 的 Android 手机和平板。
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`
@@ -60,7 +60,7 @@ MCode 基于 [AndCode](https://github.com/yuga-hashimoto/and-code)（MIT License
 - Python 3（首次构建会准备运行时资源）
 - 首次构建需要网络下载 Termux 相关资源
 
-F-Droid 开源构建（不依赖 Google 服务）：
+F-Droid 风味构建（不依赖 Google 服务）：
 
 ```bash
 ./gradlew :app:assembleFdroidDebug "-Pandcode.fdroidBuild=true"
@@ -128,8 +128,8 @@ THIRD_PARTY_LICENSES/ 第三方许可证原文与 NOTICE 汇总
 ## 与 AndCode 的关系及许可证
 
 - **上游项目**：[AndCode](https://github.com/yuga-hashimoto/and-code)
-- **许可证**：MIT License，原始版权声明保留在 [LICENSE](LICENSE)（`Copyright (c) 2026 AndCode contributors`）
-- **衍生说明**：MCode 在上游代码基础上修改了应用名称、包名（`com.movn.mcode`）、图标与功能；MCode 的自身源代码采用 MIT licensed 许可，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **上游 AndCode**（MIT licensed），原始版权声明保留在 [LICENSE](LICENSE)（`Copyright (c) 2026 AndCode contributors`）
+- **衍生说明**：MCode 在上游代码基础上修改了应用名称、包名（`com.movn.mcode`）、图标与功能；自 v1.0.12 起，CN-Movn 有权授权且首次按新条款发布的原创部分采用自定义 MIT-NC，仅限非商业使用，商业使用须事先取得书面许可。此前按 MIT 发布的代码仍可按原许可使用，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **非关联声明**：MCode is not affiliated with OpenCode, Anthropic, Google, OpenAI, or the AndCode maintainers.
 - 第三方 CLI、运行时及其下载组件适用各自许可证与条款，详见 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)、[TRADEMARKS.md](TRADEMARKS.md)、[PRIVACY.md](PRIVACY.md) 与 [TERMS.md](TERMS.md)。
 

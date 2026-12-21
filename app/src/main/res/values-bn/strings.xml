@@ -104,7 +104,7 @@
     <string name="legal_doc_auth_data_flow">প্রমাণীকরণ ও ডেটা প্রবাহ</string>
     <string name="legal_app_version_row">অ্যাপ সংস্করণ</string>
     <string name="legal_build_version_row">বিল্ড সংস্করণ</string>
-    <string name="legal_non_affiliation_note">MCode একটি স্বাধীন ওপেন-সোর্স প্রজেক্ট। এটি OpenCode, Anthropic বা Google-এর সঙ্গে সম্পর্কিত নয় এবং তাদের দ্বারা অনুমোদিত বা অফিশিয়ালি সমর্থিত নয়।</string>
+    <string name="legal_non_affiliation_note">MCode একটি স্বাধীন প্রজেক্ট। এটি OpenCode, Anthropic বা Google-এর সঙ্গে সম্পর্কিত নয় এবং তাদের দ্বারা অনুমোদিত বা অফিশিয়ালি সমর্থিত নয়।</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>
     <string name="legal_license_lgpl3">LGPL-3.0</string>

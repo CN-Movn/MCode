@@ -1855,6 +1855,9 @@ fun MCodeV1App(
             home =
                 V1HomeState(
                     agentLabel = agentLabel,
+                    slashAgent = homeRuntime?.agent,
+                    slashCommands = homeChatState.slashCommands,
+                    slashSkills = homeChatState.slashSkills,
                     modelLabel = modelLabel,
                     projectLabel = projectLabel,
                     agentAvailable = agentAvailable,
@@ -2054,6 +2057,9 @@ fun MCodeV1App(
                 }
             },
             onOpenAgents = { navController.navigate(ROUTE_AGENTS) { launchSingleTop = true } },
+            onSlashMcp = { navController.navigate(ROUTE_MCP) { launchSingleTop = true } },
+            onSlashRefresh = homeChatViewModel::refreshSlashCatalog,
+            onResumeChat = { homeDrawerRequest += 1 },
             onHomePromptActivity = homeChatViewModel::warmUp,
         )
 
@@ -2085,6 +2091,8 @@ fun MCodeV1App(
                     botId = null,
                     onBack = { exitHomeChat() },
                     onOpenDrawer = { homeDrawerRequest += 1 },
+                    onSlashMcp = { navController.navigate(ROUTE_MCP) { launchSingleTop = true } },
+                    onSlashNew = { startFreshChat(null, null, enterChat = false) },
                     onOpenEnvironment = { navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true } },
                     onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
                     onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },
@@ -2113,6 +2121,7 @@ fun MCodeV1App(
                                     botId = botIdForChat,
                                     onBack = { exitBotChat() },
                                     onOpenDrawer = { homeDrawerRequest += 1 },
+                                    onSlashMcp = { navController.navigate(ROUTE_MCP) { launchSingleTop = true } },
                                     onOpenEnvironment = { navController.navigate(ROUTE_ENVIRONMENT) { launchSingleTop = true } },
                                     onOpenProjects = { navController.navigate(ROUTE_PROJECTS) { launchSingleTop = true } },
                                     onOpenBotSettings = { id -> navController.navigate(botEditorRoute(id)) { launchSingleTop = true } },

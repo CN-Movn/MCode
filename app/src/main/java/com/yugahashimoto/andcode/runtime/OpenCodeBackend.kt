@@ -318,6 +318,8 @@ interface OpenCodeBackend {
 
     suspend fun configProviders(): List<ConfiguredProvider> = unsupported("config providers")
 
+    suspend fun commands(sessionId: String?): List<OpenCodeCommand> = commands()
+
     suspend fun commands(): List<OpenCodeCommand> = unsupported("commands")
 
     suspend fun skills(directory: String?): List<OpenCodeSkill> = skills()

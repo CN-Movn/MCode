@@ -133,7 +133,7 @@
     <string name="legal_doc_auth_data_flow">Kimlik Doğrulama &amp; Veri Akışı</string>
     <string name="legal_app_version_row">Uygulama sürümü</string>
     <string name="legal_build_version_row">Derleme sürümü</string>
-    <string name="legal_non_affiliation_note">MCode bağımsız bir açık kaynaklı projedir. OpenCode, Anthropic veya Google\'ye bağlı değildir, bunlar tarafından onaylanmaz veya resmi olarak desteklenmez.</string>
+    <string name="legal_non_affiliation_note">MCode bağımsız bir projedir. OpenCode, Anthropic veya Google\'ye bağlı değildir, bunlar tarafından onaylanmaz veya resmi olarak desteklenmez.</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>
     <string name="legal_license_lgpl3">LGPL-3.0</string>

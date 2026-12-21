@@ -4,7 +4,7 @@ _Last updated: 2026-08-02_
 
 ## 1. What MCode is
 
-MCode is an independent, open-source (MIT-licensed) Android application. It is a **local-first
+MCode is an independent, source-available Android application. It is a **local-first
 graphical front end** that installs and/or launches supported third-party command-line tools
 (OpenCode, Claude Code, Google Antigravity) inside a Linux environment on your device, or connects
 to an OpenCode server you run yourself. MCode does not sell, resell, sublicense, or otherwise
@@ -54,7 +54,7 @@ MCode is provided **"as is"**, without warranty of any kind, express or implied,
 extent permitted by law, including without limitation any warranty of merchantability, fitness for
 a particular purpose, or non-infringement. The maintainers are not liable for any damages, data
 loss, unintended agent actions, or third-party costs arising from use of this software. See the
-[MIT License](LICENSE) for the full disclaimer that governs MCode's own source code.
+[MCode license terms](LICENSE) for the full disclaimer that governs MCode's own source code.
 
 ## 5. Third-party services can change
 
@@ -64,10 +64,11 @@ authentication flow, API, or availability at any time, which can break or limit 
 MCode without notice. MCode is updated on a best-effort basis to track such changes; there is no
 guarantee that a given agent or provider integration will keep working.
 
-## 6. Scope of the MIT license
+## 6. Scope of the licenses
 
-MCode's own source code in this repository is licensed under the [MIT License](LICENSE). That
-license applies only to MCode's Kotlin/Android source code. It does **not** extend to, relicense,
+From v1.0.12, new original CN-Movn contributions are available under the
+[MIT-NC terms](LICENSE). Commercial use requires prior written permission.
+AndCode and earlier MIT grants retain their original terms. MIT-NC does **not** extend to, relicense,
 or grant any rights to the third-party CLIs, binaries, runtimes, or packages MCode installs or
 launches (Claude Code, Google Antigravity, OpenCode, PRoot, Alpine/Debian packages, and others),
 each of which remains subject to its own upstream license and terms. See

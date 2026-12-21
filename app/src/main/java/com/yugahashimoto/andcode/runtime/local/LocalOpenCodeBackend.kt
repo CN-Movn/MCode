@@ -314,6 +314,8 @@ class LocalOpenCodeBackend(
 
     override suspend fun configProviders(): List<ConfiguredProvider> = acpRuntime.configProviders()
 
+    override suspend fun commands(sessionId: String?): List<OpenCodeCommand> = acpRuntime.commands(sessionId)
+
     override suspend fun commands(): List<OpenCodeCommand> = acpRuntime.commands()
 
     override suspend fun skills(directory: String?): List<OpenCodeSkill> = acpRuntime.skills(directory)

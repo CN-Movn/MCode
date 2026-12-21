@@ -143,7 +143,7 @@
     <string name="legal_doc_auth_data_flow">認証とデータの流れ</string>
     <string name="legal_app_version_row">アプリバージョン</string>
     <string name="legal_build_version_row">ビルドバージョン</string>
-    <string name="legal_non_affiliation_note">MCodeは独立したオープンソースプロジェクトです。OpenCode、Anthropic、Googleのいずれとも提携、承認、公式サポート関係にありません。</string>
+    <string name="legal_non_affiliation_note">MCodeは独立したプロジェクトです。OpenCode、Anthropic、Googleのいずれとも提携、承認、公式サポート関係にありません。</string>
     <string name="legal_license_gpl2">GPL-2.0</string>
     <string name="legal_license_gpl3">GPL-3.0</string>
     <string name="legal_license_lgpl3">LGPL-3.0</string>

@@ -62,6 +62,9 @@ data class V1ModelOption(
 data class V1HomeState(
     val greetingName: String? = null,
     val agentLabel: String,
+    val slashAgent: com.yugahashimoto.andcode.runtime.LocalAgent? = null,
+    val slashCommands: List<com.yugahashimoto.andcode.core.api.OpenCodeCommand> = emptyList(),
+    val slashSkills: List<com.yugahashimoto.andcode.core.api.OpenCodeSkill> = emptyList(),
     val modelLabel: String,
     val projectLabel: String?,
     val agentAvailable: Boolean = true,
@@ -284,5 +287,8 @@ data class V1ShellActions(
     /** Dismissing the overview picker without confirming discards its staged draft/error state. */
     val onCancelModelPicker: (() -> Unit)? = null,
     /** Called once the user starts typing a Home overview prompt so the agent can warm up early. */
+    val onSlashMcp: () -> Unit = {},
+    val onSlashRefresh: () -> Unit = {},
+    val onResumeChat: () -> Unit = {},
     val onHomePromptActivity: () -> Unit = {},
 )

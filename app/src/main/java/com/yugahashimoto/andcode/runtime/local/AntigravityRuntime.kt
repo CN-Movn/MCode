@@ -645,6 +645,25 @@ class AntigravityRuntime(
 
     suspend fun rejectQuestion(requestId: String): Boolean = acpBridge.rejectQuestion(requestId)
 
+    fun commands(sessionId: String?) = acpBridge.commands(sessionId)
+
+    fun skills(directory: String?) = ClaudeCommandCatalog.skills(buildList {
+        val storage = com.yugahashimoto.andcode.core.storage.DeviceStorage
+        val cwd = directory ?: "/workspace"
+        val project = when {
+            storage.isDeviceStoragePath(cwd) -> storage.hostDirectory(storage.mounts(), cwd)
+            cwd == "/workspace" || cwd.startsWith("/workspace/") ->
+                File(runtimeDirectory, cwd.trimStart('/'))
+            else -> null
+        }
+        project?.let { add(File(it, ".agents")) }
+        installedRuntimeProvider()?.let {
+            val home = File(it.antigravityRootfs ?: it.rootfs, "root")
+            add(File(home, ".gemini/config"))
+            add(File(home, ".agents"))
+        }
+    })
+
     fun pendingQuestions(): List<QuestionRequest> = acpBridge.pendingQuestions()
 
     private fun launchAcpTransport(): AntigravityAcpTransport {

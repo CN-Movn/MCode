@@ -155,6 +155,8 @@ fun V1ChatRoute(
     botId: String? = null,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit,
+    onSlashMcp: () -> Unit,
+    onSlashNew: (() -> Unit)? = null,
     onOpenEnvironment: () -> Unit,
     onOpenProjects: () -> Unit,
     onOpenBotSettings: (String) -> Unit = {},
@@ -772,6 +774,49 @@ fun V1ChatRoute(
             }
     }
     var stoppedTurn by remember(chatState.sessionId) { mutableStateOf<Long?>(null) }
+    val slashAgent = selectedRuntime?.agent
+    val entries = com.movn.mcode.feature.shell.slashItems(slashAgent, chatState.slashCommands, chatState.slashSkills, true, true)
+        .filterNot { (it.name == "new" && onSlashNew == null) || (it.name == "permissions" && !supportsPermissions) }
+    var showStatus by remember(chatState.sessionId) { mutableStateOf(false) }
+    if (showStatus) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showStatus = false },
+            title = { Text(runtimeLabel) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("模型  " + chatState.selectedModelId.orEmpty().ifBlank { "默认" })
+                    Text("工作区  " + currentPath.orEmpty().ifBlank { "默认" })
+                    Text("上下文  " + chatState.contextTokensUsed.takeIf { it > 0 }?.let { "$it tokens" }.orEmpty().ifBlank { "暂无用量" })
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showStatus = false }) { Text("关闭") }
+            },
+        )
+    }
+    fun shortcut(name: String): Boolean {
+        when (name) {
+            "model", "models", "effort", "permissions" -> openModelSheet()
+            "mcp" -> onSlashMcp()
+            "new" -> onSlashNew?.invoke() ?: return false
+            "context", "status" -> showStatus = true
+            "diff" -> {
+                val record = chatState.turnArtifacts.lastOrNull { it.changedFiles.isNotEmpty() }
+                if (record != null) chatViewModel.openTurnArtifactsDiff(record, null)
+                else Toast.makeText(context, "当前会话暂无文件改动", Toast.LENGTH_SHORT).show()
+            }
+            "sessions", "resume" -> onOpenDrawer()
+            "workspace" -> openWorkspaceSheet()
+            "attach" -> attachmentPicker.launch("*/*")
+            "skills" -> {
+                input = "/skills "
+                return true
+            }
+            else -> return false
+        }
+        input = ""
+        return true
+    }
     val sendCurrentInput: () -> Unit = {
         if (canSend) {
             val requiresStorageAccess =
@@ -787,12 +832,15 @@ fun V1ChatRoute(
             } else {
                 val text = input.trim()
                 val sessionIdBefore = chatState.sessionId
-                when (text) {
-                    "/model" -> openModelSheet()
-                    "/compact" -> chatViewModel.sendSlashCommand("compact", "")
-                    else -> chatViewModel.sendMessage(text)
+                if (!text.startsWith("/") || !shortcut(text.drop(1))) {
+                    val name = text.substringBefore(' ').removePrefix("/")
+                    if (text.startsWith("/") && entries.any { it.name == name } && name in setOf("compact", "review", "init")) {
+                        chatViewModel.sendSlashCommand(name, text.substringAfter(' ', ""))
+                    } else {
+                        chatViewModel.sendMessage(text)
+                    }
+                    input = ""
                 }
-                input = ""
                 sessionIdBefore?.let(chatViewModel::clearDraft)
             }
         }
@@ -904,42 +952,10 @@ fun V1ChatRoute(
                     )
                 }
 
-                val slashQuery = input.takeIf { it.startsWith("/") && it.none(Char::isWhitespace) }?.drop(1)
-                LaunchedEffect(slashQuery != null, chatState.sessionId) {
-                    if (slashQuery != null) chatViewModel.refreshSlashCatalog()
-                }
-                if (slashQuery != null) {
-                    val names = (listOf("compact", "model") + chatState.slashCommands.map { it.name } +
-                        chatState.slashSkills.map { it.name }).distinct().filter { it.startsWith(slashQuery, true) }
-                    if (names.isNotEmpty()) {
-                        Surface(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MCode.colors.surfaceRaised,
-                            border = BorderStroke(1.dp, MCode.colors.cardBorder),
-                        ) {
-                            Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState())) {
-                                names.forEach { name ->
-                                    val hint = when (name) {
-                                        "compact" -> "压缩会话上下文"
-                                        "model" -> "切换模型"
-                                        else -> chatState.slashCommands.find { it.name == name }?.description.orEmpty()
-                                    }
-                                    Text(
-                                        "/$name   $hint",
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            if (name == "model") {
-                                                input = ""
-                                                openModelSheet()
-                                            } else input = "/$name "
-                                        }.padding(14.dp),
-                                        maxLines = 2,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                com.movn.mcode.feature.shell.SlashMenu(
+                    input, slashAgent, entries, chatViewModel::refreshSlashCatalog,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                ) { if (!shortcut(it.name)) input = "/${it.name} " }
                 val pendingCount = chatState.pendingQuestions.size + chatState.permissions.size
                 if (pendingCount > 0) {
                     val requestIds = chatState.permissions.map { it.id } + chatState.pendingQuestions.map { it.request.id }

@@ -1428,23 +1428,22 @@ class ChatViewModel(
     /**
      * Loads the backend's slash commands and skills so the composer's `/` popup can offer them.
      */
+    private var slashRefresh: Job? = null
+
     fun refreshSlashCatalog() {
         val currentBackend = backend ?: return
-        viewModelScope.launch {
-            runCatching { currentBackend.commands() }
-                .onSuccess { commands ->
-                    if (backend == currentBackend) {
-                        _uiState.update { it.copy(slashCommands = commands) }
-                    }
-                }
-            val state = _uiState.value
-            val directory = state.sessionDirectory ?: state.selectedWorkspacePath
-            runCatching { withContext(Dispatchers.IO) { currentBackend.skills(directory) } }
-                .onSuccess { skills ->
-                    if (backend == currentBackend) {
-                        _uiState.update { it.copy(slashSkills = skills) }
-                    }
-                }
+        val state = _uiState.value
+        val directory = state.sessionDirectory ?: state.selectedWorkspacePath
+        fun matches(current: ChatUiState) = current.sessionId == state.sessionId &&
+            (current.sessionDirectory ?: current.selectedWorkspacePath) == directory
+        slashRefresh?.cancel()
+        slashRefresh = viewModelScope.launch {
+            val commands = runCatching { currentBackend.commands(state.sessionId) }.getOrDefault(emptyList())
+            _uiState.update { if (matches(it)) it.copy(slashCommands = commands) else it }
+            val skills = withContext(Dispatchers.IO) {
+                runCatching { currentBackend.skills(directory) }.getOrDefault(emptyList())
+            }
+            _uiState.update { if (matches(it)) it.copy(slashSkills = skills) else it }
         }
     }
 

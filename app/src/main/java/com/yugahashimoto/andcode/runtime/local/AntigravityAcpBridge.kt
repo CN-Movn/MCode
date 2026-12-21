@@ -68,6 +68,10 @@ internal class AntigravityAcpBridge(
     private val pendingQuestions = ConcurrentHashMap<String, PendingQuestion>()
     private val inFlightSessions = ConcurrentHashMap.newKeySet<String>()
 
+    private val sessionCommands = ConcurrentHashMap<String, List<com.yugahashimoto.andcode.core.api.OpenCodeCommand>>()
+
+    fun commands(sessionId: String?) = sessionId?.let { appToAcp[it] }?.let { sessionCommands[it] }.orEmpty()
+
     fun hasActiveTurns(): Boolean = inFlightSessions.isNotEmpty()
 
     /** Opens the ACP connection early without sending a prompt or creating a session. */
@@ -162,6 +166,7 @@ internal class AntigravityAcpBridge(
     fun forgetSession(appSessionId: String) {
         val acpId = appToAcp.remove(appSessionId)
         if (acpId != null) {
+            sessionCommands.remove(acpId)
             acpToApp.remove(acpId)
             appliedSessionConfigs.remove(acpId)
         }
@@ -170,6 +175,7 @@ internal class AntigravityAcpBridge(
     }
 
     fun close() {
+        sessionCommands.clear()
         val active = connection.getAndSet(null) ?: return
         teardown(active)
     }
@@ -287,6 +293,10 @@ internal class AntigravityAcpBridge(
         translator: AcpEventTranslator,
         update: AcpSessionUpdate,
     ) {
+        if (update is AcpSessionUpdate.AvailableCommandsUpdate) {
+            sessionCommands[update.sessionId] = update.commands.map { com.yugahashimoto.andcode.core.api.OpenCodeCommand(it.name, it.description) }
+            return
+        }
         val appSessionId = acpToApp[update.sessionId] ?: update.sessionId
         val accumulator = activeTurns[appSessionId]
         translator.translateUpdate(update).forEach { rawEvent ->

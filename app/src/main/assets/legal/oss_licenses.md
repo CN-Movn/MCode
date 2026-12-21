@@ -2,8 +2,7 @@
 
 MCode includes, depends on, or downloads and runs the third-party software listed below. **This
 license inventory covers those third-party components only — it is separate from, and not covered
-by, MCode's own [MIT License](LICENSE), which applies solely to this repository's Kotlin/Android
-source code.** See [TRADEMARKS.md](TRADEMARKS.md) for trademark notices.
+by, the [MIT-NC terms](LICENSE) for original CN-Movn contributions. AndCode retains its MIT license.** See [TRADEMARKS.md](TRADEMARKS.md) for trademark notices.
 
 ## Bundled native runtime components (PRoot / Termux-derived)
 
@@ -222,7 +221,7 @@ are recorded in the table below.
 | Google Antigravity mark | [`antigravity.google/favicon.svg`](https://antigravity.google/favicon.svg) and [`antigravity.google/assets/image/antigravity-logo.png`](https://antigravity.google/assets/image/antigravity-logo.png), retrieved 2026-12-20 | Trademark and copyright Google LLC. Not open-source licensed; the `google-antigravity/antigravity-cli` repository publishes no license file. Used nominatively to identify the Antigravity runtime; MCode is not affiliated with or endorsed by Google. | Unmodified 276x276 full-colour PNG at `app/src/main/res/drawable-nodpi/ic_agent_antigravity.png`; app-side 24dp monochrome tintable vector extraction (`app/src/main/res/drawable/ic_agent_antigravity_mono.xml`) from the official favicon arch path for `LocalAgent.iconRes` rows. |
 
 These marks are used only to identify the corresponding third-party runtime in MCode's agent
-pickers, status cards and agent-management screens. They are not part of MCode's MIT-licensed
+pickers, status cards and agent-management screens. They are not part of MCode's original
 source code and must not be reused separately from MCode without checking the rights holder's
 terms. Rights holders may request correction or removal via the issue tracker referenced in
 [TRADEMARKS.md](TRADEMARKS.md).

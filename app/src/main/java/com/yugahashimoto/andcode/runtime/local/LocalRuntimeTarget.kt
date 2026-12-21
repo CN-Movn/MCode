@@ -416,6 +416,8 @@ class LocalRuntimeTarget(
 
     override suspend fun configProviders() = backend.configProviders()
 
+    override suspend fun commands(sessionId: String?): List<OpenCodeCommand> = backend.commands(sessionId)
+
     override suspend fun commands(): List<OpenCodeCommand> = backend.commands()
 
     override suspend fun skills(directory: String?): List<OpenCodeSkill> = backend.skills(directory)
