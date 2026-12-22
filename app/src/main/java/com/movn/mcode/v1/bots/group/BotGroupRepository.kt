@@ -10,6 +10,7 @@ import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupOrchestration
 import com.movn.mcode.core.model.BotGroupToolSummary
+import com.movn.mcode.core.model.BotGroupTurnRole
 import com.movn.mcode.v1.bots.BotRepository
 import java.io.File
 import java.nio.file.Files
@@ -147,7 +148,7 @@ class BotGroupRepository(
                     id = idGenerator(),
                     name = normalizedName,
                     memberBotIds = members,
-                    orchestration = sanitizeOrchestration(orchestration),
+                    orchestration = sanitizeOrchestration(orchestration, members),
                     createdAtMillis = now,
                     updatedAtMillis = now,
                 )
@@ -175,7 +176,7 @@ class BotGroupRepository(
                 existing.copy(
                     name = normalizedName,
                     memberBotIds = members,
-                    orchestration = sanitizeOrchestration(orchestration).toStored(),
+                    orchestration = sanitizeOrchestration(orchestration, members).toStored(),
                     updatedAtMillis = clock(),
                 )
             transactLocked {
@@ -228,9 +229,12 @@ class BotGroupRepository(
             val members = validateMembers(memberBotIds)
             val existing = storedGroups[index]
             val removedMembers = existing.memberBotIds.filterNot { it in members }
+            val nextOrchestration =
+                sanitizeOrchestration(existing.orchestration.toModel(), members).toStored()
             val updated =
                 existing.copy(
                     memberBotIds = members,
+                    orchestration = nextOrchestration,
                     updatedAtMillis = clock(),
                 )
             transactLocked {
@@ -248,9 +252,10 @@ class BotGroupRepository(
             syncFromDiskIfChangedLocked()
             val index = storedGroups.indexOfFirst { it.id == groupId }
             if (index < 0) return null
+            val existing = storedGroups[index]
             val updated =
-                storedGroups[index].copy(
-                    orchestration = sanitizeOrchestration(orchestration).toStored(),
+                existing.copy(
+                    orchestration = sanitizeOrchestration(orchestration, existing.memberBotIds).toStored(),
                     updatedAtMillis = clock(),
                 )
             transactLocked {
@@ -289,6 +294,7 @@ class BotGroupRepository(
         senderModel: String? = null,
         error: String? = null,
         round: Int = 0,
+        turnRole: BotGroupTurnRole = BotGroupTurnRole.DIRECT,
         mentions: List<String> = emptyList(),
         broadcast: Boolean = false,
         replyToMessageId: String? = null,
@@ -320,6 +326,7 @@ class BotGroupRepository(
                     text = sanitizeText(text, MAX_MESSAGE_CHARS),
                     error = error?.trim()?.takeIf { it.isNotEmpty() }?.let { sanitizeText(it, MAX_ERROR_CHARS) },
                     round = round.coerceAtLeast(0),
+                    turnRole = turnRole,
                     mentions = sanitizeIds(mentions),
                     broadcast = broadcast,
                     replyToMessageId = replyToMessageId?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_ID_CHARS),
@@ -488,10 +495,19 @@ class BotGroupRepository(
                 if (remaining.size < BotGroupOrchestration.MIN_MEMBERS) {
                     dropGroupIds += stored.id
                     null
-                } else if (remaining != stored.memberBotIds) {
-                    stored.copy(memberBotIds = remaining, updatedAtMillis = now)
                 } else {
-                    stored
+                    val coordinator =
+                        stored.orchestration.coordinatorBotId?.takeIf { it in remaining }
+                            ?: remaining.first()
+                    if (remaining != stored.memberBotIds || stored.orchestration.coordinatorBotId != coordinator) {
+                        stored.copy(
+                            memberBotIds = remaining,
+                            orchestration = stored.orchestration.copy(coordinatorBotId = coordinator),
+                            updatedAtMillis = now,
+                        )
+                    } else {
+                        stored
+                    }
                 }
             }
         transactLocked {
@@ -609,24 +625,22 @@ class BotGroupRepository(
         return normalized
     }
 
-    private fun sanitizeOrchestration(orchestration: BotGroupOrchestration): BotGroupOrchestration =
-        orchestration.copy(
-            maxAutoRounds =
-                orchestration.maxAutoRounds.coerceIn(
-                    BotGroupOrchestration.MIN_AUTO_ROUNDS,
-                    BotGroupOrchestration.MAX_AUTO_ROUNDS,
-                ),
-            maxTotalBotTurns =
-                orchestration.maxTotalBotTurns.coerceIn(
-                    BotGroupOrchestration.MIN_TOTAL_BOT_TURNS,
-                    BotGroupOrchestration.MAX_TOTAL_BOT_TURNS,
-                ),
+    private fun sanitizeOrchestration(
+        orchestration: BotGroupOrchestration,
+        memberBotIds: List<String>,
+    ): BotGroupOrchestration {
+        val coordinator =
+            orchestration.coordinatorBotId?.trim()?.takeIf { it in memberBotIds }
+                ?: memberBotIds.firstOrNull()
+        return orchestration.copy(
+            coordinatorBotId = coordinator,
             turnTimeoutMillis =
                 orchestration.turnTimeoutMillis.coerceIn(
                     BotGroupOrchestration.MIN_TURN_TIMEOUT_MILLIS,
                     BotGroupOrchestration.MAX_TURN_TIMEOUT_MILLIS,
                 ),
         )
+    }
 
     private fun sanitizeMessage(
         message: BotGroupMessage,
@@ -922,11 +936,11 @@ class BotGroupRepository(
                         BotGroupOrchestration(
                             mode =
                                 runCatching { BotGroupExecutionMode.valueOf(stored.orchestration.mode) }
-                                    .getOrDefault(BotGroupExecutionMode.SEQUENTIAL),
-                            maxAutoRounds = stored.orchestration.maxAutoRounds,
-                            maxTotalBotTurns = stored.orchestration.maxTotalBotTurns,
+                                    .getOrDefault(BotGroupExecutionMode.PARALLEL),
+                            coordinatorBotId = stored.orchestration.coordinatorBotId,
                             turnTimeoutMillis = stored.orchestration.turnTimeoutMillis,
                         ),
+                        members,
                     )
                 stored.copy(
                     id = id,
@@ -959,6 +973,9 @@ class BotGroupRepository(
                             rawStatus == BotGroupMessageStatus.RUNNING ||
                             rawStatus == BotGroupMessageStatus.PENDING_APPROVAL
                     val status = if (interrupted) BotGroupMessageStatus.FAILED else rawStatus
+                    val turnRole =
+                        runCatching { BotGroupTurnRole.valueOf(stored.turnRole) }
+                            .getOrDefault(BotGroupTurnRole.DIRECT)
                     val error =
                         if (interrupted) {
                             val base =
@@ -994,6 +1011,7 @@ class BotGroupRepository(
                                 text = stored.text,
                                 error = error,
                                 round = stored.round,
+                                turnRole = turnRole,
                                 mentions = stored.mentions,
                                 broadcast = stored.broadcast,
                                 replyToMessageId = stored.replyToMessageId,
@@ -1093,28 +1111,27 @@ class BotGroupRepository(
             updatedAtMillis = updatedAtMillis,
         )
 
-    private fun StoredBotGroup.toModel(): BotGroup =
-        BotGroup(
+    private fun StoredBotGroup.toModel(): BotGroup {
+        val members = memberBotIds
+        return BotGroup(
             id = id,
             name = name,
-            memberBotIds = memberBotIds,
-            orchestration = orchestration.toModel(),
+            memberBotIds = members,
+            orchestration = sanitizeOrchestration(orchestration.toModel(), members),
             pinned = pinned,
             archived = archived,
             createdAtMillis = createdAtMillis,
             updatedAtMillis = updatedAtMillis,
         )
+    }
 
     private fun BotGroupOrchestration.toStored(): StoredBotGroupOrchestration = StoredBotGroupOrchestration.from(this)
 
     private fun StoredBotGroupOrchestration.toModel(): BotGroupOrchestration =
-        sanitizeOrchestration(
-            BotGroupOrchestration(
-                mode = runCatching { BotGroupExecutionMode.valueOf(mode) }.getOrDefault(BotGroupExecutionMode.SEQUENTIAL),
-                maxAutoRounds = maxAutoRounds,
-                maxTotalBotTurns = maxTotalBotTurns,
-                turnTimeoutMillis = turnTimeoutMillis,
-            ),
+        BotGroupOrchestration(
+            mode = runCatching { BotGroupExecutionMode.valueOf(mode) }.getOrDefault(BotGroupExecutionMode.PARALLEL),
+            coordinatorBotId = coordinatorBotId,
+            turnTimeoutMillis = turnTimeoutMillis,
         )
 
     private fun BotGroupMessage.toStored(): StoredBotGroupMessage =
@@ -1133,6 +1150,7 @@ class BotGroupRepository(
             text = text,
             error = error,
             round = round,
+            turnRole = turnRole.name,
             mentions = mentions,
             broadcast = broadcast,
             replyToMessageId = replyToMessageId,
@@ -1171,6 +1189,7 @@ class BotGroupRepository(
             text = text,
             error = error,
             round = round,
+            turnRole = runCatching { BotGroupTurnRole.valueOf(turnRole) }.getOrDefault(BotGroupTurnRole.DIRECT),
             mentions = mentions,
             broadcast = broadcast,
             replyToMessageId = replyToMessageId,
@@ -1258,17 +1277,15 @@ class BotGroupRepository(
 
     @Serializable
     private data class StoredBotGroupOrchestration(
-        val mode: String = BotGroupExecutionMode.SEQUENTIAL.name,
-        val maxAutoRounds: Int = BotGroupOrchestration.DEFAULT_MAX_AUTO_ROUNDS,
-        val maxTotalBotTurns: Int = BotGroupOrchestration.DEFAULT_MAX_TOTAL_BOT_TURNS,
+        val mode: String = BotGroupExecutionMode.PARALLEL.name,
+        val coordinatorBotId: String? = null,
         val turnTimeoutMillis: Long = BotGroupOrchestration.DEFAULT_TURN_TIMEOUT_MILLIS,
     ) {
         companion object {
             fun from(orchestration: BotGroupOrchestration): StoredBotGroupOrchestration =
                 StoredBotGroupOrchestration(
                     mode = orchestration.mode.name,
-                    maxAutoRounds = orchestration.maxAutoRounds,
-                    maxTotalBotTurns = orchestration.maxTotalBotTurns,
+                    coordinatorBotId = orchestration.coordinatorBotId,
                     turnTimeoutMillis = orchestration.turnTimeoutMillis,
                 )
         }
@@ -1304,6 +1321,7 @@ class BotGroupRepository(
         val text: String = "",
         val error: String? = null,
         val round: Int = 0,
+        val turnRole: String = BotGroupTurnRole.DIRECT.name,
         val mentions: List<String> = emptyList(),
         val broadcast: Boolean = false,
         val replyToMessageId: String? = null,

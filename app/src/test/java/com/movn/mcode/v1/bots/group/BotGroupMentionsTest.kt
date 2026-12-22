@@ -97,6 +97,43 @@ class BotGroupMentionsTest {
 
         val none = BotGroupMentions.resolveRecipients("hello", members, explicitTargetBotIds = listOf("ghost"))
         assertTrue(none.recipientBotIds.isEmpty())
+
+        val coordinatorDefault = BotGroupMentions.resolveRecipients("hello", members, coordinatorBotId = "alice")
+        assertTrue(coordinatorDefault.defaultedToCoordinator)
+        assertFalse(coordinatorDefault.defaultedToAllMembers)
+        assertFalse(coordinatorDefault.broadcast)
+        assertEquals(listOf("alice"), coordinatorDefault.recipientBotIds)
+
+        val coordinatorMentioned =
+            BotGroupMentions.resolveRecipients("@Bob please check", members, coordinatorBotId = "alice")
+        assertFalse(coordinatorMentioned.defaultedToCoordinator)
+        assertEquals(listOf("bob"), coordinatorMentioned.recipientBotIds)
+    }
+
+    @Test
+    fun `coordinator dispatch mentions skip code quotes and self`() {
+        val text =
+            """
+            Plan: @Bob: implement it, @Code Review: verify it.
+            ```kotlin
+            val user = "@Alice @Data Analyst"
+            ```
+            `@Data Analyst` in inline code
+            > @Data Analyst in a quote
+            "@Data Analyst" in quoted prose
+            @Alice do not dispatch yourself
+            """.trimIndent()
+        assertEquals(
+            listOf("bob", "review"),
+            BotGroupMentions.parseDispatchMentionedBotIds(text, members, selfBotId = "alice"),
+        )
+        assertEquals(
+            listOf("code", "review", "data", "bob"),
+            BotGroupMentions.parseDispatchMentionedBotIds("@all please work", members, selfBotId = "alice"),
+        )
+        assertTrue(
+            BotGroupMentions.parseDispatchMentionedBotIds("Only @Alice here", members, selfBotId = "alice").isEmpty(),
+        )
     }
 
     @Test

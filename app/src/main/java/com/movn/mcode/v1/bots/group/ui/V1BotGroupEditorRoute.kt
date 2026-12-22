@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,25 +117,32 @@ private class BotGroupEditorFormState(
     var name by mutableStateOf(initialName)
     var memberIds by mutableStateOf(initialMemberIds)
     var mode by mutableStateOf(initialOrchestration.mode)
-    var maxAutoRounds by mutableIntStateOf(initialOrchestration.maxAutoRounds)
-    var maxTotalBotTurns by mutableIntStateOf(initialOrchestration.maxTotalBotTurns)
+    var coordinatorBotId by mutableStateOf(
+        initialOrchestration.coordinatorBotId?.takeIf { it in initialMemberIds }
+            ?: initialMemberIds.firstOrNull(),
+    )
     var timeoutMillis by mutableLongStateOf(initialOrchestration.turnTimeoutMillis)
 
     fun toOrchestration(): BotGroupOrchestration =
         BotGroupOrchestration(
             mode = mode,
-            maxAutoRounds = maxAutoRounds,
-            maxTotalBotTurns = maxTotalBotTurns,
+            coordinatorBotId = coordinatorBotId?.takeIf { it in memberIds } ?: memberIds.firstOrNull(),
             turnTimeoutMillis = timeoutMillis,
         )
 
     fun toggleMember(botId: String) {
-        memberIds =
+        val updated =
             when {
                 botId in memberIds -> memberIds.filterNot { it == botId }
                 memberIds.size >= BotGroupOrchestration.MAX_MEMBERS -> memberIds
                 else -> memberIds + botId
             }
+        memberIds = updated
+        coordinatorBotId = coordinatorBotId?.takeIf { it in updated } ?: updated.firstOrNull()
+    }
+
+    fun setCoordinator(botId: String) {
+        if (botId in memberIds) coordinatorBotId = botId
     }
 
     fun moveMember(botId: String, delta: Int) {
@@ -154,8 +160,9 @@ private class BotGroupEditorFormState(
         name = group.name
         memberIds = group.memberBotIds
         mode = group.orchestration.mode
-        maxAutoRounds = group.orchestration.maxAutoRounds
-        maxTotalBotTurns = group.orchestration.maxTotalBotTurns
+        coordinatorBotId =
+            group.orchestration.coordinatorBotId?.takeIf { it in group.memberBotIds }
+                ?: group.memberBotIds.firstOrNull()
         timeoutMillis = group.orchestration.turnTimeoutMillis
     }
 }
@@ -472,6 +479,7 @@ private fun BotGroupEditorScreen(
                                             app = app,
                                             bot = bot,
                                             index = index,
+                                            isCoordinator = form.coordinatorBotId == botId,
                                             canMoveUp = index > 0,
                                             canMoveDown = index < form.memberIds.lastIndex,
                                             onMoveUp = { form.moveMember(bot.id, -1) },
@@ -490,6 +498,33 @@ private fun BotGroupEditorScreen(
                                     }
                                 }
                             }
+                        }
+
+                        if (form.memberIds.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.v1_bot_group_coordinator_label),
+                                style = MCode.typography.subhead,
+                                color = colors.textSecondary,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                form.memberIds.forEach { botId ->
+                                    val bot = allBots.firstOrNull { it.id == botId } ?: return@forEach
+                                    MPillButton(
+                                        text = bot.name.trim().ifBlank { stringResource(R.string.v1_bot_group_bot_unknown) },
+                                        onClick = { form.setCoordinator(botId) },
+                                        selected = form.coordinatorBotId == botId,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.v1_bot_group_coordinator_desc),
+                                style = MCode.typography.footnote,
+                                color = colors.textSecondary,
+                            )
                         }
 
                         MInlineBanner(
@@ -580,35 +615,10 @@ private fun BotGroupEditorScreen(
                             style = MCode.typography.footnote,
                             color = colors.textSecondary,
                         )
-                        GroupNumberStepper(
-                            title = stringResource(R.string.v1_bot_group_max_rounds_label),
-                            description = stringResource(R.string.v1_bot_group_max_rounds_desc),
-                            valueText = form.maxAutoRounds.toString(),
-                            canDecrease = form.maxAutoRounds > BotGroupOrchestration.MIN_AUTO_ROUNDS,
-                            canIncrease = form.maxAutoRounds < BotGroupOrchestration.MAX_AUTO_ROUNDS,
-                            onDecrease = {
-                                form.maxAutoRounds =
-                                    (form.maxAutoRounds - 1).coerceAtLeast(BotGroupOrchestration.MIN_AUTO_ROUNDS)
-                            },
-                            onIncrease = {
-                                form.maxAutoRounds =
-                                    (form.maxAutoRounds + 1).coerceAtMost(BotGroupOrchestration.MAX_AUTO_ROUNDS)
-                            },
-                        )
-                        GroupNumberStepper(
-                            title = stringResource(R.string.v1_bot_group_max_turns_label),
-                            description = stringResource(R.string.v1_bot_group_max_turns_desc),
-                            valueText = form.maxTotalBotTurns.toString(),
-                            canDecrease = form.maxTotalBotTurns > BotGroupOrchestration.MIN_TOTAL_BOT_TURNS,
-                            canIncrease = form.maxTotalBotTurns < BotGroupOrchestration.MAX_TOTAL_BOT_TURNS,
-                            onDecrease = {
-                                form.maxTotalBotTurns =
-                                    (form.maxTotalBotTurns - 1).coerceAtLeast(BotGroupOrchestration.MIN_TOTAL_BOT_TURNS)
-                            },
-                            onIncrease = {
-                                form.maxTotalBotTurns =
-                                    (form.maxTotalBotTurns + 1).coerceAtMost(BotGroupOrchestration.MAX_TOTAL_BOT_TURNS)
-                            },
+                        Text(
+                            text = stringResource(R.string.v1_bot_group_rounds_hint),
+                            style = MCode.typography.footnote,
+                            color = colors.textSecondary,
                         )
                         GroupNumberStepper(
                             title = stringResource(R.string.v1_bot_group_timeout_label),
@@ -673,6 +683,7 @@ private fun GroupSelectedMemberRow(
     app: AndCodeApplication,
     bot: Bot,
     index: Int,
+    isCoordinator: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
@@ -708,13 +719,27 @@ private fun GroupSelectedMemberRow(
         BotGroupAvatar(bot, size = 38.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = bot.name,
-                style = MCode.typography.bodyStrong,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = bot.name,
+                    style = MCode.typography.bodyStrong,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isCoordinator) {
+                    MBadge(
+                        text = stringResource(R.string.v1_bot_group_coordinator_badge),
+                        tint = colors.accent,
+                        container = colors.accentSoft,
+                    )
+                }
+            }
             Text(
                 text = listOfNotNull(bot.role.takeIf { it.isNotBlank() }, botAgentModelMeta(bot)).joinToString(" · "),
                 style = MCode.typography.caption,

@@ -5,6 +5,7 @@ import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
+import com.movn.mcode.core.model.BotGroupTurnRole
 import com.movn.mcode.core.model.BotMemory
 import com.movn.mcode.core.model.ModelSelection
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
@@ -318,5 +319,68 @@ class BotGroupPromptComposerTest {
         assertTrue(prompt.contains("@Alpha、@Beta (you)"))
         assertTrue(prompt.contains("for example @Alpha"))
         assertFalse(prompt.contains("@Beta please verify @Beta"))
+    }
+
+    @Test
+    fun `coordinator and worker prompts explain dispatch loop and reports`() {
+        val memberNames = mapOf("bot-a" to "Lead", "bot-b" to "Beta")
+        val plan =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(id = "bot-a", name = "Lead", systemPrompt = "LEAD_PROMPT"),
+                memory = null,
+                groupName = "Squad",
+                messages = listOf(message("u1", BotGroupMessageRole.USER, "ship the feature")),
+                taskText = "ship the feature",
+                memberNames = memberNames,
+                turnRole = BotGroupTurnRole.COORDINATOR_PLAN,
+                coordinatorBotId = "bot-a",
+            )
+        assertTrue(plan.contains("LEAD_PROMPT"))
+        assertTrue(plan.contains("coordinator (总管)"))
+        assertTrue(plan.contains("@Lead (you, coordinator)"))
+        assertTrue(plan.contains("@Beta"))
+        assertTrue(plan.contains("do not include any @member mention"))
+        assertTrue(plan.contains("ship the feature"))
+
+        val review =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(id = "bot-a", name = "Lead", systemPrompt = "LEAD_PROMPT"),
+                memory = null,
+                groupName = "Squad",
+                messages = listOf(message("u1", BotGroupMessageRole.USER, "ship the feature")),
+                taskText = "ship the feature",
+                originalUserText = "ship the feature",
+                memberNames = memberNames,
+                turnRole = BotGroupTurnRole.COORDINATOR_REVIEW,
+                coordinatorBotId = "bot-a",
+                round = 1,
+                workerReportsText = "Worker @Beta — COMPLETED:\nImplemented and tested",
+            )
+        assertTrue(review.contains("Worker @Beta — COMPLETED"))
+        assertTrue(review.contains("Implemented and tested"))
+        assertTrue(review.contains("Review the worker reports"))
+
+        val worker =
+            BotGroupPromptComposer.composeTurnPrompt(
+                bot = bot(id = "bot-b", name = "Beta", systemPrompt = "BETA_PROMPT"),
+                memory = null,
+                groupName = "Squad",
+                messages = listOf(message("u1", BotGroupMessageRole.USER, "ship the feature")),
+                taskText = "ship the feature",
+                originalUserText = "ship the feature",
+                isFollowUp = true,
+                round = 1,
+                triggerBotName = "Lead",
+                triggerText = "Please @Beta implement the login page",
+                memberNames = memberNames,
+                turnRole = BotGroupTurnRole.WORKER,
+                coordinatorBotId = "bot-a",
+            )
+        assertTrue(worker.contains("BETA_PROMPT"))
+        assertTrue(worker.contains("worker Bot"))
+        assertTrue(worker.contains("coordinator Lead"))
+        assertTrue(worker.contains("Do not @mention any group member"))
+        assertTrue(worker.contains("ship the feature"))
+        assertTrue(worker.contains("Please @Beta implement the login page"))
     }
 }

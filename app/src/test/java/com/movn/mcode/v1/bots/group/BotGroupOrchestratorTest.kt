@@ -8,6 +8,7 @@ import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupOrchestration
+import com.movn.mcode.core.model.BotGroupTurnRole
 import com.movn.mcode.core.model.ModelSelection
 import com.movn.mcode.v1.bots.BotRepository
 import java.io.File
@@ -181,20 +182,27 @@ class BotGroupOrchestratorTest {
     }
 
     @Test
-    fun `broadcast default, explicit broadcast and explicit target list route correctly`() {
+    fun `default message goes to coordinator while explicit broadcast and targets route directly`() {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
 
             val (first, firstState) = sendAndWait(group.id, "hello everyone")
-            assertTrue(first.plan.broadcast)
-            assertTrue(first.plan.defaultedToAllMembers)
-            assertEquals(listOf(alpha.id, beta.id), first.plan.recipientBotIds)
+            assertFalse(first.plan.broadcast)
+            assertTrue(first.plan.defaultedToCoordinator)
+            assertEquals(listOf(alpha.id), first.plan.recipientBotIds)
             assertEquals(BotGroupRunStatus.COMPLETED, firstState!!.status)
-            assertEquals(listOf(alpha.id, beta.id), executor.calls.map { it.bot.id })
-            assertTrue(groups.messagesFor(group.id).first().broadcast)
-            assertEquals(2, groups.messagesFor(group.id).count { it.role == BotGroupMessageRole.BOT })
+            assertEquals(listOf(alpha.id), executor.calls.map { it.bot.id })
+            val firstMessages = groups.messagesFor(group.id)
+            assertFalse(firstMessages.first().broadcast)
+            assertEquals(1, firstMessages.count { it.role == BotGroupMessageRole.BOT })
+            assertEquals(BotGroupTurnRole.COORDINATOR_PLAN, firstMessages.last().turnRole)
 
             executor.calls.clear()
             val (second, _) = sendAndWait(group.id, "@Alpha hi", broadcast = true)
@@ -211,6 +219,7 @@ class BotGroupOrchestratorTest {
             val (fourth, _) = sendAndWait(group.id, "just beta", targetBotIds = listOf(beta.id, "ghost", beta.id))
             assertEquals(listOf(beta.id), fourth.plan.recipientBotIds)
             assertEquals(listOf(beta.id), executor.calls.map { it.bot.id })
+            assertEquals(BotGroupTurnRole.DIRECT, executor.calls.single().turnRole)
         }
     }
 
@@ -237,7 +246,12 @@ class BotGroupOrchestratorTest {
                     directory = "/workspace/beta",
                     memory = "BETA_PRIVATE_MEMORY",
                 )
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
             val alphaMemoryBefore = bots.memory(alpha.id)!!
             val betaMemoryBefore = bots.memory(beta.id)!!
 
@@ -256,7 +270,7 @@ class BotGroupOrchestratorTest {
                 )
             }
 
-            val (_, state) = sendAndWait(group.id, "please collaborate")
+            val (_, state) = sendAndWait(group.id, "please collaborate", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             assertEquals(2, executor.calls.size)
             val callA = executor.calls.first { it.bot.id == alpha.id }
@@ -312,7 +326,7 @@ class BotGroupOrchestratorTest {
             val beta = createBot("Beta")
             val group = createGroup("Squad", listOf(alpha, beta), BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL))
 
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             assertEquals(listOf(alpha.id, beta.id), executor.calls.map { it.bot.id })
             assertEquals(1, executor.maxActive.get())
@@ -338,7 +352,7 @@ class BotGroupOrchestratorTest {
                 BotGroupTurnResult.completed("parallel ${request.bot.name}")
             }
 
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             assertTrue("Expected concurrent execution, maxActive=${executor.maxActive.get()}", executor.maxActive.get() >= 2)
             assertEquals(setOf(alpha.id, beta.id), executor.calls.map { it.bot.id }.toSet())
@@ -350,87 +364,216 @@ class BotGroupOrchestratorTest {
     }
 
     @Test
-    fun `bounded collaboration stops at max auto rounds`() {
+    fun `default task goes to coordinator which plans dispatches verifies and delivers final answer`() {
         withHarness {
-            val alpha = createBot("Alpha")
-            val beta = createBot("Beta")
+            val lead = createBot("Lead", role = "Coordinator")
+            val workerA = createBot("WorkerA", role = "Builder")
+            val workerB = createBot("WorkerB", role = "Tester")
             val group =
                 createGroup(
                     "Squad",
-                    listOf(alpha, beta),
-                    BotGroupOrchestration(
-                        mode = BotGroupExecutionMode.SEQUENTIAL,
-                        maxAutoRounds = 2,
-                        maxTotalBotTurns = 10,
-                    ),
+                    listOf(lead, workerA, workerB),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
                 )
             executor.behavior = { request, _ ->
-                when (request.bot.id) {
-                    alpha.id -> BotGroupTurnResult.completed("Alpha says @Beta please verify")
-                    else -> BotGroupTurnResult.completed("Beta says @Alpha please confirm")
+                when {
+                    request.bot.id == lead.id && request.turnRole == BotGroupTurnRole.COORDINATOR_PLAN ->
+                        BotGroupTurnResult.completed(
+                            "Plan: @WorkerA implement login; @WorkerB write tests.",
+                        )
+                    request.bot.id == lead.id && request.round == 1 ->
+                        BotGroupTurnResult.completed(
+                            "Review: @WorkerA finish the missing error handling.",
+                        )
+                    request.bot.id == lead.id && request.round == 2 ->
+                        BotGroupTurnResult.completed("All verified. Final delivery to user.")
+                    request.bot.id == workerA.id ->
+                        BotGroupTurnResult.completed("WorkerA report round ${request.round}")
+                    request.bot.id == workerB.id ->
+                        BotGroupTurnResult.completed("WorkerB report round ${request.round}")
+                    else -> BotGroupTurnResult.failed("unexpected bot")
                 }
             }
 
-            val (_, state) = sendAndWait(group.id, "@Alpha start")
+            val (accepted, state) = sendAndWait(group.id, "Build the login feature")
+            assertEquals("Build the login feature", accepted.userMessage.text)
+            assertTrue(accepted.plan.defaultedToCoordinator)
+            assertFalse(accepted.plan.broadcast)
+            assertEquals(listOf(lead.id), accepted.plan.recipientBotIds)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
-            assertEquals(listOf(alpha.id, beta.id, alpha.id), executor.calls.map { it.bot.id })
-            assertEquals(3, state.totalBotTurns)
+            assertEquals(6, state.totalBotTurns)
+            assertEquals(6, state.completedTurns)
+            assertEquals(0, state.failedTurns)
+
+            val calls = executor.calls.toList()
+            assertEquals(
+                listOf(
+                    lead.id to BotGroupTurnRole.COORDINATOR_PLAN,
+                    workerA.id to BotGroupTurnRole.WORKER,
+                    workerB.id to BotGroupTurnRole.WORKER,
+                    lead.id to BotGroupTurnRole.COORDINATOR_REVIEW,
+                    workerA.id to BotGroupTurnRole.WORKER,
+                    lead.id to BotGroupTurnRole.COORDINATOR_REVIEW,
+                ),
+                calls.map { it.bot.id to it.turnRole },
+            )
+            assertEquals(listOf(0, 1, 1, 1, 2, 2), calls.map { it.round })
+            val planPrompt = calls[0].prompt
+            assertTrue(planPrompt.contains("coordinator"))
+            assertTrue(planPrompt.contains("Build the login feature"))
+            val workerPrompt = calls[1].prompt
+            assertTrue(workerPrompt.contains("worker Bot"))
+            assertTrue(workerPrompt.contains("Lead"))
+            assertTrue(workerPrompt.contains("Build the login feature"))
+            assertTrue(workerPrompt.contains("implement login"))
+            assertNull(calls[1].workerReportsText)
+            val firstReview = calls[3]
+            val reports = firstReview.workerReportsText.orEmpty()
+            assertTrue(reports.contains("Worker @WorkerA — COMPLETED"))
+            assertTrue(reports.contains("WorkerA report round 1"))
+            assertTrue(reports.contains("Worker @WorkerB — COMPLETED"))
+            assertTrue(reports.contains("WorkerB report round 1"))
+            assertTrue(firstReview.prompt.contains("Review the worker reports"))
+            assertEquals(workerA.id, calls[4].bot.id)
+
             val messages = groups.messagesFor(group.id)
             val botMessages = messages.filter { it.role == BotGroupMessageRole.BOT }
-            assertEquals(3, botMessages.size)
-            assertEquals(listOf(0, 1, 2), botMessages.map { it.round })
-            assertEquals(beta.id, botMessages[0].mentions.single())
-            assertEquals(alpha.id, botMessages[1].mentions.single())
+            assertEquals(6, botMessages.size)
+            assertEquals(
+                listOf(
+                    BotGroupTurnRole.COORDINATOR_PLAN,
+                    BotGroupTurnRole.WORKER,
+                    BotGroupTurnRole.WORKER,
+                    BotGroupTurnRole.COORDINATOR_REVIEW,
+                    BotGroupTurnRole.WORKER,
+                    BotGroupTurnRole.COORDINATOR_REVIEW,
+                ),
+                botMessages.map { it.turnRole },
+            )
+            assertEquals(listOf(workerA.id, workerB.id), botMessages[0].mentions)
+            assertEquals(emptyList<String>(), botMessages[1].mentions)
+            assertEquals(emptyList<String>(), botMessages[2].mentions)
+            assertEquals(listOf(workerA.id), botMessages[3].mentions)
+            assertEquals(emptyList<String>(), botMessages[5].mentions)
+            assertEquals("All verified. Final delivery to user.", botMessages.last().text)
+            assertTrue(messages.none { it.role == BotGroupMessageRole.SYSTEM })
             assertTrue(botMessages.all { it.status == BotGroupMessageStatus.COMPLETED })
-            val notice = messages.last { it.role == BotGroupMessageRole.SYSTEM }
-            assertTrue(notice.text.contains("自动协作上限"))
-            assertTrue(notice.text.contains("@Beta"))
         }
     }
 
     @Test
-    fun `max total bot turns caps collaboration and self mentions do not loop`() {
+    fun `coordinator decides four rounds itself instead of a fixed number`() {
         withHarness {
-            val alpha = createBot("Alpha")
-            val beta = createBot("Beta")
+            val lead = createBot("Lead")
+            val worker = createBot("Worker")
             val group =
                 createGroup(
                     "Squad",
-                    listOf(alpha, beta),
-                    BotGroupOrchestration(
-                        mode = BotGroupExecutionMode.SEQUENTIAL,
-                        maxAutoRounds = 10,
-                        maxTotalBotTurns = 2,
-                    ),
+                    listOf(lead, worker),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.PARALLEL),
                 )
             executor.behavior = { request, _ ->
-                when (request.bot.id) {
-                    alpha.id -> BotGroupTurnResult.completed("Alpha self @Alpha and asks @Beta")
-                    else -> BotGroupTurnResult.completed("Beta asks @Alpha")
+                when {
+                    request.bot.id == lead.id && request.turnRole == BotGroupTurnRole.COORDINATOR_PLAN ->
+                        BotGroupTurnResult.completed("Start @Worker on the task")
+                    request.bot.id == lead.id && request.round < 4 ->
+                        BotGroupTurnResult.completed(
+                            "Round ${request.round} not good enough: @Worker continue round ${request.round + 1}",
+                        )
+                    request.bot.id == lead.id ->
+                        BotGroupTurnResult.completed("Round 4 accepted; final delivery.")
+                    else -> BotGroupTurnResult.completed("Worker finished round ${request.round}")
                 }
             }
 
-            val (_, state) = sendAndWait(group.id, "@Alpha go")
+            val (_, state) = sendAndWait(group.id, "Long multi-step task")
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
-            assertEquals(listOf(alpha.id, beta.id), executor.calls.map { it.bot.id })
-            assertEquals(2, state.totalBotTurns)
+            val botMessages = groups.messagesFor(group.id).filter { it.role == BotGroupMessageRole.BOT }
+            assertEquals(4, botMessages.maxOf { it.round })
+            assertEquals(9, state.totalBotTurns)
+            val workerCalls = executor.calls.filter { it.bot.id == worker.id }
+            assertEquals(listOf(1, 2, 3, 4), workerCalls.map { it.round })
+            val leadCalls = executor.calls.filter { it.bot.id == lead.id }
+            assertEquals(5, leadCalls.size)
+            assertEquals(BotGroupTurnRole.COORDINATOR_PLAN, leadCalls.first().turnRole)
+            assertTrue(leadCalls.drop(1).all { it.turnRole == BotGroupTurnRole.COORDINATOR_REVIEW })
+            assertEquals(listOf(1, 2, 3, 4), leadCalls.drop(1).map { it.round })
+            assertTrue(groups.messagesFor(group.id).none { it.role == BotGroupMessageRole.SYSTEM })
+            assertEquals("Round 4 accepted; final delivery.", botMessages.last().text)
+        }
+    }
+
+    @Test
+    fun `worker failure is reported to coordinator and it can decide to retry`() {
+        withHarness {
+            val lead = createBot("Lead")
+            val worker = createBot("Worker")
+            var attempts = 0
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(lead, worker),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
+            executor.behavior = { request, _ ->
+                when {
+                    request.bot.id == lead.id && request.turnRole == BotGroupTurnRole.COORDINATOR_PLAN ->
+                        BotGroupTurnResult.completed("Please do it @Worker")
+                    request.bot.id == lead.id && request.round == 1 ->
+                        BotGroupTurnResult.completed("Worker failed, retry @Worker once more")
+                    request.bot.id == lead.id ->
+                        BotGroupTurnResult.completed("Delivered after retry")
+                    else -> {
+                        attempts++
+                        if (attempts == 1) {
+                            BotGroupTurnResult.failed("worker crashed")
+                        } else {
+                            BotGroupTurnResult.completed("worker succeeded on retry")
+                        }
+                    }
+                }
+            }
+
+            val (_, state) = sendAndWait(group.id, "Do the task")
+            assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
+            val botMessages = groups.messagesFor(group.id).filter { it.role == BotGroupMessageRole.BOT }
+            val workerMessages = botMessages.filter { it.turnRole == BotGroupTurnRole.WORKER }
+            assertEquals(2, workerMessages.size)
+            assertEquals(BotGroupMessageStatus.FAILED, workerMessages[0].status)
+            assertEquals("worker crashed", workerMessages[0].error)
+            assertEquals(BotGroupMessageStatus.COMPLETED, workerMessages[1].status)
+            val reviewRound1 = executor.calls.first { it.bot.id == lead.id && it.round == 1 }
+            assertTrue(reviewRound1.workerReportsText!!.contains("FAILED"))
+            assertTrue(reviewRound1.workerReportsText!!.contains("worker crashed"))
+            assertEquals("Delivered after retry", botMessages.last().text)
+        }
+    }
+
+    @Test
+    fun `internal safety ceiling stops runaway coordinator dispatch`() {
+        withHarness {
+            val lead = createBot("Lead")
+            val worker = createBot("Worker")
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(lead, worker),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
+            executor.behavior = { request, _ ->
+                if (request.bot.id == lead.id) {
+                    BotGroupTurnResult.completed("Continue @Worker")
+                } else {
+                    BotGroupTurnResult.completed("Worker report")
+                }
+            }
+
+            val (_, state) = sendAndWait(group.id, "Runaway task")
+            assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
+            assertEquals(1 + BotGroupOrchestrator.SAFETY_MAX_DISPATCH_ROUNDS * 2, executor.calls.size)
             val messages = groups.messagesFor(group.id)
             val notice = messages.last { it.role == BotGroupMessageRole.SYSTEM }
-            assertTrue(notice.text.contains("发言上限"))
-            assertTrue(notice.text.contains("@Alpha"))
-
-            // Self mention only never schedules a follow-up.
-            executor.calls.clear()
-            executor.behavior = { request, _ -> BotGroupTurnResult.completed("Only @${request.bot.name} here") }
-            val singleGroup =
-                createGroup(
-                    "Self",
-                    listOf(alpha, beta),
-                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL, maxAutoRounds = 5, maxTotalBotTurns = 5),
-                )
-            val (_, selfState) = sendAndWait(singleGroup.id, "@Alpha go")
-            assertEquals(1, executor.calls.size)
-            assertEquals(1, selfState!!.totalBotTurns)
+            assertTrue(notice.text.contains("系统安全上限"))
         }
     }
 
@@ -439,7 +582,12 @@ class BotGroupOrchestratorTest {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
             val started = CompletableDeferred<Unit>()
             executor.behavior = { request, onEvent ->
                 if (request.bot.id == alpha.id) {
@@ -451,12 +599,12 @@ class BotGroupOrchestratorTest {
                 }
             }
 
-            val accepted = orchestrator.sendUserMessage(group.id, "go")
+            val accepted = orchestrator.sendUserMessage(group.id, "go", broadcast = true)
             assertTrue(accepted is BotGroupSendResult.Accepted)
             accepted as BotGroupSendResult.Accepted
             withTimeout(5_000) { started.await() }
 
-            val busy = orchestrator.sendUserMessage(group.id, "again")
+            val busy = orchestrator.sendUserMessage(group.id, "again", broadcast = true)
             assertTrue(busy is BotGroupSendResult.Rejected)
             assertTrue((busy as BotGroupSendResult.Rejected).reason.contains("正在回复"))
 
@@ -489,7 +637,12 @@ class BotGroupOrchestratorTest {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
             executor.behavior = { request, _ ->
                 if (request.bot.id == alpha.id) {
                     BotGroupTurnResult.failed("boom from Alpha")
@@ -498,7 +651,7 @@ class BotGroupOrchestratorTest {
                 }
             }
 
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             assertEquals(1, state.completedTurns)
             assertEquals(1, state.failedTurns)
@@ -529,12 +682,17 @@ class BotGroupOrchestratorTest {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
             executor.behavior = { request, _ ->
                 if (request.bot.id == alpha.id) throw IllegalStateException("crash A")
                 BotGroupTurnResult.completed("B survived")
             }
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             val botMessages = groups.messagesFor(group.id).filter { it.role == BotGroupMessageRole.BOT }
             val alphaMessage = botMessages.first { it.senderBotId == alpha.id }
@@ -557,8 +715,6 @@ class BotGroupOrchestratorTest {
                     listOf(alpha, beta),
                     BotGroupOrchestration(
                         mode = BotGroupExecutionMode.SEQUENTIAL,
-                        maxAutoRounds = 0,
-                        maxTotalBotTurns = 4,
                         turnTimeoutMillis = 1_000L,
                     ),
                 )
@@ -567,7 +723,7 @@ class BotGroupOrchestratorTest {
                 BotGroupTurnResult.completed("Beta fast")
             }
             val startedAt = System.currentTimeMillis()
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             val elapsed = System.currentTimeMillis() - startedAt
             assertTrue("Expected timeout wait, elapsed=$elapsed", elapsed >= 800L)
             assertTrue("Timeout took too long: $elapsed", elapsed < 8_000L)
@@ -588,7 +744,12 @@ class BotGroupOrchestratorTest {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
             executor.behavior = { request, onEvent ->
                 if (request.bot.id == alpha.id) {
                     onEvent(BotGroupTurnEvent.PendingApproval("bash", "需要手动批准权限：bash"))
@@ -597,7 +758,7 @@ class BotGroupOrchestratorTest {
                     BotGroupTurnResult.completed("Beta done")
                 }
             }
-            val (_, state) = sendAndWait(group.id, "go")
+            val (_, state) = sendAndWait(group.id, "go", broadcast = true)
             assertEquals(BotGroupRunStatus.COMPLETED, state!!.status)
             val botMessages = groups.messagesFor(group.id).filter { it.role == BotGroupMessageRole.BOT }
             val alphaMessage = botMessages.first { it.senderBotId == alpha.id }
@@ -620,8 +781,13 @@ class BotGroupOrchestratorTest {
         withHarness {
             val alpha = createBot("Alpha")
             val beta = createBot("Beta")
-            val group = createGroup("Squad", listOf(alpha, beta))
-            sendAndWait(group.id, "first")
+            val group =
+                createGroup(
+                    "Squad",
+                    listOf(alpha, beta),
+                    BotGroupOrchestration(mode = BotGroupExecutionMode.SEQUENTIAL),
+                )
+            sendAndWait(group.id, "first", broadcast = true)
             val before = groups.messagesFor(group.id)
             assertEquals(3, before.size)
 

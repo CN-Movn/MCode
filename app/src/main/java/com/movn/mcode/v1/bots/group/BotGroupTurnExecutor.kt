@@ -3,6 +3,7 @@ package com.movn.mcode.v1.bots.group
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupToolSummary
+import com.movn.mcode.core.model.BotGroupTurnRole
 import com.movn.mcode.core.model.BotMemory
 
 /**
@@ -31,6 +32,9 @@ data class BotGroupTurnRequest(
     val triggerText: String? = null,
     val originalUserText: String = "",
     val timeoutMillis: Long,
+    val turnRole: BotGroupTurnRole = BotGroupTurnRole.DIRECT,
+    val coordinatorBotId: String? = null,
+    val workerReportsText: String? = null,
 )
 
 sealed interface BotGroupTurnEvent {

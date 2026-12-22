@@ -166,7 +166,11 @@ internal fun BotGroupRunStateRow(
     val text =
         if (isRunning) {
             if (activeNames.isNotEmpty()) {
-                stringResource(R.string.v1_bot_group_chat_running_banner, state.round, activeNames.joinToString(" · "))
+                stringResource(
+                    R.string.v1_bot_group_chat_running_banner,
+                    state.round.coerceAtLeast(1),
+                    activeNames.joinToString(" · "),
+                )
             } else {
                 runStatusLabel(state.status)
             }

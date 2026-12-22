@@ -85,6 +85,8 @@ import com.movn.mcode.core.model.BotGroup
 import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
+import com.movn.mcode.core.model.BotGroupTurnRole
+import com.movn.mcode.core.model.resolvedCoordinatorBotId
 import com.movn.mcode.v1.bots.group.BotGroupMemberRef
 import com.movn.mcode.v1.bots.group.BotGroupMentions
 import com.movn.mcode.v1.bots.group.BotGroupRepository
@@ -187,6 +189,7 @@ private fun BotGroupChatScreen(
         }
     val memberRefs = remember(members) { members.map { BotGroupMemberRef(it.id, it.name) } }
     val memberNames = remember(members) { members.associate { it.id to it.name } }
+    val coordinatorBotId = group?.resolvedCoordinatorBotId
     val unknown = stringResource(R.string.v1_bot_group_bot_unknown)
     val botsById = remember(allBots) { allBots.associateBy { it.id } }
 
@@ -321,6 +324,11 @@ private fun BotGroupChatScreen(
                                             message = message,
                                             memberNames = memberNames,
                                             senderBot = message.senderBotId?.let { botsById[it] },
+                                            isCoordinator =
+                                                message.senderBotId != null &&
+                                                    (message.senderBotId == coordinatorBotId ||
+                                                        message.turnRole == BotGroupTurnRole.COORDINATOR_PLAN ||
+                                                        message.turnRole == BotGroupTurnRole.COORDINATOR_REVIEW),
                                             isGroupRunning = isRunning,
                                             onRetry = {
                                                 if (!service.retryMessage(groupId, message.id)) {
@@ -507,6 +515,7 @@ private fun GroupBotMessageCard(
     message: BotGroupMessage,
     memberNames: Map<String, String>,
     senderBot: Bot?,
+    isCoordinator: Boolean,
     isGroupRunning: Boolean,
     onRetry: () -> Unit,
 ) {
@@ -556,15 +565,28 @@ private fun GroupBotMessageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = message.senderName?.takeIf { it.isNotBlank() } ?: senderBot?.name
-                        ?: stringResource(R.string.v1_bot_group_bot_unknown),
-                    style = MCode.typography.bodyStrong,
-                    color = colors.textPrimary,
+                Row(
                     modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isCoordinator) {
+                        MBadge(
+                            text = stringResource(R.string.v1_bot_group_coordinator_badge),
+                            tint = colors.accent,
+                            container = colors.accentSoft,
+                        )
+                    }
+                    Text(
+                        text = message.senderName?.takeIf { it.isNotBlank() } ?: senderBot?.name
+                            ?: stringResource(R.string.v1_bot_group_bot_unknown),
+                        style = MCode.typography.bodyStrong,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (message.status != BotGroupMessageStatus.COMPLETED) {
                     GroupMessageStatusBadge(status = message.status)
                 } else {

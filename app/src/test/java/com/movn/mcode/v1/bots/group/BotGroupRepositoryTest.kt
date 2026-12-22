@@ -4,6 +4,8 @@ import com.movn.mcode.core.model.BotGroupExecutionMode
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupOrchestration
+import com.movn.mcode.core.model.BotGroupTurnRole
+import com.movn.mcode.core.model.resolvedCoordinatorBotId
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
@@ -50,8 +52,7 @@ class BotGroupRepositoryTest {
                 orchestration =
                     BotGroupOrchestration(
                         mode = BotGroupExecutionMode.PARALLEL,
-                        maxAutoRounds = 3,
-                        maxTotalBotTurns = 9,
+                        coordinatorBotId = "bot-b",
                         turnTimeoutMillis = 45_000L,
                     ),
             )
@@ -59,8 +60,7 @@ class BotGroupRepositoryTest {
         assertEquals("Review Squad", created.name)
         assertEquals(listOf("bot-a", "bot-b", "bot-c"), created.memberBotIds)
         assertEquals(BotGroupExecutionMode.PARALLEL, created.orchestration.mode)
-        assertEquals(3, created.orchestration.maxAutoRounds)
-        assertEquals(9, created.orchestration.maxTotalBotTurns)
+        assertEquals("bot-b", created.orchestration.coordinatorBotId)
         assertEquals(45_000L, created.orchestration.turnTimeoutMillis)
 
         assertNotNull(repo.saveMemberSession("g1", "bot-a", "runtime-1", "session-a", "/workspace/a", "A"))
@@ -85,13 +85,11 @@ class BotGroupRepositoryTest {
                 "g1",
                 BotGroupOrchestration(
                     mode = BotGroupExecutionMode.SEQUENTIAL,
-                    maxAutoRounds = 50,
-                    maxTotalBotTurns = 500,
+                    coordinatorBotId = "bot-b",
                     turnTimeoutMillis = 10L,
                 ),
             )!!
-        assertEquals(BotGroupOrchestration.MAX_AUTO_ROUNDS, orchestrationUpdated.orchestration.maxAutoRounds)
-        assertEquals(BotGroupOrchestration.MAX_TOTAL_BOT_TURNS, orchestrationUpdated.orchestration.maxTotalBotTurns)
+        assertEquals("bot-b", orchestrationUpdated.orchestration.coordinatorBotId)
         assertEquals(BotGroupOrchestration.MIN_TURN_TIMEOUT_MILLIS, orchestrationUpdated.orchestration.turnTimeoutMillis)
 
         val reloaded = repository(clock = { now++ })
@@ -99,6 +97,7 @@ class BotGroupRepositoryTest {
         assertEquals("Review Crew", loaded.name)
         assertEquals(listOf("bot-a", "bot-b"), loaded.memberBotIds)
         assertEquals(BotGroupExecutionMode.SEQUENTIAL, loaded.orchestration.mode)
+        assertEquals("bot-b", loaded.orchestration.coordinatorBotId)
         assertEquals("session-a", reloaded.memberSession("g1", "bot-a")!!.sessionId)
         assertEquals(listOf("session-a"), reloaded.memberSessions.value.map { it.sessionId })
     }
@@ -389,6 +388,75 @@ class BotGroupRepositoryTest {
         second.renameGroup(a.id, "Alpha renamed")
         assertEquals("Alpha renamed", repository().group(a.id)!!.name)
         assertNotNull(repository().group(b.id))
+    }
+
+    @Test
+    fun `message turn role and round persist across reload`() {
+        val repo = repository(ids = idSequence("g1", "m1"))
+        val group = repo.createGroup("Squad", listOf("bot-a", "bot-b"))
+        val reason =
+            repo.appendMessage(
+                groupId = group.id,
+                taskId = "task-1",
+                role = BotGroupMessageRole.BOT,
+                text = "working",
+                round = 2,
+                turnRole = BotGroupTurnRole.WORKER,
+                senderBotId = "bot-b",
+                senderName = "Beta",
+            )!!
+        assertEquals(BotGroupTurnRole.WORKER, reason.turnRole)
+        assertEquals(2, reason.round)
+        val loaded = repository().messagesFor(group.id).single()
+        assertEquals(BotGroupTurnRole.WORKER, loaded.turnRole)
+        assertEquals(2, loaded.round)
+        assertEquals("working", loaded.text)
+    }
+
+    @Test
+    fun `coordinator falls back when removed or missing and legacy round caps are ignored`() {
+        val repo = repository(ids = idSequence("g1"))
+        val group =
+            repo.createGroup(
+                "Squad",
+                listOf("bot-a", "bot-b", "bot-c"),
+                BotGroupOrchestration(coordinatorBotId = "bot-c"),
+            )
+        val updated = repo.updateMembers(group.id, listOf("bot-a", "bot-b"))!!
+        assertEquals("bot-a", updated.orchestration.coordinatorBotId)
+        assertEquals("bot-a", repo.group(group.id)!!.resolvedCoordinatorBotId)
+
+        val legacyStore = File(directory, "legacy/groups.json")
+        legacyStore.parentFile?.mkdirs()
+        legacyStore.writeText(
+            """
+            {
+              "schemaVersion": 1,
+              "groups": [
+                {
+                  "id": "legacy",
+                  "name": "Legacy",
+                  "memberBotIds": ["bot-a", "bot-b"],
+                  "orchestration": {
+                    "mode": "SEQUENTIAL",
+                    "maxAutoRounds": 10,
+                    "maxTotalBotTurns": 25,
+                    "turnTimeoutMillis": 30000
+                  }
+                }
+              ]
+            }
+            """.trimIndent(),
+            Charsets.UTF_8,
+        )
+        val legacy =
+            BotGroupRepository(
+                storeFile = legacyStore,
+                botExists = { it in knownBots },
+            ).group("legacy")!!
+        assertEquals(BotGroupExecutionMode.SEQUENTIAL, legacy.orchestration.mode)
+        assertEquals("bot-a", legacy.orchestration.coordinatorBotId)
+        assertEquals(30_000L, legacy.orchestration.turnTimeoutMillis)
     }
 
     @Test

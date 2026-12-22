@@ -7,7 +7,9 @@ import com.movn.mcode.core.model.BotGroupMessage
 import com.movn.mcode.core.model.BotGroupMessageRole
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.core.model.BotGroupOrchestration
+import com.movn.mcode.core.model.BotGroupTurnRole
 import com.movn.mcode.core.model.BotMemory
+import com.movn.mcode.core.model.resolvedCoordinatorBotId
 import com.movn.mcode.v1.bots.BotRepository
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -51,7 +53,7 @@ data class BotGroupRunState(
     val totalBotTurns: Int = 0,
     val completedTurns: Int = 0,
     val failedTurns: Int = 0,
-    val maxTotalBotTurns: Int = BotGroupOrchestration.DEFAULT_MAX_TOTAL_BOT_TURNS,
+    val maxTotalBotTurns: Int = BotGroupOrchestrator.SAFETY_MAX_TOTAL_BOT_TURNS,
     val startedAtMillis: Long = 0L,
     val finishedAtMillis: Long? = null,
     val error: String? = null,
@@ -71,12 +73,17 @@ sealed interface BotGroupSendResult {
 /**
  * Real multi-Bot group orchestration engine.
  *
- * One user message becomes a task. The initial recipients come from [BotGroupMentions.resolveRecipients]
- * (explicit mentions, explicit targets, broadcast alias/toggle, or all members by default). Each
- * recipient runs through [executor] with its own Bot identity, model selection and private memory;
- * the shared transcript is attached only as group context. Completed replies are scanned for
- * `@OtherBot` mentions, which may trigger follow-up rounds bounded by the group's
- * [BotGroupOrchestration] (`maxAutoRounds`, `maxTotalBotTurns`, per-turn timeout) and cancellation.
+ * A plain user message becomes a task for the group's coordinator ("总管") Bot. The coordinator
+ * runs first with its own Bot identity, model selection and private memory; its reply may mention
+ * worker members (`@Name` outside code/quotes) to dispatch concrete assignments. Dispatched workers
+ * run through [executor] with their own identities and memories, and their reports are returned to
+ * the coordinator for review. The coordinator decides whether to dispatch another round or finish
+ * with a final answer that mentions nobody; there is no user-configured round count. Only an
+ * internal safety ceiling stops runaway loops.
+ *
+ * Explicit `@member` mentions, explicit targets and broadcasts stay direct one-shot turns so a user
+ * can still address a specific member directly. The shared transcript is attached only as group
+ * context, never written into private memory.
  *
  * Execution errors are isolated per Bot: a failed/timed-out Bot marks only its own message and never
  * erases other members' replies. Queued/running messages are persisted and marked cancelled on
@@ -104,11 +111,13 @@ class BotGroupOrchestrator(
     private data class PendingTurn(
         val botId: String,
         val round: Int,
-        val isFollowUp: Boolean,
+        val turnRole: BotGroupTurnRole,
+        val isFollowUp: Boolean = false,
         val triggerMessageId: String? = null,
         val triggerBotId: String? = null,
         val triggerBotName: String? = null,
         val triggerText: String? = null,
+        val workerReportsText: String? = null,
     )
 
     private data class TurnOutcome(
@@ -144,6 +153,7 @@ class BotGroupOrchestrator(
                 members = memberRefs,
                 broadcastRequested = broadcast,
                 explicitTargetBotIds = targetBotIds,
+                coordinatorBotId = group.resolvedCoordinatorBotId,
             )
         if (plan.recipientBotIds.isEmpty()) {
             return BotGroupSendResult.Rejected("未找到有效的接收 Bot")
@@ -173,7 +183,7 @@ class BotGroupOrchestrator(
                 status = BotGroupRunStatus.RUNNING,
                 round = 0,
                 queuedBotIds = plan.recipientBotIds.toSet(),
-                maxTotalBotTurns = group.orchestration.maxTotalBotTurns,
+                maxTotalBotTurns = SAFETY_MAX_TOTAL_BOT_TURNS,
                 startedAtMillis = now,
             )
         launchRun(
@@ -249,18 +259,64 @@ class BotGroupOrchestrator(
             if (activeJobs[groupId]?.job?.isActive == true) return false
         }
         val taskId = message.taskId
-        val userMessage = repository.messagesFor(groupId).firstOrNull { it.taskId == taskId && it.role == BotGroupMessageRole.USER }
-        val trigger = message.replyToMessageId?.let { id -> repository.messagesFor(groupId).firstOrNull { it.id == id } }
+        val allMessages = repository.messagesFor(groupId)
+        val userMessage = allMessages.firstOrNull { it.taskId == taskId && it.role == BotGroupMessageRole.USER }
+        val trigger = message.replyToMessageId?.let { id -> allMessages.firstOrNull { it.id == id } }
         val triggerBot = message.replyToBotId?.let { id -> bots.blob(id) }
+        val coordinatorId = group.resolvedCoordinatorBotId
+        val turnRole =
+            when {
+                message.turnRole != BotGroupTurnRole.DIRECT -> message.turnRole
+                botId == coordinatorId && message.round > 0 -> BotGroupTurnRole.COORDINATOR_REVIEW
+                botId == coordinatorId -> BotGroupTurnRole.COORDINATOR_PLAN
+                else -> BotGroupTurnRole.DIRECT
+            }
+        val workerReportsText =
+            if (turnRole == BotGroupTurnRole.COORDINATOR_REVIEW) {
+                val reports =
+                    allMessages.filter {
+                        it.taskId == taskId &&
+                            it.id != messageId &&
+                            it.role == BotGroupMessageRole.BOT &&
+                            it.turnRole == BotGroupTurnRole.WORKER &&
+                            it.round == message.round
+                    }
+                if (reports.isEmpty()) {
+                    null
+                } else {
+                    reports.joinToString("\n\n") { report ->
+                        val status =
+                            when (report.status) {
+                                BotGroupMessageStatus.COMPLETED -> "COMPLETED"
+                                BotGroupMessageStatus.FAILED -> "FAILED"
+                                BotGroupMessageStatus.PENDING_APPROVAL -> "NEEDS_APPROVAL"
+                                BotGroupMessageStatus.CANCELLED -> "CANCELLED"
+                                else -> report.status.name
+                            }
+                        val body =
+                            report.text.trim().ifEmpty {
+                                report.error?.trim()?.takeIf { it.isNotEmpty() } ?: "(no report text)"
+                            }
+                        "Worker @${report.senderName ?: "Bot"} — $status:\n$body"
+                    }
+                }
+            } else {
+                null
+            }
         val pending =
             PendingTurn(
                 botId = botId,
                 round = message.round.coerceAtLeast(0),
-                isFollowUp = message.replyToMessageId != null,
+                turnRole = turnRole,
+                isFollowUp =
+                    message.replyToMessageId != null ||
+                        turnRole == BotGroupTurnRole.WORKER ||
+                        turnRole == BotGroupTurnRole.COORDINATOR_REVIEW,
                 triggerMessageId = message.replyToMessageId,
                 triggerBotId = message.replyToBotId,
                 triggerBotName = triggerBot?.name,
                 triggerText = trigger?.text,
+                workerReportsText = workerReportsText,
             )
         val reset =
             repository.updateMessage(groupId, messageId) { current ->
@@ -272,6 +328,7 @@ class BotGroupOrchestrator(
                     sessionId = null,
                     runtimeId = null,
                     durationMillis = null,
+                    mentions = emptyList(),
                     updatedAtMillis = clock(),
                 )
             } ?: return false
@@ -337,221 +394,161 @@ class BotGroupOrchestrator(
         val groupId = group.id
         val memberRefs = members.map { BotGroupMemberRef(it.first, it.second.name) }
         val userText = userMessage.text
+        val memberIds = members.mapTo(linkedSetOf()) { it.first }
         var totalTurns = 0
         var completedTurns = 0
         var failedTurns = 0
         var lastError: String? = null
-        var fatalError: String? = null
-        var round = 0
-        var pending: List<PendingTurn> =
-            initialRecipientIds.map { PendingTurn(botId = it, round = 0, isFollowUp = false) }
+
+        fun recordOutcome(outcome: TurnOutcome) {
+            totalTurns++
+            if (outcome.status == BotGroupMessageStatus.COMPLETED) {
+                completedTurns++
+            } else {
+                failedTurns++
+                if (lastError == null) lastError = outcome.error
+            }
+            updateRunStateFor(groupId, taskId) { state ->
+                state.copy(
+                    totalBotTurns = totalTurns,
+                    completedTurns = completedTurns,
+                    failedTurns = failedTurns,
+                )
+            }
+        }
 
         try {
-            while (pending.isNotEmpty()) {
-                currentCoroutineContext().ensureActive()
-                val remainingTurns = orchestration.maxTotalBotTurns - totalTurns
-                if (remainingTurns <= 0) {
-                    appendSystemNotice(
-                        groupId,
-                        taskId,
-                        round,
-                        "已达到每条消息最多 ${orchestration.maxTotalBotTurns} 次 Bot 发言上限，已停止后续协作。",
-                    )
-                    break
-                }
-                if (round > orchestration.maxAutoRounds) {
-                    appendSystemNotice(
-                        groupId,
-                        taskId,
-                        round,
-                        "已达到最多 ${orchestration.maxAutoRounds} 轮自动协作上限，未继续派发：${mentionNames(pending)}",
-                    )
-                    break
-                }
-                var roundItems = pending
-                if (roundItems.size > remainingTurns) {
-                    val dropped = roundItems.drop(remainingTurns)
-                    roundItems = roundItems.take(remainingTurns)
-                    appendSystemNotice(
-                        groupId,
-                        taskId,
-                        round,
-                        "已达到每条消息最多 ${orchestration.maxTotalBotTurns} 次 Bot 发言上限，未派发：${mentionNames(dropped)}",
-                    )
-                }
-                val placeholders = mutableListOf<Pair<PendingTurn, BotGroupMessage>>()
-                for (item in roundItems) {
+            val coordinatorId = group.resolvedCoordinatorBotId
+            if (coordinatorId != null && initialRecipientIds == listOf(coordinatorId)) {
+                var cycleRound = 0
+                var nextRole = BotGroupTurnRole.COORDINATOR_PLAN
+                var nextReports: String? = null
+                var dispatchRounds = 0
+                while (true) {
                     currentCoroutineContext().ensureActive()
-                    val bot = bots.blob(item.botId)
-                    val placeholder =
-                        repository.appendMessage(
-                            groupId = groupId,
-                            taskId = taskId,
-                            role = BotGroupMessageRole.BOT,
-                            status = BotGroupMessageStatus.QUEUED,
-                            text = "",
-                            round = round,
-                            senderBotId = item.botId,
-                            senderName = bot?.name,
-                            senderRole = bot?.role,
-                            senderAgent = bot?.agent?.displayName,
-                            senderModel = bot?.let(::botGroupModelAttribution),
-                            replyToMessageId = item.triggerMessageId,
-                            replyToBotId = item.triggerBotId,
+                    if (totalTurns >= SAFETY_MAX_TOTAL_BOT_TURNS) {
+                        appendSystemNotice(
+                            groupId,
+                            taskId,
+                            cycleRound,
+                            "已达到系统安全上限（每条消息最多 $SAFETY_MAX_TOTAL_BOT_TURNS 次 Bot 发言），已停止后续协作。",
                         )
-                    if (placeholder == null) {
-                        fatalError = "群聊已被删除或消息保存失败"
                         break
                     }
-                    placeholders += item to placeholder
-                }
-                if (placeholders.isEmpty()) break
-                updateRunStateFor(groupId, taskId) { state ->
-                    state.copy(
-                        round = round,
-                        queuedBotIds = placeholders.mapTo(linkedSetOf()) { it.first.botId },
-                        activeBotIds = emptySet(),
-                        totalBotTurns = totalTurns,
-                        completedTurns = completedTurns,
-                        failedTurns = failedTurns,
-                    )
-                }
-                val outcomes: List<TurnOutcome> =
-                    when (orchestration.mode) {
-                        BotGroupExecutionMode.SEQUENTIAL -> {
-                            val results = mutableListOf<TurnOutcome>()
-                            for ((item, placeholder) in placeholders) {
-                                currentCoroutineContext().ensureActive()
-                                val outcome =
-                                    executeTurn(
-                                        group = group,
-                                        orchestration = orchestration,
-                                        taskId = taskId,
-                                        userText = userText,
-                                        placeholder = placeholder,
-                                        item = item,
-                                        memberRefs = memberRefs,
-                                    )
-                                results += outcome
-                                totalTurns++
-                                if (outcome.status == BotGroupMessageStatus.COMPLETED) {
-                                    completedTurns++
-                                } else {
-                                    failedTurns++
-                                    if (lastError == null) lastError = outcome.error
-                                }
-                                updateRunStateFor(groupId, taskId) { state ->
-                                    state.copy(
-                                        totalBotTurns = totalTurns,
-                                        completedTurns = completedTurns,
-                                        failedTurns = failedTurns,
-                                    )
-                                }
-                            }
-                            results
-                        }
-                        BotGroupExecutionMode.PARALLEL -> {
-                            val results =
-                                coroutineScope {
-                                    placeholders
-                                        .map { (item, placeholder) ->
-                                            async {
-                                                executeTurn(
-                                                    group = group,
-                                                    orchestration = orchestration,
-                                                    taskId = taskId,
-                                                    userText = userText,
-                                                    placeholder = placeholder,
-                                                    item = item,
-                                                    memberRefs = memberRefs,
-                                                )
-                                            }
-                                        }
-                                        .awaitAll()
-                                }
-                            results.forEach { outcome ->
-                                totalTurns++
-                                if (outcome.status == BotGroupMessageStatus.COMPLETED) {
-                                    completedTurns++
-                                } else {
-                                    failedTurns++
-                                    if (lastError == null) lastError = outcome.error
-                                }
-                            }
-                            updateRunStateFor(groupId, taskId) { state ->
-                                state.copy(
-                                    totalBotTurns = totalTurns,
-                                    completedTurns = completedTurns,
-                                    failedTurns = failedTurns,
-                                )
-                            }
-                            results
-                        }
+                    val coordinatorTurn =
+                        PendingTurn(
+                            botId = coordinatorId,
+                            round = cycleRound,
+                            turnRole = nextRole,
+                            isFollowUp = nextRole == BotGroupTurnRole.COORDINATOR_REVIEW,
+                            workerReportsText = if (nextRole == BotGroupTurnRole.COORDINATOR_REVIEW) nextReports else null,
+                        )
+                    val coordinatorOutcome =
+                        executeBatch(
+                            group = group,
+                            orchestration = orchestration,
+                            taskId = taskId,
+                            userText = userText,
+                            items = listOf(coordinatorTurn),
+                            memberRefs = memberRefs,
+                            onOutcome = ::recordOutcome,
+                        ).singleOrNull() ?: break
+                    if (coordinatorOutcome.status != BotGroupMessageStatus.COMPLETED) break
+                    val workerIds =
+                        coordinatorOutcome.mentions
+                            .filter { it in memberIds && it != coordinatorId }
+                            .distinct()
+                    // No worker dispatch in the coordinator's reply means it delivered the final answer.
+                    if (workerIds.isEmpty()) break
+                    dispatchRounds++
+                    if (dispatchRounds > SAFETY_MAX_DISPATCH_ROUNDS) {
+                        appendSystemNotice(
+                            groupId,
+                            taskId,
+                            cycleRound,
+                            "已达到系统安全上限（每条消息最多 $SAFETY_MAX_DISPATCH_ROUNDS 轮任务派发），未继续派发：${workerIds.joinToString("、") { "@${bots.blob(it)?.name ?: "Bot"}" }}",
+                        )
+                        break
                     }
-
-                val followUps = LinkedHashMap<String, PendingTurn>()
-                for (outcome in outcomes) {
-                    if (outcome.status != BotGroupMessageStatus.COMPLETED) continue
-                    // Dispatch the same resolved ids saved on the message, never reparse display text.
-                    for (targetId in outcome.mentions) {
-                        if (targetId !in followUps) {
-                            followUps[targetId] =
-                                PendingTurn(
-                                    botId = targetId,
-                                    round = round + 1,
-                                    isFollowUp = true,
-                                    triggerMessageId = outcome.messageId,
-                                    triggerBotId = outcome.botId,
-                                    triggerBotName = outcome.botName,
-                                    triggerText = outcome.text,
-                                )
-                        }
+                    val remainingTurns = SAFETY_MAX_TOTAL_BOT_TURNS - totalTurns
+                    if (remainingTurns <= 0) {
+                        appendSystemNotice(
+                            groupId,
+                            taskId,
+                            cycleRound + 1,
+                            "已达到系统安全上限（每条消息最多 $SAFETY_MAX_TOTAL_BOT_TURNS 次 Bot 发言），已停止后续协作。",
+                        )
+                        break
                     }
+                    val dispatchRound = cycleRound + 1
+                    cycleRound = dispatchRound
+                    val workerTargets = workerIds.take(remainingTurns)
+                    val dropped = workerIds.drop(remainingTurns)
+                    if (dropped.isNotEmpty()) {
+                        appendSystemNotice(
+                            groupId,
+                            taskId,
+                            dispatchRound,
+                            "已达到系统安全上限（每条消息最多 $SAFETY_MAX_TOTAL_BOT_TURNS 次 Bot 发言），未派发：${dropped.joinToString("、") { "@${bots.blob(it)?.name ?: "Bot"}" }}",
+                        )
+                    }
+                    if (workerTargets.isEmpty()) break
+                    val workerTurns =
+                        workerTargets.map { workerId ->
+                            PendingTurn(
+                                botId = workerId,
+                                round = dispatchRound,
+                                turnRole = BotGroupTurnRole.WORKER,
+                                isFollowUp = true,
+                                triggerMessageId = coordinatorOutcome.messageId,
+                                triggerBotId = coordinatorId,
+                                triggerBotName = coordinatorOutcome.botName,
+                                triggerText = coordinatorOutcome.text,
+                            )
+                        }
+                    val workerOutcomes =
+                        executeBatch(
+                            group = group,
+                            orchestration = orchestration,
+                            taskId = taskId,
+                            userText = userText,
+                            items = workerTurns,
+                            memberRefs = memberRefs,
+                            onOutcome = ::recordOutcome,
+                        )
+                    nextReports = formatWorkerReports(workerOutcomes)
+                    nextRole = BotGroupTurnRole.COORDINATOR_REVIEW
                 }
-                if (followUps.isEmpty()) break
-                val nextRound = round + 1
-                if (nextRound > orchestration.maxAutoRounds) {
+            } else {
+                val remainingTurns = SAFETY_MAX_TOTAL_BOT_TURNS - totalTurns
+                val directItems =
+                    initialRecipientIds.take(remainingTurns).map { botId ->
+                        PendingTurn(botId = botId, round = 0, turnRole = BotGroupTurnRole.DIRECT)
+                    }
+                if (initialRecipientIds.size > directItems.size) {
                     appendSystemNotice(
                         groupId,
                         taskId,
-                        nextRound,
-                        "已达到最多 ${orchestration.maxAutoRounds} 轮自动协作上限，未继续派发：${mentionNames(followUps.values.toList())}",
-                    )
-                    break
-                }
-                val remainingAfter = orchestration.maxTotalBotTurns - totalTurns
-                if (remainingAfter <= 0) {
-                    appendSystemNotice(
-                        groupId,
-                        taskId,
-                        nextRound,
-                        "已达到每条消息最多 ${orchestration.maxTotalBotTurns} 次 Bot 发言上限，未继续派发：${mentionNames(followUps.values.toList())}",
-                    )
-                    break
-                }
-                var nextItems = followUps.values.toList()
-                if (nextItems.size > remainingAfter) {
-                    val dropped = nextItems.drop(remainingAfter)
-                    nextItems = nextItems.take(remainingAfter)
-                    appendSystemNotice(
-                        groupId,
-                        taskId,
-                        nextRound,
-                        "已达到每条消息最多 ${orchestration.maxTotalBotTurns} 次 Bot 发言上限，未派发：${mentionNames(dropped)}",
+                        0,
+                        "已达到系统安全上限（每条消息最多 $SAFETY_MAX_TOTAL_BOT_TURNS 次 Bot 发言），未派发：${initialRecipientIds.drop(remainingTurns).joinToString("、") { "@${bots.blob(it)?.name ?: "Bot"}" }}",
                     )
                 }
-                round = nextRound
-                pending = nextItems
+                if (directItems.isNotEmpty()) {
+                    executeBatch(
+                        group = group,
+                        orchestration = orchestration,
+                        taskId = taskId,
+                        userText = userText,
+                        items = directItems,
+                        memberRefs = memberRefs,
+                        onOutcome = ::recordOutcome,
+                    )
+                }
             }
 
             val allFailed = totalTurns > 0 && completedTurns == 0 && failedTurns > 0
-            val finalStatus =
-                when {
-                    fatalError != null -> BotGroupRunStatus.FAILED
-                    allFailed -> BotGroupRunStatus.FAILED
-                    else -> BotGroupRunStatus.COMPLETED
-                }
-            val finalError = fatalError ?: if (allFailed) lastError ?: "所有 Bot 回复均失败" else null
+            val finalStatus = if (allFailed) BotGroupRunStatus.FAILED else BotGroupRunStatus.COMPLETED
+            val finalError = if (allFailed) lastError ?: "所有 Bot 回复均失败" else null
             updateRunStateFor(groupId, taskId) { state ->
                 state.copy(
                     status = finalStatus,
@@ -600,6 +597,119 @@ class BotGroupOrchestrator(
         }
     }
 
+    private suspend fun executeBatch(
+        group: BotGroup,
+        orchestration: BotGroupOrchestration,
+        taskId: String,
+        userText: String,
+        items: List<PendingTurn>,
+        memberRefs: List<BotGroupMemberRef>,
+        onOutcome: (TurnOutcome) -> Unit,
+    ): List<TurnOutcome> {
+        if (items.isEmpty()) return emptyList()
+        val groupId = group.id
+        val placeholders = mutableListOf<Pair<PendingTurn, BotGroupMessage>>()
+        for (item in items) {
+            currentCoroutineContext().ensureActive()
+            val bot = bots.blob(item.botId)
+            val placeholder =
+                repository.appendMessage(
+                    groupId = groupId,
+                    taskId = taskId,
+                    role = BotGroupMessageRole.BOT,
+                    status = BotGroupMessageStatus.QUEUED,
+                    text = "",
+                    round = item.round,
+                    turnRole = item.turnRole,
+                    senderBotId = item.botId,
+                    senderName = bot?.name,
+                    senderRole = bot?.role,
+                    senderAgent = bot?.agent?.displayName,
+                    senderModel = bot?.let(::botGroupModelAttribution),
+                    replyToMessageId = item.triggerMessageId,
+                    replyToBotId = item.triggerBotId,
+                ) ?: throw IllegalStateException("群聊已被删除或消息保存失败")
+            placeholders += item to placeholder
+        }
+        val batchRound = items.first().round
+        updateRunStateFor(groupId, taskId) { state ->
+            state.copy(
+                round = batchRound,
+                queuedBotIds = placeholders.mapTo(linkedSetOf()) { it.first.botId },
+                activeBotIds = emptySet(),
+            )
+        }
+        return when (orchestration.mode) {
+            BotGroupExecutionMode.SEQUENTIAL -> {
+                val results = mutableListOf<TurnOutcome>()
+                for ((item, placeholder) in placeholders) {
+                    currentCoroutineContext().ensureActive()
+                    val outcome =
+                        executeTurn(
+                            group = group,
+                            orchestration = orchestration,
+                            taskId = taskId,
+                            userText = userText,
+                            placeholder = placeholder,
+                            item = item,
+                            memberRefs = memberRefs,
+                        )
+                    results += outcome
+                    onOutcome(outcome)
+                }
+                results
+            }
+            BotGroupExecutionMode.PARALLEL -> {
+                val results =
+                    coroutineScope {
+                        placeholders
+                            .map { (item, placeholder) ->
+                                async {
+                                    executeTurn(
+                                        group = group,
+                                        orchestration = orchestration,
+                                        taskId = taskId,
+                                        userText = userText,
+                                        placeholder = placeholder,
+                                        item = item,
+                                        memberRefs = memberRefs,
+                                    )
+                                }
+                            }
+                            .awaitAll()
+                    }
+                results.forEach(onOutcome)
+                results
+            }
+        }
+    }
+
+    private fun formatWorkerReports(outcomes: List<TurnOutcome>): String =
+        outcomes.joinToString("\n\n") { outcome ->
+            val status =
+                when (outcome.status) {
+                    BotGroupMessageStatus.COMPLETED -> "COMPLETED"
+                    BotGroupMessageStatus.FAILED -> "FAILED"
+                    BotGroupMessageStatus.PENDING_APPROVAL -> "NEEDS_APPROVAL"
+                    BotGroupMessageStatus.CANCELLED -> "CANCELLED"
+                    else -> outcome.status.name
+                }
+            val body =
+                buildString {
+                    val text = outcome.text.trim()
+                    if (text.isNotEmpty()) append(text)
+                    if (outcome.status != BotGroupMessageStatus.COMPLETED) {
+                        val error = outcome.error?.trim().orEmpty()
+                        if (error.isNotEmpty()) {
+                            if (isNotEmpty()) append('\n')
+                            append("Error: ").append(error)
+                        }
+                    }
+                    if (isEmpty()) append("(no report text)")
+                }
+            "Worker @${outcome.botName} — $status:\n$body"
+        }
+
     private suspend fun runRetry(
         group: BotGroup,
         taskId: String,
@@ -613,7 +723,7 @@ class BotGroupOrchestrator(
             val outcome =
                 executeTurn(
                     group = group,
-                    orchestration = group.orchestration.copy(maxTotalBotTurns = 1),
+                    orchestration = group.orchestration,
                     taskId = taskId,
                     userText = userText,
                     placeholder = placeholder,
@@ -738,6 +848,7 @@ class BotGroupOrchestrator(
                 memberNames = memberNames,
                 excludeMessageId = placeholder.id,
             )
+        val coordinatorBotId = group.resolvedCoordinatorBotId
         val prompt =
             BotGroupPromptComposer.composeTurnPrompt(
                 bot = bot,
@@ -752,6 +863,9 @@ class BotGroupOrchestrator(
                 originalUserText = userText,
                 excludeMessageId = placeholder.id,
                 memberNames = memberNames,
+                turnRole = item.turnRole,
+                coordinatorBotId = coordinatorBotId,
+                workerReportsText = item.workerReportsText,
             )
         val request =
             BotGroupTurnRequest(
@@ -772,6 +886,9 @@ class BotGroupOrchestrator(
                 triggerText = item.triggerText,
                 originalUserText = userText,
                 timeoutMillis = orchestration.turnTimeoutMillis,
+                turnRole = item.turnRole,
+                coordinatorBotId = coordinatorBotId,
+                workerReportsText = item.workerReportsText,
             )
 
         repository.updateMessage(groupId, placeholder.id) { message ->
@@ -936,8 +1053,16 @@ class BotGroupOrchestrator(
             }
         val outputMentions =
             if (normalizedStatus == BotGroupMessageStatus.COMPLETED) {
-                BotGroupMentions.parseMentionedBotIds(finalText, memberRefs)
-                    .filter { it != bot.id && it in group.memberBotIds }
+                when (item.turnRole) {
+                    BotGroupTurnRole.COORDINATOR_PLAN,
+                    BotGroupTurnRole.COORDINATOR_REVIEW ->
+                        BotGroupMentions.parseDispatchMentionedBotIds(finalText, memberRefs, bot.id)
+                            .filter { it in group.memberBotIds }
+                    BotGroupTurnRole.WORKER -> emptyList()
+                    BotGroupTurnRole.DIRECT ->
+                        BotGroupMentions.parseMentionedBotIds(finalText, memberRefs)
+                            .filter { it != bot.id && it in group.memberBotIds }
+                }
             } else {
                 emptyList()
             }
@@ -1061,17 +1186,15 @@ class BotGroupOrchestrator(
         }
     }
 
-    private fun mentionNames(turns: List<PendingTurn>): String =
-        turns.joinToString("、") { turn ->
-            val name = bots.blob(turn.botId)?.name ?: "Bot"
-            "@$name"
-        }
-
     private fun Throwable.userMessage(): String =
         message?.trim()?.takeIf { it.isNotEmpty() } ?: javaClass.simpleName
 
     companion object {
         private const val STREAM_PERSIST_INTERVAL_MS = 300L
         const val DEFAULT_AWAIT_TIMEOUT_MS = 20 * 60_000L
+
+        /** Internal safety ceiling only; the coordinator Agent decides its own number of rounds. */
+        const val SAFETY_MAX_DISPATCH_ROUNDS = 12
+        const val SAFETY_MAX_TOTAL_BOT_TURNS = 64
     }
 }

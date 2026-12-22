@@ -22,6 +22,8 @@ data class BotGroupRecipientPlan(
     val matchedMentionBotIds: List<String>,
     /** True when no mention/selection was given and the message defaults to all members. */
     val defaultedToAllMembers: Boolean,
+    /** True when no mention/selection was given and the message defaults to the group coordinator. */
+    val defaultedToCoordinator: Boolean = false,
 )
 
 /**
@@ -150,6 +152,7 @@ object BotGroupMentions {
         members: List<BotGroupMemberRef>,
         broadcastRequested: Boolean = false,
         explicitTargetBotIds: List<String>? = null,
+        coordinatorBotId: String? = null,
     ): BotGroupRecipientPlan {
         val orderedMembers = sanitizedMembers(members)
         val memberIds = orderedMembers.map { it.botId }
@@ -185,6 +188,16 @@ object BotGroupMentions {
                 defaultedToAllMembers = false,
             )
         }
+        val coordinator = coordinatorBotId?.trim()?.takeIf { it in memberIds }
+        if (coordinator != null) {
+            return BotGroupRecipientPlan(
+                recipientBotIds = listOf(coordinator),
+                broadcast = false,
+                matchedMentionBotIds = emptyList(),
+                defaultedToAllMembers = false,
+                defaultedToCoordinator = true,
+            )
+        }
         return BotGroupRecipientPlan(
             recipientBotIds = memberIds,
             broadcast = true,
@@ -192,6 +205,43 @@ object BotGroupMentions {
             defaultedToAllMembers = true,
         )
     }
+
+    /**
+     * Parses the worker targets a coordinator's reply dispatches. Mentions inside Markdown code,
+     * block quotes or quoted prose are data rather than assignments and are ignored. A broadcast
+     * alias (`@all`/`@全体成员`) dispatches every other member; the coordinator never dispatches
+     * itself.
+     */
+    fun parseDispatchMentionedBotIds(
+        text: String,
+        members: List<BotGroupMemberRef>,
+        selfBotId: String,
+    ): List<String> {
+        val cleaned = maskUnaddressedProse(text)
+        val scan = scan(cleaned, members)
+        val membersById = members.associateBy { it.botId }
+        val targets =
+            if (scan.broadcastAlias) {
+                members.map { it.botId }
+            } else {
+                scan.mentionedBotIds
+            }
+        return targets.filter { it != selfBotId && it in membersById }
+    }
+
+    private val UNADDRESSED_PROSE =
+        Regex(
+            "```[\\s\\S]*?(?:```|\\z)" +
+                "|~~~[\\s\\S]*?(?:~~~|\\z)" +
+                "|`[^`\\n]*`" +
+                "|^[ \\t]*>[^\\n]*" +
+                "|“[^”]*”" +
+                "|\"[^\"\\n]*\"",
+            RegexOption.MULTILINE,
+        )
+
+    private fun maskUnaddressedProse(text: String): String =
+        UNADDRESSED_PROSE.replace(text) { match -> " ".repeat(match.value.length) }
 
     private fun normalizeMembers(members: List<BotGroupMemberRef>): List<NormalizedMember> =
         sanitizedMembers(members)

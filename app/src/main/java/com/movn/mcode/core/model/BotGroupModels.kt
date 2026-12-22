@@ -3,10 +3,12 @@ package com.movn.mcode.core.model
 /**
  * Multi-Bot group chat domain models.
  *
- * A Bot group is an independent conversation that routes one user message to one or more member
- * Bots. Each member answers with its own real runtime/agent/model/system prompt and private
- * long-term memory; the shared transcript is supplied to each turn as group context only and is
- * never written into any Bot's private memory. Groups, their messages and per-member runtime
+ * A Bot group is an independent conversation led by a coordinator ("总管") Bot: a user task goes to
+ * the coordinator, which can answer directly or dispatch worker Bots by mentioning them, review
+ * their reports, run as many follow-up rounds as it decides are needed, and finally deliver the
+ * result to the user. Each member answers with its own real runtime/agent/model/system prompt and
+ * private long-term memory; the shared transcript is supplied to each turn as group context only
+ * and is never written into any Bot's private memory. Groups, their messages and per-member runtime
  * session mappings live in their own store and are deliberately separate from a Bot's individual
  * conversations and memory versions.
  */
@@ -23,41 +25,41 @@ data class BotGroup(
 )
 
 enum class BotGroupExecutionMode {
-    /** Members of a round answer one after another in member order. */
+    /** Worker tasks in a coordinator round run one after another in member order. */
     SEQUENTIAL,
 
-    /** All members of a round are dispatched concurrently. */
+    /** Worker tasks in a coordinator round are dispatched concurrently on their own runtimes. */
     PARALLEL,
 }
 
 /**
- * Bounded collaboration policy for a group.
+ * Collaboration policy for a group.
  *
- * A user message starts the initial round (round 0). Bots can mention other members in their reply;
- * those mentions become follow-up rounds, capped by [maxAutoRounds]. [maxTotalBotTurns] caps every
- * Bot turn spawned by one user message (initial + follow-ups) and [turnTimeoutMillis] caps one
- * Bot turn.
+ * A user task is first handled by the coordinator Bot ([coordinatorBotId], defaulting to the first
+ * member). The coordinator decides whether to answer directly or dispatch worker Bots by
+ * @mentioning them; their reports come back to it for review, and it may run as many follow-up
+ * rounds as it decides are needed before delivering the final answer. There is no user-configured
+ * round/turn cap — the Agent owns the stopping decision, with an internal safety ceiling kept only
+ * to stop runaway loops. [mode] controls how a round of dispatched worker tasks executes and
+ * [turnTimeoutMillis] caps one Bot turn.
  */
 data class BotGroupOrchestration(
-    val mode: BotGroupExecutionMode = BotGroupExecutionMode.SEQUENTIAL,
-    val maxAutoRounds: Int = DEFAULT_MAX_AUTO_ROUNDS,
-    val maxTotalBotTurns: Int = DEFAULT_MAX_TOTAL_BOT_TURNS,
+    val mode: BotGroupExecutionMode = BotGroupExecutionMode.PARALLEL,
+    val coordinatorBotId: String? = null,
     val turnTimeoutMillis: Long = DEFAULT_TURN_TIMEOUT_MILLIS,
 ) {
     companion object {
         const val MIN_MEMBERS = 2
         const val MAX_MEMBERS = 16
-        const val MIN_AUTO_ROUNDS = 0
-        const val MAX_AUTO_ROUNDS = 10
-        const val DEFAULT_MAX_AUTO_ROUNDS = 2
-        const val MIN_TOTAL_BOT_TURNS = 1
-        const val MAX_TOTAL_BOT_TURNS = 50
-        const val DEFAULT_MAX_TOTAL_BOT_TURNS = 6
         const val MIN_TURN_TIMEOUT_MILLIS = 1_000L
         const val MAX_TURN_TIMEOUT_MILLIS = 600_000L
         const val DEFAULT_TURN_TIMEOUT_MILLIS = 120_000L
     }
 }
+
+/** The Bot that receives direct user tasks and coordinates worker turns; defaults to the first member. */
+val BotGroup.resolvedCoordinatorBotId: String?
+    get() = orchestration.coordinatorBotId?.takeIf { it in memberBotIds } ?: memberBotIds.firstOrNull()
 
 enum class BotGroupMessageRole {
     USER,
@@ -76,6 +78,21 @@ enum class BotGroupMessageStatus {
 
     /** The runtime asked for permission or an answer that cannot be granted from a headless turn. */
     PENDING_APPROVAL,
+}
+
+/** How a Bot turn participates in the group workflow. */
+enum class BotGroupTurnRole {
+    /** A direct reply to a user mention, explicit target or broadcast. */
+    DIRECT,
+
+    /** The coordinator analyzing the user's task and optionally dispatching workers. */
+    COORDINATOR_PLAN,
+
+    /** A worker executing a coordinator assignment and reporting back to the coordinator. */
+    WORKER,
+
+    /** The coordinator reviewing worker reports and either dispatching another round or finishing. */
+    COORDINATOR_REVIEW,
 }
 
 data class BotGroupAttachment(
@@ -106,8 +123,10 @@ data class BotGroupMessage(
     val senderModel: String? = null,
     val text: String = "",
     val error: String? = null,
-    /** 0 = initial user-directed round; 1.. = automatic follow-up rounds. */
+    /** 0 = initial user message / coordinator analysis; 1.. = coordinator task cycles. */
     val round: Int = 0,
+    /** Which part of the coordinator workflow produced this message. */
+    val turnRole: BotGroupTurnRole = BotGroupTurnRole.DIRECT,
     /** Member Bot ids explicitly mentioned in this message. */
     val mentions: List<String> = emptyList(),
     /** True when this user message was routed to every member as a broadcast. */
