@@ -19,31 +19,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movn.mcode.core.designsystem.component.MBadge
+import com.movn.mcode.core.designsystem.component.MBotMascotAvatar
 import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotGroupMessageStatus
 import com.movn.mcode.v1.bots.group.BotGroupRunStatus
 import com.movn.mcode.v1.bots.group.botGroupModelAttribution
-import com.movn.mcode.v1.bots.ui.BotAvatarPreview
 import com.movn.mcode.v1.bots.ui.formatDateTime
-import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
-import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
 internal fun BotGroupAvatar(
-    app: AndCodeApplication,
     bot: Bot,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
 ) {
-    BotAvatarPreview(
-        iconId = bot.avatar.iconId,
-        colorId = bot.avatar.colorId,
-        imageFile = bot.avatar.customImageRelativePath?.let { relative -> File(app.filesDir, relative) },
+    MBotMascotAvatar(
+        avatar = bot.avatar,
         modifier = modifier,
         size = size,
         contentDescription = null,

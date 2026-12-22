@@ -30,7 +30,7 @@ MCode 将完整的本地编程 Agent 工作流带到 Android 手机与平板：�
 
 ### Bots 与自动化
 
-- **Bots 与群聊**：持久化 Bot 角色、指令、记忆版本与独立会话；支持多 Bot 群聊、`@` 提及以及顺序 / 并行编排。
+- **Bots 与群聊**：持久化 Bot 角色、指令、记忆版本与独立会话；支持 Orca 风格吉祥物头像、背景色、装扮与自定义相册图片，以及多 Bot 群聊、`@` 提及和顺序 / 并行编排。
 - **定时任务**：为会话或 Bot 配置计划任务，在后台按设定时间自动执行。
 - **MCP 扩展**：管理自定义 MCP 服务，内置浏览器、定时任务、设置、交付与 Android 设备控制等 MCP 能力。
 
@@ -64,8 +64,8 @@ MCode 将完整的本地编程 Agent 工作流带到 Android 手机与平板：�
 从 GitHub Releases 获取最新 APK：
 
 - **最新版本**：https://github.com/CN-Movn/MCode/releases/latest
-- **当前版本**：`1.0.21`
-- **下载**：[MCode-1.0.21-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.21/MCode-1.0.21-arm64-v8a.apk)（versionCode `116`）
+- **当前版本**：`1.0.22`
+- **下载**：[MCode-1.0.22-arm64-v8a.apk](https://github.com/CN-Movn/MCode/releases/download/v1.0.22/MCode-1.0.22-arm64-v8a.apk)（versionCode `117`）
 - **发布架构**：仅提供 `arm64-v8a`，适用于支持 64 位 ARM 的 Android 手机和平板
 - **系统要求**：Android 8.0（API 26）及以上
 - **Android 包名**：`com.movn.mcode`

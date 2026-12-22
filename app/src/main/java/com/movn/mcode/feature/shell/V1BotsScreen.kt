@@ -25,19 +25,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,7 +50,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.movn.mcode.core.designsystem.component.MBotAvatar
+import com.movn.mcode.core.designsystem.component.MBotAvatarGroupStack
+import com.movn.mcode.core.designsystem.component.MBotMascotAvatar
 import com.movn.mcode.core.designsystem.component.MEmptyState
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.theme.MCode
@@ -277,11 +271,9 @@ private fun BotRow(
                 .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MBotAvatar(
-            icon = botAvatarIcon(bot.avatarIconKey),
+        MBotMascotAvatar(
+            avatar = bot.avatar,
             contentDescription = stringResource(R.string.v1_cd_bot_avatar),
-            containerColor = botAvatarColor(bot.avatarColorKey),
-            contentColor = botAvatarTint(bot.avatarColorKey),
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -360,12 +352,29 @@ private fun BotGroupRow(
                 .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MBotAvatar(
-            icon = Icons.Rounded.Groups,
-            containerColor = colors.surfaceMuted,
-            contentColor = colors.textPrimary,
-            contentDescription = stringResource(R.string.v1_bots_group_avatar_cd),
-        )
+        if (group.memberAvatars.isNotEmpty()) {
+            MBotAvatarGroupStack(
+                avatars = group.memberAvatars,
+                slot = MCode.sizes.botAvatar,
+                contentDescription = stringResource(R.string.v1_bots_group_avatar_cd),
+            )
+        } else {
+            Box(
+                modifier =
+                    Modifier
+                        .size(MCode.sizes.botAvatar)
+                        .clip(RoundedCornerShape(percent = 25))
+                        .background(colors.surfaceMuted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Groups,
+                    contentDescription = stringResource(R.string.v1_bots_group_avatar_cd),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -413,43 +422,5 @@ private fun BotGroupRow(
             tint = colors.textTertiary,
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-private fun botAvatarIcon(key: String): ImageVector =
-    when (key.lowercase()) {
-        "shield", "review" -> Icons.Rounded.Shield
-        "book", "research" -> Icons.Rounded.Book
-        "layers", "ops" -> Icons.Rounded.Layers
-        "terminal" -> Icons.Rounded.Terminal
-        "search" -> Icons.Rounded.Search
-        "edit" -> Icons.Rounded.Edit
-        else -> Icons.Rounded.Code
-    }
-
-@Composable
-private fun botAvatarColor(key: String): Color {
-    val colors = MCode.colors
-    val alpha = if (colors.isDark) 0.20f else 0.14f
-    return when (key.lowercase()) {
-        "green" -> colors.success.copy(alpha = alpha)
-        "amber" -> colors.warning.copy(alpha = alpha)
-        "purple" -> colors.categorySubscription.copy(alpha = alpha)
-        "teal" -> colors.categoryMcp.copy(alpha = alpha)
-        "orange" -> colors.categoryGit.copy(alpha = alpha)
-        else -> colors.accent.copy(alpha = alpha)
-    }
-}
-
-@Composable
-private fun botAvatarTint(key: String): Color {
-    val colors = MCode.colors
-    return when (key.lowercase()) {
-        "green" -> colors.success
-        "amber" -> colors.warning
-        "purple" -> colors.categorySubscription
-        "teal" -> colors.categoryMcp
-        "orange" -> colors.categoryGit
-        else -> colors.accent
     }
 }

@@ -705,7 +705,7 @@ private fun GroupSelectedMemberRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        BotGroupAvatar(app, bot, size = 38.dp)
+        BotGroupAvatar(bot, size = 38.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -830,7 +830,7 @@ private fun GroupAvailableMemberRow(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BotGroupAvatar(app, bot, size = 38.dp)
+        BotGroupAvatar(bot, size = 38.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(

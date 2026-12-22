@@ -6,7 +6,12 @@ import androidx.compose.runtime.setValue
 import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotAvatar
+import com.movn.mcode.core.model.DEFAULT_BOT_AVATAR_COLOR
+import com.movn.mcode.core.model.DEFAULT_BOT_MASCOT_ID
 import com.movn.mcode.core.model.ModelSelection
+import com.movn.mcode.core.model.canonicalBotAvatarColor
+import com.movn.mcode.core.model.canonicalBotMascotId
+import com.movn.mcode.core.model.normalizeBotOutfitId
 import com.movn.mcode.v1.bots.BotRepository
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
@@ -38,6 +43,7 @@ internal class BotEditorFormState(
     initialAvatarIconId: String,
     initialAvatarColorId: String,
     initialAvatarCustomImagePath: String?,
+    initialAvatarOutfitId: String?,
     initialAgent: AgentKind,
     initialTargetId: String?,
     initialModelSelection: ModelSelection?,
@@ -51,6 +57,7 @@ internal class BotEditorFormState(
     var avatarIconId by mutableStateOf(initialAvatarIconId)
     var avatarColorId by mutableStateOf(initialAvatarColorId)
     var avatarCustomImagePath by mutableStateOf(initialAvatarCustomImagePath)
+    var avatarOutfitId by mutableStateOf(initialAvatarOutfitId)
     var agent by mutableStateOf(initialAgent)
     var selectedTargetId by mutableStateOf(initialTargetId)
     var providerId by mutableStateOf(initialModelSelection?.providerId)
@@ -118,6 +125,14 @@ internal class BotEditorFormState(
         return BotEditorErrors(name = nameError, workingDirectory = directoryError)
     }
 
+    fun toAvatar(): BotAvatar =
+        BotAvatar(
+            iconId = canonicalBotMascotId(avatarIconId),
+            colorId = canonicalBotAvatarColor(avatarColorId),
+            customImageRelativePath = avatarCustomImagePath,
+            outfitId = normalizeBotOutfitId(avatarOutfitId),
+        )
+
     fun buildUpdatedBot(
         liveBot: Bot,
         normalizedDirectory: String,
@@ -126,12 +141,7 @@ internal class BotEditorFormState(
             name = name.trim(),
             role = role.trim().take(BotRepository.MAX_ROLE_CHARS),
             tagline = tagline.trim().takeIf { it.isNotEmpty() }?.take(BotRepository.MAX_TAGLINE_CHARS),
-            avatar =
-                BotAvatar(
-                    iconId = avatarIconId,
-                    colorId = avatarColorId,
-                    customImageRelativePath = avatarCustomImagePath,
-                ),
+            avatar = toAvatar(),
             agent = agent,
             modelSelection = toModelSelection(),
             systemPrompt = systemPrompt.trim().take(BotRepository.MAX_SYSTEM_PROMPT_CHARS),
@@ -143,9 +153,10 @@ internal class BotEditorFormState(
         name = bot.name
         role = bot.role
         tagline = bot.tagline.orEmpty()
-        avatarIconId = bot.avatar.iconId
-        avatarColorId = bot.avatar.colorId
+        avatarIconId = canonicalBotMascotId(bot.avatar.iconId)
+        avatarColorId = canonicalBotAvatarColor(bot.avatar.colorId)
         avatarCustomImagePath = bot.avatar.customImageRelativePath
+        avatarOutfitId = normalizeBotOutfitId(bot.avatar.outfitId)
         agent = bot.agent
         providerId = bot.modelSelection?.providerId
         modelId = bot.modelSelection?.modelId
@@ -170,9 +181,10 @@ internal class BotEditorFormState(
                     initialName = bot.name,
                     initialRole = bot.role,
                     initialTagline = bot.tagline.orEmpty(),
-                    initialAvatarIconId = canonicalAvatarIconId(bot.avatar.iconId),
-                    initialAvatarColorId = canonicalAvatarColorId(bot.avatar.colorId),
+                    initialAvatarIconId = canonicalBotMascotId(bot.avatar.iconId),
+                    initialAvatarColorId = canonicalBotAvatarColor(bot.avatar.colorId),
                     initialAvatarCustomImagePath = bot.avatar.customImageRelativePath,
+                    initialAvatarOutfitId = normalizeBotOutfitId(bot.avatar.outfitId),
                     initialAgent = bot.agent,
                     initialTargetId = target?.id,
                     initialModelSelection = bot.modelSelection,
@@ -196,9 +208,10 @@ internal class BotEditorFormState(
                 initialName = "",
                 initialRole = "",
                 initialTagline = "",
-                initialAvatarIconId = "code",
-                initialAvatarColorId = "blue",
+                initialAvatarIconId = DEFAULT_BOT_MASCOT_ID,
+                initialAvatarColorId = DEFAULT_BOT_AVATAR_COLOR,
                 initialAvatarCustomImagePath = null,
+                initialAvatarOutfitId = null,
                 initialAgent = defaultAgent,
                 initialTargetId = defaultTarget?.id,
                 initialModelSelection = null,

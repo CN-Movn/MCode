@@ -2,6 +2,7 @@ package com.movn.mcode.v1.bots
 
 import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.Bot
+import com.movn.mcode.core.model.BotAvatar
 import com.movn.mcode.core.model.BotMemory
 import com.movn.mcode.core.model.BotMemorySource
 import com.movn.mcode.core.model.ModelSelection
@@ -68,6 +69,48 @@ class BotRepositoryTest {
         val reloaded = BotRepository(storeFile)
         assertEquals(listOf(updated), reloaded.bots.value)
         assertEquals("关注权限与注入", reloaded.bots.value.single().systemPrompt)
+    }
+
+    @Test
+    fun mascotColorOutfitAvatarPersistsAndLegacyAvatarIdsNormalize() {
+        val repository = BotRepository(storeFile, idGenerator = idSequence("mascot-bot"))
+        val created =
+            repository.create(
+                name = "科学家",
+                avatar = BotAvatar(iconId = "K2", colorId = "#C9B8E8", outfitId = "scientist"),
+                agent = AgentKind.OPENCODE,
+                workingDirectory = "/lab",
+            )
+        assertEquals(BotAvatar(iconId = "K2", colorId = "#c9b8e8", outfitId = "scientist"), created.avatar)
+
+        val updated =
+            repository.update(
+                created.copy(avatar = BotAvatar(iconId = "T1", colorId = "#1f2126", outfitId = "party")),
+            )!!
+        val reloaded = BotRepository(storeFile)
+        assertEquals(BotAvatar(iconId = "T1", colorId = "#1f2126", outfitId = "party"), reloaded.blob(updated.id)!!.avatar)
+
+        // A file written by an older version with icon/color keys loads as Orca mascot/color values.
+        val legacyStore = File(directory, "legacy-bots.json")
+        legacyStore.writeText(
+            """
+            {
+              "schemaVersion": 1,
+              "bots": [
+                {
+                  "id": "legacy",
+                  "name": "Legacy Bot",
+                  "avatarIconId": "book",
+                  "avatarColorId": "teal",
+                  "agent": "opencode",
+                  "workingDirectory": "/legacy"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val legacyLoaded = BotRepository(legacyStore).blob("legacy")!!
+        assertEquals(BotAvatar(iconId = "E1", colorId = "#b5e3d8", outfitId = null), legacyLoaded.avatar)
     }
 
     @Test

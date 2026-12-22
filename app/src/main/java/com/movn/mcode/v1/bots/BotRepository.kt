@@ -5,11 +5,17 @@ import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.Bot
 import com.movn.mcode.core.model.BotAvatar
 import com.movn.mcode.core.model.BotConversationMeta
+import com.movn.mcode.core.model.DEFAULT_BOT_AVATAR_COLOR
+import com.movn.mcode.core.model.DEFAULT_BOT_MASCOT_ID
 import com.movn.mcode.core.model.BotMemory
 import com.movn.mcode.core.model.BotMemoryRevision
 import com.movn.mcode.core.model.BotMemorySource
 import com.movn.mcode.core.model.ConversationId
 import com.movn.mcode.core.model.ModelSelection
+import com.movn.mcode.core.model.canonicalBotAvatarColor
+import com.movn.mcode.core.model.canonicalBotMascotId
+import com.movn.mcode.core.model.normalizeBotOutfitId
+import com.movn.mcode.core.model.normalized
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -113,7 +119,7 @@ class BotRepository(
                     id = idGenerator(),
                     name = normalizedName,
                     role = role.trim().take(MAX_ROLE_CHARS),
-                    avatar = avatar,
+                    avatar = avatar.normalized(),
                     tagline = tagline?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TAGLINE_CHARS),
                     agent = agent,
                     modelSelection = modelSelection,
@@ -769,7 +775,13 @@ class BotRepository(
             id = id,
             name = name,
             role = role,
-            avatar = BotAvatar(iconId = avatarIconId, colorId = avatarColorId, customImageRelativePath = avatarImagePath),
+            avatar =
+                BotAvatar(
+                    iconId = canonicalBotMascotId(avatarIconId),
+                    colorId = canonicalBotAvatarColor(avatarColorId),
+                    customImageRelativePath = avatarImagePath,
+                    outfitId = normalizeBotOutfitId(avatarOutfitId),
+                ),
             tagline = tagline,
             agent = AgentKind.fromId(agent) ?: AgentKind.OPENCODE,
             modelSelection =
@@ -807,9 +819,10 @@ class BotRepository(
             name = name,
             role = role,
             tagline = tagline,
-            avatarIconId = avatar.iconId,
-            avatarColorId = avatar.colorId,
+            avatarIconId = canonicalBotMascotId(avatar.iconId),
+            avatarColorId = canonicalBotAvatarColor(avatar.colorId),
             avatarImagePath = avatar.customImageRelativePath,
+            avatarOutfitId = normalizeBotOutfitId(avatar.outfitId),
             agent = agent.id,
             providerId = modelSelection?.providerId,
             modelId = modelSelection?.modelId,
@@ -909,9 +922,10 @@ class BotRepository(
         val name: String,
         val role: String = "",
         val tagline: String? = null,
-        val avatarIconId: String = "code",
-        val avatarColorId: String = "blue",
+        val avatarIconId: String = DEFAULT_BOT_MASCOT_ID,
+        val avatarColorId: String = DEFAULT_BOT_AVATAR_COLOR,
         val avatarImagePath: String? = null,
+        val avatarOutfitId: String? = null,
         val agent: String = "opencode",
         val providerId: String? = null,
         val modelId: String? = null,

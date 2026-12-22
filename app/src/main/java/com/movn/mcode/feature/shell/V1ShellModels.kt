@@ -2,6 +2,7 @@ package com.movn.mcode.feature.shell
 
 import com.yugahashimoto.andcode.R
 import androidx.annotation.StringRes
+import com.movn.mcode.core.model.BotAvatar
 
 /**
  * Primary destinations owned by the persistent application shell. The shell renders the bottom
@@ -140,8 +141,7 @@ data class V1BotSummary(
     val id: String,
     val name: String,
     val subtitle: String,
-    val avatarIconKey: String = "code",
-    val avatarColorKey: String = "blue",
+    val avatar: BotAvatar = BotAvatar(),
     val pinned: Boolean = false,
     val statusLabel: String? = null,
 )
@@ -157,6 +157,7 @@ data class V1BotGroupSummary(
     val name: String,
     val subtitle: String,
     val memberCount: Int = 0,
+    val memberAvatars: List<BotAvatar> = emptyList(),
     val pinned: Boolean = false,
     val statusLabel: String? = null,
 )

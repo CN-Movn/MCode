@@ -30,11 +30,17 @@ data class Bot(
     val updatedAtMillis: Long,
 )
 
-/** Preset icon/color keep avatars lightweight; custom images are copied to app-private storage. */
+/**
+ * A Bot's picture: an Orca-style mascot on a colored tile with an optional outfit, or a custom image
+ * copied to app-private storage. [iconId] and [colorId] keep their legacy field names so stored Bot
+ * files keep loading; older icon/color keys are normalized to mascot ids and `#rrggbb` colors.
+ */
 data class BotAvatar(
-    val iconId: String = "code",
-    val colorId: String = "blue",
+    val iconId: String = DEFAULT_BOT_MASCOT_ID,
+    val colorId: String = DEFAULT_BOT_AVATAR_COLOR,
     val customImageRelativePath: String? = null,
+    /** Outfit id drawn over a mascot, or null for none. Unknown valid ids are kept on save. */
+    val outfitId: String? = null,
 )
 
 /** Null fields mean "follow the account/session default" or "let the user choose at chat start". */

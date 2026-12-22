@@ -1,7 +1,5 @@
 package com.movn.mcode.v1.bots.ui
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,9 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,13 +43,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.movn.mcode.core.designsystem.component.MBotAvatar
+import com.movn.mcode.core.designsystem.component.MBotMascotAvatar
 import com.movn.mcode.core.designsystem.component.MCard
 import com.movn.mcode.core.designsystem.component.MIconTile
 import com.movn.mcode.core.designsystem.theme.MCode
+import com.movn.mcode.core.model.BotAvatar
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
-import java.io.File
 
 /** Collects a target's live runtime state, or null when no target is selected. */
 @Composable
@@ -373,42 +368,16 @@ internal fun BotSelectableRow(
 
 @Composable
 internal fun BotAvatarPreview(
-    iconId: String,
-    colorId: String,
-    imageFile: File?,
+    avatar: BotAvatar,
     modifier: Modifier = Modifier,
     size: Dp = MCode.sizes.botAvatarLarge,
     contentDescription: String? = "Bot 头像预览",
 ) {
-    val bitmap =
-        remember(imageFile?.absolutePath, imageFile?.lastModified(), imageFile?.length()) {
-            if (imageFile != null && imageFile.isFile) {
-                runCatching { BitmapFactory.decodeFile(imageFile.absolutePath)?.asImageBitmap() }.getOrNull()
-            } else {
-                null
-            }
-        }
-    val imageContent: (@Composable () -> Unit)? =
-        if (bitmap != null) {
-            {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        } else {
-            null
-        }
-    MBotAvatar(
-        icon = botAvatarIconFor(iconId),
+    MBotMascotAvatar(
+        avatar = avatar,
         modifier = modifier,
-        contentDescription = contentDescription,
         size = size,
-        containerColor = botAvatarContainerFor(colorId),
-        contentColor = botAvatarTintFor(colorId),
-        image = imageContent,
+        contentDescription = contentDescription,
     )
 }
 

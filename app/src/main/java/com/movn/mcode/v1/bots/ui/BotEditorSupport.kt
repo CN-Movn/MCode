@@ -1,17 +1,5 @@
 package com.movn.mcode.v1.bots.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.movn.mcode.core.designsystem.theme.MCode
 import com.movn.mcode.core.model.AgentKind
 import com.movn.mcode.core.model.BotMemorySource
 import com.yugahashimoto.andcode.data.schedule.CronExpression
@@ -26,107 +14,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-/** Icon ids understood by V1BotsScreen's preset avatar renderer. */
-internal val BotAvatarIconIds: List<String> = listOf("code", "shield", "book", "layers", "terminal", "search", "edit")
-
-/** Color ids understood by V1BotsScreen's preset avatar renderer. */
-internal val BotAvatarColorIds: List<String> = listOf("blue", "green", "amber", "purple", "teal", "orange")
-
-/** One of the nine tappable preset avatars in the Bot editor (icon + color combination). */
-internal data class BotAvatarPreset(
-    val id: String,
-    val iconId: String,
-    val colorId: String,
-    val label: String,
-)
-
-/** The nine default avatar presets shown in the 5-column, 2-row picker. */
-internal val BotAvatarPresets: List<BotAvatarPreset> =
-    listOf(
-        BotAvatarPreset("code-blue", "code", "blue", "代码"),
-        BotAvatarPreset("shield-green", "shield", "green", "审查"),
-        BotAvatarPreset("book-purple", "book", "purple", "研究"),
-        BotAvatarPreset("layers-amber", "layers", "amber", "架构"),
-        BotAvatarPreset("terminal-teal", "terminal", "teal", "终端"),
-        BotAvatarPreset("search-orange", "search", "orange", "检索"),
-        BotAvatarPreset("edit-green", "edit", "green", "编辑"),
-        BotAvatarPreset("code-purple", "code", "purple", "开发"),
-        BotAvatarPreset("shield-blue", "shield", "blue", "安全"),
-    )
-
-/**
- * Picks a random icon/color pair for the tenth "random" avatar button. The current pair is
- * skipped when possible so tapping random always produces a visible change.
- */
-internal fun randomBotAvatar(
-    currentIconId: String,
-    currentColorId: String,
-    random: kotlin.random.Random = kotlin.random.Random.Default,
-): Pair<String, String> {
-    val currentIcon = canonicalAvatarIconId(currentIconId)
-    val currentColor = canonicalAvatarColorId(currentColorId)
-    val all =
-        BotAvatarIconIds.flatMap { icon ->
-            BotAvatarColorIds.map { color -> icon to color }
-        }
-    val alternatives = all.filterNot { (icon, color) -> icon == currentIcon && color == currentColor }
-    return alternatives.ifEmpty { all }.random(random)
-}
-
-/** Maps stored/legacy avatar icon ids onto the canonical ids supported by the preset picker. */
-internal fun canonicalAvatarIconId(key: String): String =
-    when (key.lowercase()) {
-        "shield", "review" -> "shield"
-        "book", "research" -> "book"
-        "layers", "ops" -> "layers"
-        "terminal" -> "terminal"
-        "search" -> "search"
-        "edit" -> "edit"
-        else -> "code"
-    }
-
-/** Maps stored/legacy avatar color ids onto the canonical ids supported by the preset picker. */
-internal fun canonicalAvatarColorId(key: String): String =
-    when (key.lowercase()) {
-        "green" -> "green"
-        "amber" -> "amber"
-        "purple" -> "purple"
-        "teal" -> "teal"
-        "orange" -> "orange"
-        else -> "blue"
-    }
-
-internal fun botAvatarIconFor(key: String): ImageVector =
-    when (key.lowercase()) {
-        "shield", "review" -> Icons.Rounded.Shield
-        "book", "research" -> Icons.Rounded.Book
-        "layers", "ops" -> Icons.Rounded.Layers
-        "terminal" -> Icons.Rounded.Terminal
-        "search" -> Icons.Rounded.Search
-        "edit" -> Icons.Rounded.Edit
-        else -> Icons.Rounded.Code
-    }
-
-@Composable
-internal fun botAvatarTintFor(key: String): Color {
-    val colors = MCode.colors
-    return when (key.lowercase()) {
-        "green" -> colors.success
-        "amber" -> colors.warning
-        "purple" -> colors.categorySubscription
-        "teal" -> colors.categoryMcp
-        "orange" -> colors.categoryGit
-        else -> colors.accent
-    }
-}
-
-@Composable
-internal fun botAvatarContainerFor(key: String): Color {
-    val colors = MCode.colors
-    val alpha = if (colors.isDark) 0.20f else 0.14f
-    return botAvatarTintFor(key).copy(alpha = alpha)
-}
 
 /** The Bot's stored agent kind, mapped from the app's local runtime agent enum by stable id. */
 internal fun LocalAgent.toAgentKind(): AgentKind? = AgentKind.fromId(id)

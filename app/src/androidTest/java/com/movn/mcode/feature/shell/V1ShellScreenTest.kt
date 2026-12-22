@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.movn.mcode.core.designsystem.theme.MCodeTheme
+import com.movn.mcode.core.model.BotAvatar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -288,15 +289,13 @@ class V1ShellScreenTest {
                     id = "docs-bot",
                     name = "Docs Reviewer",
                     subtitle = "Reviews documentation",
-                    avatarIconKey = "book",
-                    avatarColorKey = "teal",
+                    avatar = BotAvatar(iconId = "E1", colorId = "#b5e3d8"),
                 ),
                 V1BotSummary(
                     id = "reviewer-bot",
                     name = "Code Reviewer",
                     subtitle = "Reviews pull requests",
-                    avatarIconKey = "shield",
-                    avatarColorKey = "purple",
+                    avatar = BotAvatar(iconId = "R3", colorId = "#c9b8e8"),
                     pinned = true,
                 ),
             )
@@ -448,8 +447,7 @@ class V1ShellScreenTest {
                             id = "bot-review",
                             name = "Docs Reviewer",
                             subtitle = "Reviews documentation",
-                            avatarIconKey = "book",
-                            avatarColorKey = "teal",
+                            avatar = BotAvatar(iconId = "E1", colorId = "#b5e3d8"),
                         ),
                     ),
             )

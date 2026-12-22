@@ -1712,8 +1712,7 @@ fun MCodeV1App(
                             bot.tagline?.takeIf { it.isNotBlank() },
                             bot.agent.displayName,
                         ).distinct().joinToString(" · "),
-                    avatarIconKey = bot.avatar.iconId,
-                    avatarColorKey = bot.avatar.colorId,
+                    avatar = bot.avatar,
                     pinned = bot.pinned,
                     statusLabel =
                         when {
@@ -1730,13 +1729,14 @@ fun MCodeV1App(
     val botGroupSummaries =
         remember(botGroups, botGroupRunStates, bots) {
             botGroups.map { group ->
-                val memberNames =
-                    group.memberBotIds.mapNotNull { id -> bots.firstOrNull { it.id == id }?.name }
+                val members =
+                    group.memberBotIds.mapNotNull { id -> bots.firstOrNull { it.id == id } }
                 V1BotGroupSummary(
                     id = group.id,
                     name = group.name,
-                    subtitle = memberNames.joinToString(" · "),
+                    subtitle = members.joinToString(" · ") { it.name },
                     memberCount = group.memberBotIds.size,
+                    memberAvatars = members.map { it.avatar },
                     pinned = group.pinned,
                     statusLabel =
                         if (botGroupRunStates[group.id]?.status == BotGroupRunStatus.RUNNING) {

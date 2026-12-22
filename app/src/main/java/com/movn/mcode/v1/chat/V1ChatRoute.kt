@@ -97,7 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.movn.mcode.core.designsystem.component.MBannerTone
-import com.movn.mcode.core.designsystem.component.MBotAvatar
+import com.movn.mcode.core.designsystem.component.MBotMascotAvatar
 import com.movn.mcode.core.designsystem.component.MFloatingIconButton
 import com.movn.mcode.core.designsystem.component.MInlineBanner
 import com.movn.mcode.core.designsystem.component.MProgressiveComposer
@@ -1161,12 +1161,10 @@ private fun V1ChatTopBar(
             }
             Spacer(Modifier.width(6.dp))
             if (bot != null) {
-                MBotAvatar(
-                    icon = v1BotAvatarIcon(bot.avatar.iconId),
+                MBotMascotAvatar(
+                    avatar = bot.avatar,
                     contentDescription = "Bot 头像",
                     size = 30.dp,
-                    containerColor = v1BotAvatarColor(bot.avatar.colorId),
-                    contentColor = v1BotAvatarTint(bot.avatar.colorId),
                 )
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
@@ -1449,12 +1447,10 @@ private fun V1ChatEmptyState(
     ) {
         Spacer(Modifier.height(24.dp))
         if (bot != null) {
-            MBotAvatar(
-                icon = v1BotAvatarIcon(bot.avatar.iconId),
+            MBotMascotAvatar(
+                avatar = bot.avatar,
                 contentDescription = "Bot 头像",
-                size = 60.dp,
-                containerColor = v1BotAvatarColor(bot.avatar.colorId),
-                contentColor = v1BotAvatarTint(bot.avatar.colorId),
+                size = 72.dp,
             )
         } else {
             Box(
@@ -1799,43 +1795,5 @@ private fun V1AttachmentChip(
                 )
             }
         }
-    }
-}
-
-private fun v1BotAvatarIcon(key: String): ImageVector =
-    when (key.lowercase()) {
-        "shield", "review" -> Icons.Rounded.Shield
-        "book", "research" -> Icons.Rounded.Book
-        "layers", "ops" -> Icons.Rounded.Layers
-        "terminal" -> Icons.Rounded.Terminal
-        "search" -> Icons.Rounded.Search
-        "edit" -> Icons.Rounded.Edit
-        else -> Icons.Rounded.Code
-    }
-
-@Composable
-private fun v1BotAvatarColor(key: String): Color {
-    val colors = MCode.colors
-    val alpha = if (colors.isDark) 0.20f else 0.14f
-    return when (key.lowercase()) {
-        "green" -> colors.success.copy(alpha = alpha)
-        "amber" -> colors.warning.copy(alpha = alpha)
-        "purple" -> colors.categorySubscription.copy(alpha = alpha)
-        "teal" -> colors.categoryMcp.copy(alpha = alpha)
-        "orange" -> colors.categoryGit.copy(alpha = alpha)
-        else -> colors.accent.copy(alpha = alpha)
-    }
-}
-
-@Composable
-private fun v1BotAvatarTint(key: String): Color {
-    val colors = MCode.colors
-    return when (key.lowercase()) {
-        "green" -> colors.success
-        "amber" -> colors.warning
-        "purple" -> colors.categorySubscription
-        "teal" -> colors.categoryMcp
-        "orange" -> colors.categoryGit
-        else -> colors.accent
     }
 }

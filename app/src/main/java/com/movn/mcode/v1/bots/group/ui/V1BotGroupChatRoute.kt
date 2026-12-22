@@ -442,7 +442,7 @@ private fun GroupMentionPicker(
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BotGroupAvatar(app = app, bot = bot, size = 28.dp)
+                    BotGroupAvatar(bot = bot, size = 28.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = bot.name,
@@ -529,7 +529,7 @@ private fun GroupBotMessageCard(
         verticalAlignment = Alignment.Top,
     ) {
         if (senderBot != null) {
-            BotGroupAvatar(app, senderBot, size = 30.dp)
+            BotGroupAvatar(senderBot, size = 30.dp)
         } else if (senderAgentBrand != null) {
             AgentBrandBadge(
                 agent = senderAgentBrand,

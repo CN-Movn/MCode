@@ -156,6 +156,23 @@ The font files ship unmodified at `res/font/jetbrains_mono_*.ttf`. The OFL text 
 [`THIRD_PARTY_LICENSES/OFL-1.1-JetBrainsMono.txt`](THIRD_PARTY_LICENSES/OFL-1.1-JetBrainsMono.txt)
 and `assets/legal/licenses/OFL-1.1-JetBrainsMono.txt` inside the APK.
 
+## Bot mascot and outfit artwork (Orca)
+
+The Bot mascot images, rims and outfit sprite sheets bundled under
+`app/src/main/assets/bot-avatars/` are copied unmodified from
+[`stablyai/orca`](https://github.com/stablyai/orca) at commit
+`394b240005b5c3071cc6c43d0af30d5c45fb3eca`:
+
+- `mobile/assets/bot-mascots/*.webp` → `assets/bot-avatars/mascots/<MascotId>.webp`
+- `src/shared/bot-mascots/*-rim.webp` → `assets/bot-avatars/mascots/<MascotId>-rim.webp`
+- `src/shared/bot-mascots/outfits/*.webp` → `assets/bot-avatars/outfits/<outfit>.webp`
+
+Orca is licensed under the MIT License, Copyright (c) 2026 Lovecast Inc. The full license text is
+bundled at [`THIRD_PARTY_LICENSES/MIT-orca.txt`](THIRD_PARTY_LICENSES/MIT-orca.txt) and
+`assets/legal/licenses/MIT-orca.txt` inside the APK. MCode's Compose renderer, mascot/colour/outfit
+metadata and legacy avatar normalization are original MCode code that reads those bundled images;
+the image files themselves are not altered.
+
 ## Wake-word speech model (downloaded at runtime, not bundled)
 
 The on-device wake word is recognised with [Vosk](https://github.com/alphacep/vosk-api)
@@ -203,10 +220,10 @@ This file, along with [PRIVACY.md](PRIVACY.md), [TERMS.md](TERMS.md),
 [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md), [TRADEMARKS.md](TRADEMARKS.md), and
 [docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md), is bundled into the
 APK as an asset and reachable offline from **Settings → Legal & Privacy → Open-source Licenses**.
-The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, and OFL-1.1 license texts referenced above are bundled at
-`assets/legal/licenses/*.txt` inside the same APK (extractable with e.g. `unzip -p app.apk
-assets/legal/licenses/GPL-2.0.txt`), and at [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this
-source repository.
+The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, OFL-1.1, and Orca MIT license texts referenced
+above are bundled at `assets/legal/licenses/*.txt` inside the same APK (extractable with e.g.
+`unzip -p app.apk assets/legal/licenses/GPL-2.0.txt`), and at
+[`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this source repository.
 
 ## Agent brand marks used in the UI
 
